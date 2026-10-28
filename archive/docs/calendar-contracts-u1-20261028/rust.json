@@ -1,0 +1,17 @@
+{
+  "argv": [
+    "cargo",
+    "test",
+    "--offline",
+    "--locked",
+    "-p",
+    "quant-core",
+    "market_clock",
+    "--",
+    "--nocapture"
+  ],
+  "cwd": "/mnt/d/XNLH/quant-rs",
+  "started_utc": "2026-10-28T12:40:23.622748+00:00",
+  "returncode": 0,
+  "log_sha256": "6ac32ce4aad8a35addeb50ce88cfb9a59ae6c786dc6b8f123fcf361bd4520fce"
+}

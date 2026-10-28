@@ -4,7 +4,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, sync::OnceLock};
 
-const RAW: &str = include_str!("../../../../quant/config/market_calendar.sessions.json");
+const RAW: &str = include_str!("../../../../contracts/market-calendar.sessions.json");
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 pub struct Session {
@@ -88,7 +88,7 @@ mod tests {
             RAW.as_bytes(),
             std::fs::read(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../../quant/config/market_calendar.sessions.json"
+                "/../../../contracts/market-calendar.sessions.json"
             ))
             .unwrap()
         );

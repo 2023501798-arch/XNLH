@@ -1,0 +1,23 @@
+{
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "quant/tests/test_calendar_contract_layout.py",
+    "quant/tests/test_calendar_artifact.py",
+    "quant/tests/test_market_clock.py",
+    "quant/tests/test_market_calendar.py",
+    "quant/tests/test_go_config_evidence_regressions.py",
+    "quant/tests/test_dashboard_runtime.py",
+    "quant/tests/test_risk_review_regressions.py",
+    "-k",
+    "not native_gate"
+  ],
+  "cwd": "/mnt/d/XNLH",
+  "started_utc": "2026-10-28T12:40:23.622175+00:00",
+  "returncode": 0,
+  "log_sha256": "35d0efc2424258f548a9e29ae382a42f74e663ef47af12be4414f82d1b189326"
+}

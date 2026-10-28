@@ -8,7 +8,7 @@ import (
 )
 
 func TestGeneratedCalendar(t *testing.T) {
-	c, err := Load("../../../quant/config/market_calendar.sessions.json")
+	c, err := Load("../../../contracts/market-calendar.sessions.json")
 	if err != nil {
 		t.Fatal(err)
 	}

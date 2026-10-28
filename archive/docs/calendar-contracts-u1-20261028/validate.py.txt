@@ -1,0 +1,37 @@
+import concurrent.futures,datetime,hashlib,importlib.util,json,os,subprocess
+from datetime import date,timedelta
+from pathlib import Path
+ROOT=Path('/mnt/d/XNLH')
+HERE=Path(__file__).resolve().parent
+baseline=json.loads((HERE/'baseline.json').read_text())
+spec=importlib.util.spec_from_file_location('u1_after',ROOT/'quant/config/market_calendar.py')
+calendar=importlib.util.module_from_spec(spec);spec.loader.exec_module(calendar)
+assert hashlib.sha256(calendar.RULES_PATH.read_bytes()).hexdigest()==baseline['rules_sha256']
+assert hashlib.sha256(calendar.SESSIONS_PATH.read_bytes()).hexdigest()==baseline['artifact_sha256']
+table=json.loads(calendar.SESSIONS_PATH.read_bytes())
+day=date.fromisoformat(table['start']);end=date.fromisoformat(table['end']);rows=[]
+while day<=end:
+ for market in ('US','KR'):rows.append(calendar.session_schedule(market,day))
+ day+=timedelta(days=1)
+raw=json.dumps(rows,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()
+assert hashlib.sha256(raw).hexdigest()==baseline['all_session_queries_sha256']
+(HERE/'equivalence.json').write_text(json.dumps(dict(rules_sha256=baseline['rules_sha256'],artifact_sha256=baseline['artifact_sha256'],queries=len(rows),all_session_queries_sha256=hashlib.sha256(raw).hexdigest(),byte_identity_preserved=True),indent=2)+'\n')
+env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',PYTHON_DOTENV_DISABLED='1',GOPROXY='off',GOSUMDB='off',GOTOOLCHAIN='local')
+jobs={
+ 'python':([str(Path('/home/man_shan_ji/xnlh-venv/bin/python')),'-m','pytest','-q','-p','no:cacheprovider','quant/tests/test_calendar_contract_layout.py','quant/tests/test_calendar_artifact.py','quant/tests/test_market_clock.py','quant/tests/test_market_calendar.py','quant/tests/test_go_config_evidence_regressions.py','quant/tests/test_dashboard_runtime.py','quant/tests/test_risk_review_regressions.py','-k','not native_gate'],ROOT),
+ 'rust':(['cargo','test','--offline','--locked','-p','quant-core','market_clock','--','--nocapture'],ROOT/'quant-rs'),
+ 'go':(['go','test','-count=1','./pkg/marketclock','./cmd/xnlh-ctl','./pkg/ops'],ROOT/'quant-go'),
+}
+def run(item):
+ label,(argv,cwd)=item
+ started=datetime.datetime.now(datetime.timezone.utc).isoformat()
+ p=subprocess.run(argv,cwd=cwd,env=env,text=True,capture_output=True,timeout=240)
+ raw=p.stdout+p.stderr
+ (HERE/(label+'.log')).write_text(raw)
+ receipt=dict(argv=argv,cwd=str(cwd),started_utc=started,returncode=p.returncode,log_sha256=hashlib.sha256(raw.encode()).hexdigest())
+ (HERE/(label+'.json')).write_text(json.dumps(receipt,indent=2)+'\n')
+ print(label,p.returncode,raw[-3000:],flush=True)
+ return p.returncode
+with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+ results=list(pool.map(run,jobs.items()))
+assert not any(results),'targeted checks failed; inspect preserved logs'

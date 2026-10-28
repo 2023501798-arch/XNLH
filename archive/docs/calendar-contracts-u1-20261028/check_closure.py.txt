@@ -1,0 +1,44 @@
+import ast,hashlib,json,os,subprocess
+from pathlib import Path
+ROOT=Path('/mnt/d/XNLH')
+HERE=Path(__file__).resolve().parent
+base=json.loads((HERE/'baseline.json').read_text())['source_commit']
+def old(path):return subprocess.check_output(['git','show',base+':'+path],cwd=ROOT,text=True)
+def strip_assignments(text,names):
+ tree=ast.parse(text)
+ tree.body=[node for node in tree.body if not isinstance(node,ast.Assign) or not any(isinstance(target,ast.Name) and target.id in names for target in node.targets)]
+ return ast.dump(tree,include_attributes=False)
+for path,names in [('quant/config/market_calendar.py',{'_CONTRACTS_DIR','RULES_PATH','SESSIONS_PATH'}),('quant/scripts/generate_market_calendar.py',{'RULES','OUTPUT'}),('quant/scripts/deploy.py',{'FILES'})]:
+ assert strip_assignments(old(path),names)==strip_assignments((ROOT/path).read_text(),names),path+' changed outside approved path declarations'
+path='quant-rs/crates/quant-core/src/market_clock.rs'
+after=(ROOT/path).read_text().replace('contracts/market-calendar.sessions.json','quant/config/market_calendar.sessions.json')
+assert after==old(path),'Rust changed outside source path strings'
+env=dict(os.environ,GOPROXY='off',GOSUMDB='off',GOTOOLCHAIN='local',PYTHONDONTWRITEBYTECODE='1',PYTHON_DOTENV_DISABLED='1')
+commands={
+ 'go-cli':(['go','run','./cmd/xnlh-ctl','calendar','--file',str(ROOT/'contracts/market-calendar.sessions.json'),'--date','2026-11-02','--market','US'],ROOT/'quant-go'),
+ 'python-cli':(['/home/man_shan_ji/xnlh-venv/bin/python','-B',str(ROOT/'quant/scripts/check_market_calendar.py'),'--at','2026-11-02 14:30:00'],HERE),
+}
+receipts={}
+for label,(argv,cwd) in commands.items():
+ p=subprocess.run(argv,cwd=cwd,env=env,capture_output=True,text=True,timeout=80)
+ (HERE/(label+'.stdout')).write_text(p.stdout)
+ (HERE/(label+'.stderr')).write_text(p.stderr)
+ assert p.returncode==0,p.stderr
+ result=json.loads(p.stdout)
+ assert result['calendar_sha256']=='82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3'
+ if label=='python-cli':assert result['strategy_clock']=='fixed_utc'
+ receipts[label]=dict(argv=argv,cwd=str(cwd),returncode=p.returncode,stdout_sha256=hashlib.sha256(p.stdout.encode()).hexdigest())
+matches=[]
+for folder in ('quant','quant-rs','quant-go'):
+ for path in (ROOT/folder).rglob('*'):
+  if any(x in path.parts for x in ('target','__pycache__','.pytest_cache','node_modules','.git')):
+   continue
+  if not path.is_file() or path.suffix not in ('.py','.rs','.go'):
+   continue
+  for number,line in enumerate(path.read_text(errors='replace').splitlines(),1):
+   if 'market_calendar.rules.json' in line or 'market_calendar.sessions.json' in line:
+    matches.append(dict(path=str(path.relative_to(ROOT)),line=number,text=line.strip()))
+assert all(x['path']=='quant/tests/test_calendar_contract_layout.py' for x in matches),matches
+receipt=dict(source=base,public_imports_unchanged=True,query_functions_unchanged=True,old_path_mentions_only_negative_tests=True,legacy_path_mentions=matches,commands=receipts)
+(HERE/'closure.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps(receipt,ensure_ascii=False,indent=2),flush=True)

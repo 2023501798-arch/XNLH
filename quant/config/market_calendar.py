@@ -17,8 +17,10 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-RULES_PATH = Path(__file__).with_name('market_calendar.rules.json')
-SESSIONS_PATH = Path(__file__).with_name('market_calendar.sessions.json')
+# Resolve from the deployed project root, never cwd or a retired config copy.
+_CONTRACTS_DIR = Path(__file__).resolve().parents[2] / 'contracts'
+RULES_PATH = _CONTRACTS_DIR / 'market-calendar.rules.json'
+SESSIONS_PATH = _CONTRACTS_DIR / 'market-calendar.sessions.json'
 
 def _unique(pairs):
     result = {}

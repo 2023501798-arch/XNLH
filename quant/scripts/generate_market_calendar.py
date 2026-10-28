@@ -7,8 +7,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, TZPATH
 
 ROOT = Path(__file__).resolve().parents[2]
-RULES = ROOT/'quant/config/market_calendar.rules.json'
-OUTPUT = ROOT/'quant/config/market_calendar.sessions.json'
+RULES = ROOT/'contracts/market-calendar.rules.json'
+OUTPUT = ROOT/'contracts/market-calendar.sessions.json'
 
 
 def unique_pairs(pairs):

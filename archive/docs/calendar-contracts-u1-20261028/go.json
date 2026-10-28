@@ -1,0 +1,14 @@
+{
+  "argv": [
+    "go",
+    "test",
+    "-count=1",
+    "./pkg/marketclock",
+    "./cmd/xnlh-ctl",
+    "./pkg/ops"
+  ],
+  "cwd": "/mnt/d/XNLH/quant-go",
+  "started_utc": "2026-10-28T12:40:23.623425+00:00",
+  "returncode": 0,
+  "log_sha256": "8f03ccd0e882244d25b7de587ba945d71723111f2a865f130fc6bc49782366b7"
+}

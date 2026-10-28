@@ -1,0 +1,10 @@
+{
+  "source_commit": "066543ac677c5cec767b77b0a40d7347e265063c",
+  "remote_main": "9513ef0474e20558fa184e92b8cc6f00469abcc1",
+  "rules_sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",
+  "artifact_sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3",
+  "all_session_queries_sha256": "81666949b278bc020716f02a27e7553fdbe5e88993a2213a4550ddc766d79143",
+  "queries": 1460,
+  "authorization": "user: 开始吧, following U1 plan and import/deployment closure in SHARED_INTERFACES_SURVEY_CODEX_20261028.md",
+  "scope": "move two calendar JSONs to root contracts; manifest/readers/generator/tests/deploy lists only; no strategy/production changes"
+}

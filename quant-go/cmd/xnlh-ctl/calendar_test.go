@@ -8,7 +8,7 @@ import (
 
 func TestCalendarBypassesRuntimeConfiguration(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := runApp([]string{"--config", "/missing/config.json", "calendar", "--file", "../../../quant/config/market_calendar.sessions.json", "--date", "2026-11-02"}, &out, &errOut)
+	code := runApp([]string{"--config", "/missing/config.json", "calendar", "--file", "../../../contracts/market-calendar.sessions.json", "--date", "2026-11-02"}, &out, &errOut)
 	if code != 0 {
 		t.Fatalf("%d %s", code, errOut.String())
 	}

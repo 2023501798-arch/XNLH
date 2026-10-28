@@ -8,6 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
+| T-REF-20261028-CALENDAR-CONTRACTS-U1 | local_verified_pending_full_gate_and_merge；codex 独立 | [U1实施](../../archive/docs/CALENDAR_CONTRACTS_U1_CODEX_20261028.md)：两份JSON原字节归位contracts，加唯一导航索引；三端读者/生成器/两套发布清单和消费测试已接新位置 | 1460查询与文件SHA不变；Python110通过/1未选，Rust2通过+Clippy，Go三包/真实CLI及打包通过；无旧数据回退。尚未全量门禁/合入/发布，Python import/模型/风控不改；未连接生产，不启用子代理 |
 | T-AUD-20261028-SHARED-INTERFACES | survey_complete_plan_proposed；codex 独立 | [统一接口调查](../../archive/docs/SHARED_INTERFACES_SURVEY_CODEX_20261028.md)：核对八类边界、56份源码指纹、插件/算子/SignalFactor真实装配；提出根contracts共享契约与U1–U4顺序 | 8个合成符号的Python/Go及Rust纯函数探针、参数字面量签名对照已归档；区分DEX守卫/研究生产profile，不认定新生产事故。业务/目录/生产均未改；contracts未创建，具体实施待批准，不另开四张修复单 |
 | T-FIX-20261028-MARKET-CLOCK-A | python_deployed_verified_records_pending_merge；codex 独立 | [A批底座](../../archive/docs/MARKET_CLOCK_FOUNDATION_CODEX_20261028.md)、[发布记录](../../archive/docs/T_DEP_20261028_CALENDAR_A_CODEX.md)：三端源码已合9513ef0；Python日历/面板五件已发布，临时目录已清理、回退保留 | 标准完整门禁13/13、691通过/5跳过、直接0。11:44:46 UTC后检：dashboard2955182/collector2955183正常，两个样本目录有启动后新写入；real2855416和摘要保持。旧传输失败保留，未读生产库/凭据；Rust/Go二进制未替换，B模型/执行尚未实施 |
 | T-AUD-20261028-MARKET-CLOCK-DESIGN | scope_confirmed_A_implemented_B_pending；codex 独立 | [调查与实施建议](../../archive/docs/MARKET_CLOCK_INVESTIGATION_CODEX_20261028.md)、[原计划](../../archive/docs/MARKET_CLOCK_INVESTIGATION_PLAN_CODEX_20261028.md)：用户要求先执行已查明时钟整改，全项目统一契约目录后置 | A底座候选已实现；B模型/执行接线、C研究验证与受控发布仍待推进；未读行情盲测/生产数据，未切换新模型 |
