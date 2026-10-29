@@ -1,0 +1,36 @@
+{
+  "source_commit": "02defae029543373289d80b304c9014b42d94b31",
+  "files": {
+    "quant/hl/client.py": "fbe258ad97a8d3a3ede5cf50ef2f7fb2584063c06bd692fc85a7e1a923b99859",
+    "quant/hl/symbols.py": "5d5cd1fa35470d180aa1991ba92438a46642a5c3b13c91d3966888359fbbc255",
+    "quant/hl/feed_watch.py": "b45d8e0e723639ba0373b11e75ab644c7cc4272bda3e81e0d3b05602fd5719e7",
+    "quant/scripts/market_collector.py": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068",
+    "quant/universe/run_daily.py": "4b027fd20ff5b72cd138c2e773ffc15f486b7b9adcd2f1744b07e60bcd672d9f",
+    "quant/universe/data_refresh.py": "1d947bca529815e658605acc240979691acad2c90500283dc14ed5b264cd1467",
+    "quant/universe/asset_score_v2.py": "4a247a28794142a7b9928ef0d8a74f3362094ffcee8eb9c51bb3a7cd17a0d411",
+    "quant/universe/registry.py": "42fdf6b8b5d625a9c408d9abf168f031d7c53d7dac0361196045ad3a7df80de2",
+    "quant/universe/config.py": "38c1498685f142d11c1b5ad013a5a07bf7a9e1fffd0d76d998e6d07b8ca555e6",
+    "quant/universe/rolling_engine.py": "8dd6a8474d0d3e01d6aeb8abdbd65c10d8b42630476dd10b6f2530bc0e8e22d6",
+    "quant/universe/hyperliquid_selector.py": "d30538e40920fc98cf52cb2bd005813f6cf60a85fc921a3654c0373ce69488f7",
+    "quant/trading/pool_bridge.py": "fc29b588a72159ec07615f3ab984da5048ecba80f558d6eee08cba08b6a31c7d",
+    "quant/dashboard/app.py": "8536ae140a2559b28a7421c489d7bd64f89bfe42ff87717602207c72adb84127",
+    "quant/dashboard/static/js/panel.js": "35d4f3a5f04c629d93759e7c4f73dd67fe02ca0f5c0ffaccae64e8ce98d2f665",
+    "quant-rs/bins/hl-sync/src/main.rs": "44aad1ad41c00ee1e90a97dd7b177df5a87d64b067075d73b1b3c484da99f836",
+    "quant-rs/crates/hl-client/src/client.rs": "56346bb3d17f28140e73700f0525b7cdcd126a57c39724732d824ee018c0a93d",
+    "quant-rs/bins/xnlh-real/src/engine.rs": "9c0905618ae0c3763309c1d47f18ea3da4c7ccf45006f2f30c7833538ac2dda8",
+    "quant-rs/bins/xnlh-real/src/pool.rs": "931ec53e47760b2f3f44314f7c936d0c9af4e1788fd32ae813d908a47f8b004e",
+    "quant-go/pkg/hyperliquid/client.go": "304e7030d4c15d9b07785c334581e3513f2e8be66309c6acc04dbadeab6432f8",
+    "quant-go/pkg/hyperliquid/symbols.go": "b6c99d04852951af780d447d1e3e9d35c687f11be72831e27cf56c87ca772054",
+    "contracts/asset-identity.rules.json": "3634ff77d31c209f245afdf24bace2713fbfae8a9650dc608671453df2ecfcab"
+  },
+  "inspection": "read-only static call tracing and official documentation",
+  "live_metadata_queried": false,
+  "production_access_this_task": false,
+  "business_code_modified": false,
+  "official_sources": [
+    "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals",
+    "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/asset-ids",
+    "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/tick-and-lot-size",
+    "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint"
+  ]
+}
