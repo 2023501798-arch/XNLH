@@ -31,7 +31,7 @@ Cargo仅增加离线夹具feature和dev-dependency feature引用，未增加新�
 3. 每家报价独立接收时间、5秒TTL；main或xyz新报价不刷新para/mkts/io。REST回退只取对应DEX；WS按原生coin命名空间分组，不假定官方消息必有dex字段。
 4. 正常入场检查由真实HlClient触发metadata复核，距上次复核至少60秒；这不是另建一分钟定时任务。无换池时同样复核。
 5. 短暂请求失败只标记该DEX入场不可用，后续复核恢复；已知快照上的reduce-only止损、退出与精确撤单仍可用。
-6. 已确认注册索引/规则变化会锁住相关DEX的旧寻址，不能独立热换一张meta；须重新构建运行快照并受控重启。此时不继续按可能错误的asset ID发保护/撤单，已存在的交易所止损不会由本代码撤掉。不能把“临时查询失败”和“确认身份变化”混作一类。
+6. 已确认注册索引/规则变化会暂停相关DEX新入场，须受控重启发布完整快照；签名操作另按逐个既有Binding判定。新增其他合约不会封死身份未变的旧仓止损/退出/撤单；只有该旧合约本身寻址/规则变化或消失才锁住其旧寻址，已存在止损不会被本代码撤掉。不得把“整DEX新准入待更新”和“本合约旧寻址已变化”混为一类。
 7. 报价429单次即中断本轮后续DEX查询，并沿用5秒进程冷却；metadata429也中断整个扫描，不重试完整扫描。每个metadata请求之间有150ms间隔。
 8. 数量只验证现有lot网格，不把已按quant-core取整的数量再次向下取整；价格保留5位有效数字处理，再使用原quant-core round_price落到官方6-szDecimals小数约束。这会修正过去过粗的执行小数位，不改变信号或风控阈值。
 
@@ -55,19 +55,19 @@ Cargo仅增加离线夹具feature和dev-dependency feature引用，未增加新�
 - 原生oid归属的费用测试覆盖四家，费用守恒与旧算法一致；其他DEX同名流水/错归属拒绝分配。
 - metadata单家500隔离、429短路、装配期间注册表变化、精度/布尔字段损坏、空报价、坏价格、跨DEX时效、杠杆拒绝均有反例。
 - 原池切换到新合约时复用启动的杠杆配置接口（cross失败再试isolated），固定杠杆值不变，真实HTTP回归确认无需重启即可获得新资产回执；失败仍禁入，不猜测成功。
-- 确认规则变化后，即使后续恢复旧响应也不解除重启闩锁；暂时请求失败则能恢复，旧仓保护仍走已验证快照。
+- 确认规则变化后，即使后续恢复旧响应也不解除入场/受影响旧合约的重启闩锁；暂时请求失败则能恢复，旧仓保护仍走已验证快照。
 - 原面板真实双份panel.js在Node虚拟浏览器中执行WS订阅/回调，四家同名报价分别为100/200/300/400；换池追加订阅不重复。后端报价helper从真实app.py AST加载，验证当前池和移出池旧仓的订阅身份。
 
 范围边界：Python目录/离线v2和Rust执行为相邻阶段各自真实入口测试，不声称一个跨Python进程/SDK/collector全部连成同一次在线交易；生产构造器仍需线上公共API及SDK初始化。本轮不是新合约实盘验收，也未证明资金费最终分摊。
 
 ## 4. 验证记录与返修
 
-- hl-client：75项库测试+3项类型测试通过；原23条前向路由兼容向量保持。
+- hl-client：76项库测试+3项类型测试通过；原23条前向路由兼容向量保持。
 - xnlh-real：338项全套回归通过，包含四家真实引擎回路、同底层去重、原生费用归属。
 - Python目录/历史/契约/发布布局关联177项通过；4条NumPy运行警告来自私有评分fixture的非有限输入测试，未写成无警告。
 - 面板/双端配置/Flask只读关联28项通过；没有生产HTTP请求或布局变更。
 - Rust契约审计：实盘ERROR 0 / WARN 38。新增C-06两处提示为lot网格合法性验证中的nearest运算，仅校验不重算出单数量，人工核查后保留提示，无新增豁免。
-- 标准workspace check、clippy -D warnings、fmt及完整workspace test（611项通过）的后轮结果见targeted-v3/receipt.json；前轮609项与Go运维包回归结果见targeted-v2/receipt.json；首轮targeted收据及失败日志不覆盖。
+- 标准workspace check、clippy -D warnings、fmt及完整workspace test（611项通过）的前轮结果见targeted-v3/receipt.json；逐合约保护隔离后的工作区612项及3个release重建通过，见targeted-v4/receipt.json和release-build-provenance-v2.json；前轮609项与Go运维包回归结果见targeted-v2/receipt.json；首轮targeted收据及失败日志不覆盖。
 - 额外all-targets Clippy模式被既有测试lint阻断，未写成通过、未加抑制。标准workspace模式另行验证，详见review-limits.json。
 - 首轮workspace回归9项未通过：入场周期统一刷新碰到旧fixture的独立元数据注入；已将周期复核收敛到真实HlClient能力入口，保留其他Broker契约，原测试断言未改。修正后的引擎337项已通过。
 - 本轮期间的局部编译/静态检查错误按实际定位修复；未将首轮局部检查冒充一次全部通过。
@@ -87,6 +87,11 @@ Cargo仅增加离线夹具feature和dev-dependency feature引用，未增加新�
 
 此外，复核补齐换池后新资产杠杆回执装配及低于一个lot的数量拒绝；新增真实换池与SDK请求前拒绝测试。
 后轮会重新固定提交，重建当前源码的Rust release供对账（本地构建，不是生产部署），再跑完整门禁。
+
+第三轮固定461ccf5完整13/13 PASS，直接退出0，868 passed / 5 skipped，428.53秒；业务指纹不变，Go现用工具恢复，完整JUnit无失败。
+收尾按上新情形进一步复核：加入para:BETA而ACME规则不变，旧实现将DEX级入场闩锁错误用于ACME保护；真实HTTP反例先红，撤单报“controlled restart required”。
+修正为DEX级新准入状态与逐既有合约unsafe_bindings分开；仍不热换SDK，新合约不放行，但ACME止损/退出/撤单保持。ACME本身精度/寻址发生变化时仍封锁旧签名并要求重启。
+反例和处理见protection-on-listing.json；第四轮在这处核心修正后重新固定源码验证，不将第三轮通过冒充最终源码通过。
 
 ## 5. 集中源码复核
 

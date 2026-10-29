@@ -158,7 +158,7 @@ fn registry_indices(raw: &Value) -> Result<BTreeMap<String, u32>> {
     }
     Ok(result)
 }
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Binding {
     pub instrument_key: String,
     pub dex: String,
@@ -479,6 +479,20 @@ impl Catalog {
             .cloned()
             .collect()
     }
+    /// Only a changed/removed known binding invalidates its old signed addressing.
+    /// A new unrelated contract can require an entry restart without stopping existing protection.
+    pub fn changed_existing_bindings(&self, next: &Self) -> HashSet<String> {
+        self.assets
+            .values()
+            .filter(|asset| {
+                self.registry.get(&asset.dex) != next.registry.get(&asset.dex)
+                    || (!next.failures.contains_key(&asset.dex)
+                        && next.assets.get(&asset.native_coin) != Some(*asset))
+            })
+            .map(|asset| asset.native_coin.clone())
+            .collect()
+    }
+
     pub fn subscriptions(&self) -> Vec<Value> {
         self.raw
             .keys()

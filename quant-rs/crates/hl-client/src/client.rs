@@ -528,6 +528,7 @@ struct MetadataHealth {
     checked_at: std::time::Instant,
     restart_required: std::collections::HashSet<String>,
     unavailable: std::collections::HashSet<String>,
+    unsafe_bindings: std::collections::HashSet<String>,
 }
 
 pub struct HlClient {
@@ -623,6 +624,7 @@ impl HlClient {
                 checked_at: std::time::Instant::now(),
                 restart_required: std::collections::HashSet::new(),
                 unavailable: std::collections::HashSet::new(),
+                unsafe_bindings: std::collections::HashSet::new(),
                 checking: false,
             }),
             configured_leverage: std::sync::Mutex::new(HashMap::new()),
@@ -739,6 +741,7 @@ impl HlClient {
                 checked_at: std::time::Instant::now(),
                 restart_required: std::collections::HashSet::new(),
                 unavailable: std::collections::HashSet::new(),
+                unsafe_bindings: std::collections::HashSet::new(),
                 checking: false,
             }),
             configured_leverage: std::sync::Mutex::new(HashMap::new()),
@@ -1442,8 +1445,8 @@ impl HlClient {
                 .metadata_health
                 .lock()
                 .await
-                .restart_required
-                .contains(&binding.dex),
+                .unsafe_bindings
+                .contains(&binding.native_coin),
             "execution rules changed/unverified for {}; controlled restart required",
             binding.instrument_key
         );
@@ -1458,7 +1461,9 @@ impl HlClient {
         {
             let health = self.metadata_health.lock().await;
             anyhow::ensure!(
-                !health.checking && !health.unavailable.contains(&binding.dex),
+                !health.checking
+                    && !health.unavailable.contains(&binding.dex)
+                    && !health.restart_required.contains(&binding.dex),
                 "metadata refresh pending/unavailable for {}",
                 binding.instrument_key
             );
@@ -1938,6 +1943,9 @@ impl HlClient {
                     for dex in &changed {
                         eprintln!("[ExecutionCatalog] {dex} changed/unavailable; restart required");
                     }
+                    health
+                        .unsafe_bindings
+                        .extend(self.execution.changed_existing_bindings(&next));
                     health.restart_required.extend(changed);
                 }
                 Err(error) => {
@@ -4245,6 +4253,7 @@ mod tests {
                 checked_at: std::time::Instant::now(),
                 restart_required: std::collections::HashSet::new(),
                 unavailable: std::collections::HashSet::new(),
+                unsafe_bindings: std::collections::HashSet::new(),
                 checking: false,
             }),
             configured_leverage: std::sync::Mutex::new(HashMap::new()),
@@ -5143,5 +5152,58 @@ mod asset_identity_contract_tests {
             .contains_key("PARA:ACME"));
         client.get_all_mids().await.unwrap();
         client.validate_entry(&symbol).await.unwrap();
+    }
+    #[tokio::test]
+    async fn m3_new_listing_blocks_admission_but_keeps_unchanged_position_protection() {
+        use crate::execution_catalog_tests::{admitted_policy, api_response, payloads, registry};
+        let server = crate::offline_fixture::HttpFixture::new(|body| {
+            let (code, mut value) = api_response(body);
+            if body["type"] == "meta" && body["dex"] == "para" {
+                value["universe"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(serde_json::json!({
+                    "name":"para:BETA","szDecimals":3,"maxLeverage":10}));
+            }
+            (code, value)
+        });
+        let c = crate::execution_catalog::Catalog::parse(admitted_policy(), registry(), payloads())
+            .unwrap();
+        let client = HlClient::offline_fixture(&server.url, c).await.unwrap();
+        let symbol = Symbol::new("PARA:ACME");
+        client.update_leverage(&symbol, 2, true).await.unwrap();
+        client.metadata_health.lock().await.checked_at =
+            std::time::Instant::now() - Duration::from_secs(61);
+        assert!(!client
+            .get_asset_metas()
+            .await
+            .unwrap()
+            .contains_key("PARA:ACME"));
+        assert!(client.validate_entry(&symbol).await.is_err());
+        assert!(!client.exchange.coin_to_asset.contains_key("para:BETA"));
+        client.cancel_by_oid(&symbol, 88).await.unwrap();
+        client
+            .place_order(crate::models::OrderIntent {
+                symbol,
+                is_buy: false,
+                reduce_only: true,
+                quantity: quant_core::Quantity::new(0.35).unwrap(),
+                price: Some(Price::new(97.0).unwrap()),
+                kind: crate::models::OrderKind::Trigger {
+                    trigger_px: Price::new(97.0).unwrap(),
+                    is_market: true,
+                    tpsl: "sl".into(),
+                },
+                client_order_id: quant_core::ClientOrderId::from_raw(99),
+            })
+            .await
+            .unwrap();
+        let requests = server.requests.lock().unwrap();
+        let order = requests
+            .iter()
+            .rev()
+            .find(|r| r["action"]["type"] == "order")
+            .unwrap();
+        assert_eq!(order["action"]["orders"][0]["a"], 130000);
     }
 }
