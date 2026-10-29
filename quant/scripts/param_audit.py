@@ -60,8 +60,13 @@ def _audit_rust_config():
         return
 
     src = cfg.read_text(encoding="utf-8", errors="replace")
+    generated = cfg.with_name("strategy_profiles_generated.rs")
+    if not generated.is_file():
+        record("RUST_CFG_PRESENT", False, f"缺少派生常量 {generated}")
+        return
+    const_source = src + "\n" + generated.read_text(encoding="utf-8")
     consts = {}
-    for name, ty, val in re.findall(r"pub const (\w+)\s*:\s*(\w+)\s*=\s*([^;]+);", src):
+    for name, ty, val in re.findall(r"pub const (\w+)\s*:\s*(\w+)\s*=\s*([^;]+);", const_source):
         v = val.strip()
         try:
             if ty in ("f64", "f32"):

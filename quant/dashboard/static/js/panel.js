@@ -369,7 +369,7 @@ function poolGroups() { // 池内出现的会话组 {US:[sym...], KR:[sym...]}
   return g;
 }
 // FROZEN PARAMS — v6.3 面板适配: 策略参数从 /api/engine_config 动态渲染
-// (引擎启动回写的运行真相), 无可信数据时如实显示未知，严禁伪造默认参数或拼装有效 PARAM_HASH
+// 参数声明与运行核实分离；无有效声明时清空，不伪造进程参数或生产签名
 // v6.5 面板适配: 统一可用性/类型与必要字段判定，版本、副标题、模式、卡片与签名共用一致可信判定
 
 // 可用运行状态白名单 (显式 status 必须严格匹配白名单中的有效状态，其他状态/类型一律判定不可信)
@@ -377,6 +377,56 @@ const TRUSTED_CONFIG_STATUS_WHITELIST = ['available', 'ok', 'active', 'ready', '
 
 function parseTrustedConfig(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+
+  // A versioned response must prove a repository declaration, never fall back
+  // to legacy root fields when its definition/runtime envelope is damaged.
+  let configurationSource = 'legacy_unverified';
+  let definition = null;
+  if (Object.prototype.hasOwnProperty.call(c, 'schema_version')) {
+    if (c.schema_version !== 1 || c.valid !== true || c.status !== 'available' ||
+        c.configuration_source !== 'repository_profile' || c.runtime_verified !== false) return null;
+    const d = c.definition;
+    const rt = c.runtime;
+    if (!d || typeof d !== 'object' || Array.isArray(d) ||
+        !rt || typeof rt !== 'object' || Array.isArray(rt)) return null;
+    if (rt.status !== 'unverified' || rt.asof !== null || rt.process_build_id !== null) return null;
+    if (d.profile_id !== 'live_hl' || d.model_id !== 'dual_mode_1h' ||
+        d.model_version !== 'v2.0' || d.clock_policy !== 'fixed_utc' ||
+        d.factor !== d.model_id || d.version !== 'BREAKOUT_V20') return null;
+    if (typeof d.factor_display !== 'string' || !d.factor_display.trim()) return null;
+    if (!Number.isInteger(d.breaker?.max_consecutive_losses) ||
+        !Number.isInteger(d.breaker?.cooldown_hours)) return null;
+    if (typeof d.definition_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(d.definition_sha256) ||
+        typeof d.production_param_hash !== 'string' || !/^[0-9a-f]{64}$/.test(d.production_param_hash)) return null;
+    for (const key of ['version', 'factor', 'factor_display', 'leverage']) {
+      if (c[key] !== d[key]) return null;
+    }
+    const groups = {
+      factor_params: ['hold_hours', 'wick_threshold', 'body_threshold', 'enable_sweep'],
+      risk_params: ['fixed_sl', 'trailing_sl', 'be_threshold', 'be_buffer', 'take_profit', 'max_hold_hours', 'max_positions'],
+      breaker: ['max_consecutive_losses', 'cooldown_hours', 'max_drawdown_pct', 'max_daily_loss_pct']
+    };
+    for (const [group, fields] of Object.entries(groups)) {
+      if (!d[group] || typeof d[group] !== 'object' || Array.isArray(d[group]) ||
+          !c[group] || typeof c[group] !== 'object' || Array.isArray(c[group])) return null;
+      for (const key of fields) {
+        const value = d[group][key];
+        if (value === undefined || value !== c[group][key]) return null;
+        if (key !== 'enable_sweep' && !isFinitePositiveNumber(value)) return null;
+      }
+    }
+    if (!Number.isInteger(d.factor_params.hold_hours) || !Number.isInteger(d.risk_params.max_positions) ||
+        d.risk_params.max_hold_hours !== d.factor_params.hold_hours ||
+        c.max_positions !== d.risk_params.max_positions) return null;
+    for (const key of ['wick_threshold', 'body_threshold']) {
+      if (d.factor_params[key] >= 1) return null;
+    }
+    for (const key of ['fixed_sl', 'trailing_sl', 'be_threshold', 'be_buffer', 'take_profit']) {
+      if (d.risk_params[key] >= 1) return null;
+    }
+    configurationSource = 'repository_profile';
+    definition = d;
+  }
 
   // 1. 显式可用性判定 (白名单制):
   // 1.1 显式存在 valid 字段时必须为严格布尔型 true，禁止字符串/数字/假值逃逸
@@ -428,6 +478,13 @@ function parseTrustedConfig(c) {
   const factorDisplay = (typeof c.factor_display === 'string') ? c.factor_display.trim() : '';
 
   return {
+    configuration_source: configurationSource,
+    runtime_verified: false,
+    profile_id: definition ? definition.profile_id : null,
+    model_id: definition ? definition.model_id : null,
+    clock_policy: definition ? definition.clock_policy : null,
+    definition_sha256: definition ? definition.definition_sha256 : null,
+    production_param_hash: definition ? definition.production_param_hash : null,
     version: ver,
     factor: factor,
     factor_display: factorDisplay,
@@ -478,7 +535,8 @@ function renderParams() {
     // 安全渲染: version 与 factor 采用 esc 转义，防止 HTML 标签与 XSS 注入
     const verSafe = esc(cfg.version);
     const factorPart = (cfg.factor_display || cfg.factor) ? ' · ' + esc(cfg.factor_display || cfg.factor) : '';
-    versionLine = '<br><span style="opacity:.75">策略配置 ' + verSafe + factorPart + '</span>';
+    versionLine = '<br><span style="opacity:.75">' +
+      (cfg.configuration_source === 'repository_profile' ? '仓库配置 ' : '旧接口配置 ') + verSafe + factorPart + '</span>';
 
     verSubText = cfg.version + ((cfg.factor_display || cfg.factor) ? ' · ' + (cfg.factor_display || cfg.factor) : '');
 

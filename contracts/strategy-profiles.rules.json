@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "engine_config_schema": 1,
+  "model": {
+    "id": "dual_mode_1h",
+    "display": "momentum_breakout",
+    "version": "v2.0",
+    "preset_version": "BREAKOUT_V20",
+    "clock_policy": "fixed_utc"
+  },
+  "signal": {
+    "hold_hours": 3,
+    "wick_threshold": 0.38,
+    "body_threshold": 0.55,
+    "enable_sweep": false
+  },
+  "exit": {
+    "fixed_sl": 0.03,
+    "trailing_sl": 0.015,
+    "be_threshold": 0.015,
+    "be_buffer": 0.002,
+    "take_profit": 0.08,
+    "max_hold_hours": 3
+  },
+  "allocation": {
+    "leverage": 2.0,
+    "weight_per_asset": 0.2,
+    "max_positions": 5
+  },
+  "breaker": {
+    "max_drawdown_limit": 0.1,
+    "daily_loss_limit": 0.05,
+    "consecutive_loss_limit": 6,
+    "cooldown_hours": 12
+  },
+  "costs": {
+    "research": {
+      "fee_taker": 0.0005,
+      "fee_maker": 0.0002,
+      "slippage": 0.0003
+    },
+    "hyperliquid": {
+      "fee_taker": 8.6e-05,
+      "fee_maker": 2.9e-05,
+      "slippage": 0.0002
+    }
+  },
+  "research_engine": {
+    "pos_size": 1.0,
+    "stop_slippage_mult": 3.0,
+    "funding_rate_per_8h": 0.0001,
+    "bar_hours": 1.0,
+    "bars_per_year": 8760,
+    "reentry_block": true
+  },
+  "profiles": {
+    "live_hl": {
+      "purpose": "production",
+      "costs": "hyperliquid"
+    },
+    "research_default": {
+      "purpose": "research",
+      "costs": "research"
+    },
+    "selection_hl": {
+      "purpose": "selection",
+      "costs": "hyperliquid",
+      "extends": "research_default"
+    }
+  },
+  "sl_slippage_rate": 0.02
+}

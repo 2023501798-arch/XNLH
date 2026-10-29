@@ -16,36 +16,12 @@ fn has_valid_db(dir: &Path) -> bool {
     })
 }
 
-pub const LEVERAGE: f64 = 2.0;
-pub const WEIGHT_PER_ASSET: f64 = 0.20;
-pub const MAX_POSITIONS: usize = 5;
+// Strategy constants are generated from the reviewed shared profile.
+// The independent C-09 expected signature below is deliberately not generated.
+include!("strategy_profiles_generated.rs");
 
-// SL/TP Plan C 基线
-pub const FIXED_SL: f64 = 0.03;
-pub const BE_THRESHOLD: f64 = 0.015;
-pub const BE_BUFFER: f64 = 0.002;
-pub const TRAILING_SL: f64 = 0.015;
-pub const TAKE_PROFIT: f64 = 0.08;
-pub const MAX_HOLD_HOURS: usize = 3;
-// 孤儿止损单需连续观察这么多轮才撤 (get_positions 单 DEX 失败是降级返回, 防抖动误撤活仓止损)
+// Operational confirmation rounds are not a strategy/cost profile.
 pub const ORPHAN_CONFIRM_ROUNDS: u32 = 2;
-// 交易所侧 SL 触发单的成交滑点上限 (对齐 Python broker T-23: 零缓冲在跳空时会被 IOC 杀单)
-pub const SL_SLIPPAGE_RATE: f64 = 0.02;
-
-// 信号基线 (Mode B 纯突破)
-pub const WICK_THRESHOLD: f64 = 0.38;
-pub const BODY_THRESHOLD: f64 = 0.55;
-pub const ENABLE_SWEEP: bool = false;
-
-// 费率基线 (Hyperliquid 现役 VIP0 费率: 0.0086% taker, 0.0029% maker)
-pub const FEE_TAKER: f64 = 0.000086;
-pub const FEE_MAKER: f64 = 0.000029;
-
-// 熔断基线
-pub const MAX_DRAWDOWN_LIMIT: f64 = 0.10;
-pub const DAILY_LOSS_LIMIT: f64 = 0.05;
-pub const CONSECUTIVE_LOSS_LIMIT: u32 = 6;
-pub const COOLDOWN_HOURS: i64 = 12;
 
 /// C-09: 计算参数签名
 pub fn calculate_params_hash() -> String {

@@ -1,0 +1,17 @@
+{
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "--tb=short",
+    "-p",
+    "no:cacheprovider",
+    "quant/tests/test_strategy_profiles_contract.py",
+    "-k",
+    "actual_shared_js"
+  ],
+  "proc_returncode": 1,
+  "raw_log_sha256": "5f88c1b64d626d5d1697d3b90ae16b065b5ccc9be7b369c23b3412b0e8ddc9eb",
+  "elapsed": 2.2194567480000273
+}

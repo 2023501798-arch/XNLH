@@ -110,12 +110,8 @@ def _run_backtest(df: pd.DataFrame) -> dict:
     if n_signals == 0:
         return {**_empty_stats(), 'signal_count': n_signals}
 
-    engine_params = {
-        **BREAKOUT_V20,
-        'fee_taker': 0.000086,   # Hyperliquid VIP0 Taker 0.0086% (4% referral discount)
-        'fee_maker': 0.000029,   # Hyperliquid VIP0 Maker 0.0029% (4% referral discount)
-        'slippage': 0.0002,     # 0.02% 滑点假设
-    }
+    from quant.backtest.presets import get_profile
+    engine_params = get_profile('selection_hl')['engine']
     engine = SLTPEngine(**engine_params)
     stats, trades, equity = engine.run(df, signal, sl_prices=df['sl_price'])
 

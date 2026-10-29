@@ -128,6 +128,8 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 	// `xnlh-ctl deploy --dry-run` 的 "[MISSING] quant/run_real.py"。
 	staticEntries := []DeployItem{
 		{LocalPath: "contracts/manifest.json", RemoteDir: "contracts/"},
+		{LocalPath: "contracts/strategy-profiles.rules.json", RemoteDir: "contracts/"},
+		{LocalPath: "contracts/strategy-profiles.cases.json", RemoteDir: "contracts/"},
 		{LocalPath: "contracts/asset-identity.rules.json", RemoteDir: "contracts/"},
 		{LocalPath: "contracts/asset-identity.cases.json", RemoteDir: "contracts/"},
 		{LocalPath: "contracts/market-calendar.rules.json", RemoteDir: "contracts/"},
@@ -165,6 +167,7 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 		{LocalPath: "quant/backtest/__init__.py", RemoteDir: "quant/backtest/"},
 		{LocalPath: "quant/backtest/engine.py", RemoteDir: "quant/backtest/"},
 		{LocalPath: "quant/backtest/presets.py", RemoteDir: "quant/backtest/"},
+		{LocalPath: "quant/backtest/strategy_profiles_generated.py", RemoteDir: "quant/backtest/"},
 		{LocalPath: "quant/requirements.txt", RemoteDir: "quant/"},
 	}
 	rawItems = append(rawItems, staticEntries...)

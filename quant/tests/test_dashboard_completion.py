@@ -72,7 +72,9 @@ def test_system_gate_does_not_use_writable_state_getter(client, monkeypatch):
 
 def test_preset_is_not_running_configuration(client):
     r = client.get('/api/engine_config')
-    assert r.json['configuration_source'] == 'repository_preset'
+    assert r.json['configuration_source'] == 'repository_profile'
+    assert r.json['definition']['profile_id'] == 'live_hl'
+    assert r.json['runtime']['status'] == 'unverified'
     assert r.json['runtime_verified'] is False
 
 

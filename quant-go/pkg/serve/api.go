@@ -368,9 +368,9 @@ func (h *APIHandler) HandleRiskStatus(w http.ResponseWriter, r *http.Request) {
 		"valid": true, "status": "available", "asof": eq.Timestamp,
 		"is_stopped": stopped == "1", "stop_reason": reason,
 		"peak_equity": peak, "current_equity": eq.Equity,
-		"drawdown_pct": round2(dd), "max_drawdown_pct": 10.0,
-		"consecutive_losses": losses, "max_consecutive_losses": 6,
-		"daily_loss_pct": round2(daily), "max_daily_loss_pct": 5.0,
+		"drawdown_pct": round2(dd), "max_drawdown_pct": profileMaxDrawdownPct,
+		"consecutive_losses": losses, "max_consecutive_losses": profileConsecutiveLosses,
+		"daily_loss_pct": round2(daily), "max_daily_loss_pct": profileDailyLossPct,
 		"recent_cb_events": []interface{}{},
 	})
 }
@@ -384,21 +384,18 @@ func (h *APIHandler) HandleEngineConfig(w http.ResponseWriter, r *http.Request) 
 		accountAddress = account
 	}
 
-	// 明确声明无可信运行配置源状态 (Fail-Safe: 不返回伪造版本、旧池或硬编码策略参数)
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"status":          "unknown",
-		"status_reason":   "no_trusted_runtime_config_source",
-		"version":         "",
-		"factor":          "",
-		"factor_display":  "",
-		"symbols":         []string{},
-		"leverage":        nil,
-		"max_positions":   nil,
-		"exchange":        "Hyperliquid L1",
-		"account_address": accountAddress,
-		"factor_params":   nil,
-		"risk_params":     nil,
-	})
+	// Declaration availability is independent of live process verification.
+	value, err := repositoryEngineConfig(accountAddress)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
+			"schema_version": 1, "valid": false, "status": "unavailable",
+			"configuration_source": "unknown", "runtime_verified": false,
+			"definition": nil, "account_address": accountAddress,
+			"error": "repository profile unavailable",
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, value)
 }
 
 func (h *APIHandler) HandleSystemStatus(w http.ResponseWriter, r *http.Request) {

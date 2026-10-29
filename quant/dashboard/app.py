@@ -1538,7 +1538,12 @@ def _get_breaker_state():
     anchor = float(values['day_start_equity'])
     if losses < 0 or not np.isfinite(peak) or not np.isfinite(anchor) or peak < 0 or anchor < 0:
         raise ValueError('Breaker risk values invalid')
-    return {'max_drawdown_pct': 0.10, 'max_consecutive_losses': 6, 'max_daily_loss_pct': 0.05, 'cooldown_hours': 12,
+    from backtest.presets import get_profile
+    limits = get_profile('live_hl')
+    return {'max_drawdown_pct': limits['max_drawdown_limit'],
+            'max_consecutive_losses': limits['consecutive_loss_limit'],
+            'max_daily_loss_pct': limits['daily_loss_limit'],
+            'cooldown_hours': limits['cooldown_hours'],
             'is_stopped': values['kill_switch_stopped'] == '1',
             'stop_reason': values.get('kill_switch_reason', ''),
             'consecutive_losses': losses, 'peak_equity': peak,
@@ -1584,64 +1589,19 @@ def api_risk_status():
 
 @app.route('/api/engine_config')
 def api_engine_config():
-    """引擎运行配置 —— 参数卡直接取**权威预设** (单一事实源)。
-
-    2026-09-21 修复: 此前读 `strategy_config` 表 (由已退役的 Python 引擎启动时回写),
-    Python 实盘退役后该表**无人写**, is_active 行冻结在 2026-09-12 → 参数卡展示陈旧快照
-    (含 "MODE A 已启用" 这类与现行纯 Mode B 不符的旧真相)。现改为直接取
-    `presets.BREAKOUT_V20 / _SIGNAL` —— 与 Rust 生产常量经 param_audit
-    (RUST_CFG_*) 逐项对账的同一份权威值。
-    """
+    """Return a repository declaration; no process configuration is inferred."""
     try:
-        from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
-        factor_params = {
-            'hold_hours': BREAKOUT_V20_SIGNAL.get('hold_hours'),
-            'wick_threshold': BREAKOUT_V20_SIGNAL.get('wick_threshold'),
-            'body_threshold': BREAKOUT_V20_SIGNAL.get('body_threshold'),
-            'enable_sweep': BREAKOUT_V20_SIGNAL.get('enable_sweep'),
-        }
-        risk_params = {
-            'fixed_sl': BREAKOUT_V20.get('fixed_sl'),
-            'trailing_sl': BREAKOUT_V20.get('trailing_sl'),
-            'be_threshold': BREAKOUT_V20.get('be_threshold'),
-            'be_buffer': BREAKOUT_V20.get('be_buffer'),
-            'take_profit': BREAKOUT_V20.get('take_profit'),
-            # 与 config.rs MAX_POSITIONS 同值 (param_audit RUST_CFG_MAX_POSITIONS 看守)
-            'max_positions': 5,
-        }
-        leverage = float(BREAKOUT_V20.get('leverage') or 2.0)
+        from backtest.strategy_profiles_generated import get_engine_config
+        account = os.getenv('HL_MASTER_ADDRESS') or os.getenv('HL_ACCOUNT_ADDRESS') or ''
+        return jsonify(get_engine_config(account))
     except Exception as e:
-        return jsonify({'error': f'presets 读取失败: {e}'}), 500
-    try:
-        try:
-            breaker_state = _get_breaker_state()
-            breaker_config = {
-                'max_consecutive_losses': breaker_state['max_consecutive_losses'],
-                'cooldown_hours': breaker_state['cooldown_hours'],
-                'max_drawdown_pct': round(breaker_state['max_drawdown_pct'] * 100, 2),
-                'max_daily_loss_pct': round(breaker_state['max_daily_loss_pct'] * 100, 2),
-            }
-        except (ValueError, KeyError, TypeError):
-            breaker_config = {'valid': False}
-        exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
-        exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
-        account_address = os.getenv('HL_MASTER_ADDRESS') or os.getenv('HL_ACCOUNT_ADDRESS') or ''
         return jsonify({
-            'version': 'BREAKOUT_V20',
-            'configuration_source': 'repository_preset',
-            'runtime_verified': False,
-            'factor': 'dual_mode_1h',
-            'factor_display': 'momentum_breakout',
-            'exchange': exchange_type,
-            'exchange_badge': exchange_label,
-            'account_address': account_address,
-            'factor_params': factor_params,
-            'risk_params': risk_params,
-            'leverage': leverage,
-            'breaker': breaker_config,
-        })
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+            'schema_version': 1, 'valid': False, 'status': 'unavailable',
+            'configuration_source': 'unknown', 'runtime_verified': False,
+            'definition': None,
+            'runtime': {'status': 'unverified', 'asof': None, 'process_build_id': None},
+            'error': f'profile declaration unavailable: {e}',
+        }), 500
 
 
 # ===== POOL / ROTATION / UNIVERSE (v6.1 2026-08-23: 选股桥接可视化) =====

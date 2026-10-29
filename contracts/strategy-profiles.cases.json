@@ -1,0 +1,263 @@
+{
+  "schema": 1,
+  "configuration": [
+    {
+      "name": "declared",
+      "expected": "repository_profile",
+      "mutations": []
+    },
+    {
+      "name": "legacy",
+      "expected": "legacy_unverified",
+      "mutations": [
+        {
+          "path": [
+            "schema_version"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    {
+      "name": "bad_schema",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "schema_version"
+          ],
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "boolean_schema",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "schema_version"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "missing_definition",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "definition"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    {
+      "name": "invalid_source",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "configuration_source"
+          ],
+          "value": "runtime"
+        }
+      ]
+    },
+    {
+      "name": "false_runtime_claim",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "runtime_verified"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "runtime_string",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "runtime_verified"
+          ],
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "name": "missing_runtime",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "runtime"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    {
+      "name": "future_fake_observation",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "runtime",
+            "asof"
+          ],
+          "value": "2099-01-01 00:00:00"
+        }
+      ]
+    },
+    {
+      "name": "unknown_profile",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "definition",
+            "profile_id"
+          ],
+          "value": "research_default"
+        }
+      ]
+    },
+    {
+      "name": "wrong_clock",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "definition",
+            "clock_policy"
+          ],
+          "value": "new_york"
+        }
+      ]
+    },
+    {
+      "name": "mixed_projection",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "risk_params",
+            "fixed_sl"
+          ],
+          "value": 0.05
+        }
+      ]
+    },
+    {
+      "name": "bad_signature",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "definition",
+            "production_param_hash"
+          ],
+          "value": "bad"
+        }
+      ]
+    },
+    {
+      "name": "missing_buffer",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "definition",
+            "risk_params",
+            "be_buffer"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    {
+      "name": "bool_leverage",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "definition",
+            "leverage"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "unavailable",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "status"
+          ],
+          "value": "unavailable"
+        }
+      ]
+    },
+    {
+      "name": "fractional_breaker",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "breaker",
+            "max_consecutive_losses"
+          ],
+          "value": 2.5
+        },
+        {
+          "path": [
+            "definition",
+            "breaker",
+            "max_consecutive_losses"
+          ],
+          "value": 2.5
+        }
+      ]
+    },
+    {
+      "name": "missing_display",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "factor_display"
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "definition",
+            "factor_display"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    {
+      "name": "invented_build",
+      "expected": null,
+      "mutations": [
+        {
+          "path": [
+            "runtime",
+            "process_build_id"
+          ],
+          "value": "guessed"
+        }
+      ]
+    }
+  ]
+}

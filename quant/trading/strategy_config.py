@@ -11,6 +11,10 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, field
 
+from quant.backtest.presets import get_profile
+
+_LIVE_PROFILE = get_profile('live_hl')
+
 
 # ===== 标的配置 (唯一事实源 — 换标的只改这里) =====
 # 2026-08-16 与币安交易所过滤器实测对齐 (fapiPublicGetExchangeInfo):
@@ -37,7 +41,7 @@ UNIVERSE = list(SYMBOL_CONFIG.keys())
 WEIGHTS = {sym: cfg['weight'] for sym, cfg in SYMBOL_CONFIG.items()}
 
 # 杠杆 (冻结参数: 所有标的固定 2.0x; weight 语义 = 保证金预算占比)
-LEVERAGE = 2.0
+LEVERAGE = _LIVE_PROFILE['leverage']
 
 def get_step_size(symbol):
     return SYMBOL_CONFIG.get(symbol, {}).get('step_size', 0.001)
@@ -219,28 +223,14 @@ CURRENT_VERSION = StrategyVersion(
     factor_display='momentum_breakout',
     behavior_params=dict(DEFAULT_BEHAVIOR_PARAMS),
     factor_params={
-        'hold_hours': 3,
-        'wick_threshold': 0.38,
-        'body_threshold': 0.55,
-        # Mode A 插针洗盘退役 (2026-09-15): 显式声明而非依赖函数默认值,
-        # 使实盘配置与 presets.BREAKOUT_V20_SIGNAL 可在 param_audit 中逐项对齐。
-        'enable_sweep': False,
+        **_LIVE_PROFILE['signal'],
         'timeframe': '1h',
         'session': '13:00-20:00 UTC (美股开盘), 入场窗 14-16 点',
     },
-    risk_params={
-        'fixed_sl': 0.03,          # 硬止损 3% (动态SL=极值±0.3% 优先)
-        'trailing_sl': 0.015,      # 移动止损 1.5%
-        'be_threshold': 0.015,     # 三段式保本启动门槛 (1.5%)
-        'be_buffer': 0.002,        # 保本缓冲 (+0.2% 覆盖手续费与滑点)
-        'take_profit': 0.08,       # 硬止盈 8% (2026-09-12 用户指令: 从 15% 调至 8%; 交易所TP单+引擎兜底双执行, 日常出场仍靠 trailing)
-        'max_hold_hours': 3,       # 冻结约束: 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
-        # 2026-08-23 用户指令: 池驱动并发 — 有几个信号交易几个 (Top5 池全接)。
-        # 旧值 2 是 SNDK/SPCX 双标的时代遗留, 5 标的池下会静默丢弃第 3+ 个信号。
-        # 风险包络不变: weight=保证金预算占比, Σw≡1.0 → 满池保证金仍=100% 资金;
-        # 单仓缩小至 20%, 集中度下降。韩股窗 3 标的相关性风险已在 DECISIONS 记录。
-        'max_positions': 5,
-    },
+    risk_params={key: _LIVE_PROFILE[key] for key in (
+        'fixed_sl', 'trailing_sl', 'be_threshold', 'be_buffer', 'take_profit',
+        'max_hold_hours', 'max_positions',
+    )},
     allocation_params={
         'mode': 'fixed_weights',
         'weights': WEIGHTS,

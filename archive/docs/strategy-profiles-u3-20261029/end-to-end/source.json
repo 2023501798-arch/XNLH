@@ -1,0 +1,30 @@
+{
+  "commit": "866740b32acb98f6958ed18a044cceb5a9491425",
+  "sha256": {
+    "quant-rs/bins/xnlh-real/src/config.rs": "7c6dd2910ec7402ae404d391673a9fe73b7c78854dfe80ab54ce3345adedb4df",
+    "quant-rs/bins/xnlh-real/src/main.rs": "60e704ac237ab6ffb0382fae3b8d1a6c13332423271f3a199ded78cfb5b7727b",
+    "contracts/strategy-profiles.rules.json": "2723b32349bccc2882bfb13e5bafb447ebb51eaecdb7e3e6daceef4f94fca9ab",
+    "contracts/strategy-profiles.cases.json": "73a321aefea0a24ba06af6a4ca85073d7d07c808ad9290887fb1892379148fec",
+    "quant/scripts/generate_strategy_profiles.py": "f3b32ede2f2f9ab9c2ad94091ecbfddb1ea64c79002c5002619c055cc6b904a7",
+    "quant/backtest/strategy_profiles_generated.py": "22aba23d58c789e7536a65b0a3d7d70dc15846322de7a03173bc9a7c4d2d08bc",
+    "quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs": "dcaa3d574ad84b2118a3ba6cfae013114fab1b729540d51bb952fab30fabe371",
+    "quant-go/pkg/serve/strategy_profiles_generated.go": "dca40e9ecc536fe20b4b14286106a6e7da6416a901fc3c4fd098c5fcb8e5e3b9",
+    "quant/backtest/presets.py": "8fe9881aad67af28e456c7846460ba3fbc8c7e76046828eaa0e4eee2589f0ac0",
+    "quant/universe/rolling_engine.py": "8dd6a8474d0d3e01d6aeb8abdbd65c10d8b42630476dd10b6f2530bc0e8e22d6",
+    "quant/universe/config.py": "38c1498685f142d11c1b5ad013a5a07bf7a9e1fffd0d76d998e6d07b8ca555e6",
+    "quant/trading/strategy_config.py": "b7475f8a28a73b73992135f2fc65a7428771683d7b7b66fb238604226a80c92f",
+    "quant/dashboard/app.py": "8536ae140a2559b28a7421c489d7bd64f89bfe42ff87717602207c72adb84127",
+    "quant-go/pkg/serve/api.go": "ee5a7ae075b70eed832d1a9c0f1f35c7213bb3c0699ff2deed0146fb860c5232",
+    "quant-go/pkg/serve/server.go": "52c96ec47e4f812ae566ee85f0c015f4e2ade30aee79e7204504aa8743b9071d",
+    "quant-go/pkg/serve/engine_config_test.go": "a09677dbd445ab03ac2d27ba0acb19414b389b5efd125d0f5506bca8ace5e432",
+    "quant/dashboard/static/js/panel.js": "482679239498b50478535a971dec31ab123a83f0505c344b89cfde912c63b5e4",
+    "quant-go/pkg/serve/assets/static/js/panel.js": "482679239498b50478535a971dec31ab123a83f0505c344b89cfde912c63b5e4",
+    "quant/scripts/param_audit.py": "2a31fcb835d25ab77c3791e76753f77e96cde7bb5a126c660d637a4137af46d1",
+    "quant/scripts/deploy.py": "68cf91367aef39077fd7a51710b2ee736e431f6cfe444ce3b98945652c7ec00e",
+    "quant-go/pkg/ops/deploy.go": "7a40d2111290fdd430724837f883c884052fbf75e550b939345cb73b79de5afb",
+    "quant/tests/test_backtest_presets.py": "53754810db397689309145c9a5286aae2320043d63f31be1524d48662baf6e24",
+    "quant/tests/test_go_config_evidence_regressions.py": "cbee21e4df13083156800a6dd9dd60385659d1cb8551e709c2590eb0a98fbb73",
+    "quant/tests/test_dashboard_completion.py": "77c779a7b17965e2eb4088ccc74a93260a744d0f204d41021732f457f2eaa8c3",
+    "contracts/manifest.json": "13feadf7e5bdac2ad639daec2fd766997eea9b49178b26bc71e9ab390db5a29f"
+  }
+}
