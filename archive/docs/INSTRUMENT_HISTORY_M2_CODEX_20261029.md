@@ -52,6 +52,7 @@ catalog专用SQLite仅在明确指定的离线目录建表；既有生产数据�
   不复制旧评分凑次数，v2仍读取此前至少2次评估及原健康/流动性/排名阈值。
   多个历史日期的重放不是多个自然观察日或Shadow实盘经历。
 - 使用selection_hl原回测引擎配置，共享信号、SLTP、context、quality及v2数学逻辑；
+  离线评估没有生产组合相关性参考，向quality传入空production_symbols；这不代表实盘组合多样化已证明。
   成交量百分位只在明确指定的完整合约集合中计算，不读全局alpha_os、不扩展XYZ别名。
   它是显式离线合约cohort，不是现有生产参考宇宙；多家同底层路由政策尚待M3，不能占用多个生产名额。
 - 输入帧摘要、目录摘要、代际/规格/分类、实际评估源码/配置指纹和实际评估次数随report及私有DB保存。
@@ -138,8 +139,14 @@ xyz:AAPL、para:10Y、mkts:BVIV、io:NVDA分别收到4根闭合1H bar，4/4严�
 原门禁/测试断言保持；补齐两端真实清单，并将新模块加入Go must-have断言。
 反例及直接退出码保存在[import-closure-failure](instrument-history-m2-20261029/import-closure-failure/receipt.json)。
 完整失败轮收据在[full-gate-v1](instrument-history-m2-20261029/full-gate-v1/receipt.json)。
-补足后reference_layout+M2定向37通过；Go ops测试与gofmt检查通过。新固定提交再跑原始完整门禁。
-门禁过程中不改业务源码；本地已采用Go工具须在门禁构建后恢复原摘要。
+补足后reference_layout+M2定向37通过；Go ops测试与gofmt检查通过。新固定提交18338eac250de2038cd9690eac36f045101c2a24再跑原始完整门禁。
+最终13/13 PASS，863 passed / 5 skipped / 4 warnings，子进程直接退出码0，
+门禁115.54s / 外部单调115.72s。原始日志SHA256：
+`5e05bd737a7adcd916c3d691f40930e93abc4099bd87af718192e04fb46f27d1`。
+[最终收据](instrument-history-m2-20261029/full-gate-v2/receipt.json)与完整gzip日志、
+执行wrapper和业务指纹同时归档；业务指纹无变化，C-09与52项参数审计保持。
+采用的本地Go工具在门禁构建后恢复为023a23381896fbe1b880a07700cbf0e15a495fa4e48631e3a0d4bf693f4b5ec6，
+没有以门禁构建的2b24ca94替换日常工具。未连接生产；DATA分项显示的是本地输入池，不能当成最新云端生产池。
 具体源码、退出码、原始日志及指纹以后续同目录收据为准。
 
 ## 6. 保留边界

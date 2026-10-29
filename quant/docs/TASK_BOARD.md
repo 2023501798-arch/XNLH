@@ -8,7 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-FEAT-20261029-INSTRUMENT-HISTORY-M2 | targeted_passed_full_gate_pending；codex 独立 | [M2实施](../../archive/docs/INSTRUMENT_HISTORY_M2_CODEX_20261029.md)：完整合约身份独立历史、覆盖/缺口检查、显式离线rolling/context/quality/v2及只读桥接；承接M1候选 | user明确“开始”；不启用子代理，不改正式池/广度/阈值/Rust/调度、不连接生产；仅显式离线工作目录，默认选股链保持 |
+| T-FEAT-20261029-INSTRUMENT-HISTORY-M2 | full_gate_passed_pending_user_merge；codex 独立 | [M2实施](../../archive/docs/INSTRUMENT_HISTORY_M2_CODEX_20261029.md)：完整合约身份独立历史、覆盖/缺口检查、显式离线rolling/context/quality/v2及只读桥接；承接M1候选 | user明确“开始”；不启用子代理，不改正式池/广度/阈值/Rust/调度、不连接生产；仅显式离线工作目录，默认选股链保持；149关联+37闭包复验通过；固定18338ea完整13/13、863通过/5跳过、直接0，源码保持/Go恢复；首轮12/13漏打包已修，M3待做 |
 | T-FEAT-20261029-INSTRUMENT-CATALOG-M1 | full_gate_passed_pending_user_merge；codex 独立 | [M1实施](../../archive/docs/INSTRUMENT_CATALOG_M1_CODEX_20261029.md)：独立目录/规则/上新差分、三CLI与两套发布闭包；公共四家正常、551项存量重复差分空 | 仅目录；旧hl_meta/选股/模型/生产池保持，未部署/配置调度、不启用子代理。定向131通过；固定1855b03完整13/13、831通过/5跳过、直接0，业务指纹保持，本地Go已恢复；M2/M3未实施 |
 | T-PLAN-20261029-MULTI-DEX-LISTINGS | M1_M2_local_implemented_M3_pending；codex 独立 | [多供应商与新增股票合约计划](../../archive/docs/MULTI_DEX_NEW_LISTINGS_PLAN_CODEX_20261029.md)：M1目录/上新差分→M2独立历史/实际v2候选→M3执行装配及受控放行；优先xyz/para/mkts/io | user已明确“开始”，M1目录与M2离线链已本地实施；M3未实施；复用U1/U2/U3，不改模型/门禁宇宙/生产池，不连接生产、不启用子代理；已部署底座记录b32c1c0仍在独立分支，非本轮重新验云端 |
 | T-AUD-20261029-PROFILES-U3 | full_gate_passed_pending_user_merge；codex 独立 | [U3调查与计划](../../archive/docs/STRATEGY_PROFILES_U3_PLAN_CODEX_20261029.md)：三种profile/实际构造入参、Flask/Go真实路由与共享JS来源传递已核；[U3实施](../../archive/docs/STRATEGY_PROFILES_U3_IMPLEMENTATION_CODEX_20261029.md)：18件按计划接入；79项Python、Go全包/race/vet、Rust334项及参数审计通过 | user已明确“开始执行”，固定2e6156e完整13/13、769通过/5跳过、直接0；参数/签名/时钟保持，不连接生产、不启用子代理，U1/U2/U3已合入并按b32c1c0记录部署，完整记录仍待合 |
