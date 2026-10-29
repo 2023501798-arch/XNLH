@@ -474,3 +474,28 @@ async fn quote_429_short_circuits_all_providers_and_the_next_poll() {
     assert!(client.get_all_mids().await.is_err());
     assert_eq!(server.requests.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn sub_lot_or_fractional_lot_protection_never_reaches_exchange() {
+    use crate::models::{OrderIntent, OrderKind, OrderTif};
+    use quant_core::{ClientOrderId, Price, Quantity, Symbol};
+    let server = crate::offline_fixture::HttpFixture::new(api_response);
+    let client = crate::HlClient::offline_fixture(&server.url, catalog())
+        .await
+        .unwrap();
+    for size in [1e-12, 0.3501] {
+        assert!(client
+            .place_order(OrderIntent {
+                symbol: Symbol::new("PARA:ACME"),
+                is_buy: false,
+                reduce_only: true,
+                quantity: Quantity::new(size).unwrap(),
+                price: Some(Price::new(97.0).unwrap()),
+                kind: OrderKind::Limit { tif: OrderTif::Ioc },
+                client_order_id: ClientOrderId::from_raw(999)
+            })
+            .await
+            .is_err());
+    }
+    assert!(server.requests.lock().unwrap().is_empty());
+}

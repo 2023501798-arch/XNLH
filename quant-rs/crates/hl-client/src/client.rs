@@ -1512,7 +1512,7 @@ impl HlClient {
         // Validation only: do not floor an already quant-core-rounded quantity a second time.
         let scaled = intent.quantity.as_f64() * 10_f64.powi(binding.sz_decimals as i32);
         anyhow::ensure!(
-            scaled.is_finite() && (scaled - scaled.round()).abs() < 1e-7,
+            scaled.is_finite() && scaled.round() >= 1.0 && (scaled - scaled.round()).abs() < 1e-7,
             "order quantity does not match verified lot size for {}",
             binding.instrument_key
         );

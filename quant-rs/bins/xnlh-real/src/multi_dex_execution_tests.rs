@@ -373,3 +373,78 @@ async fn m3_real_engine_same_underlying_never_occupies_two_provider_slots() {
     drop(server);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[tokio::test]
+async fn m3_real_pool_rotation_configures_new_asset_without_restart() {
+    let server = server_for("para");
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    let catalog = Catalog::fetch(fixture_policy(), &http, &format!("{}/info", server.url))
+        .await
+        .unwrap();
+    let broker = Arc::new(
+        hl_client::HlClient::offline_fixture(&server.url, catalog)
+            .await
+            .unwrap(),
+    );
+    let dir = std::env::temp_dir().join(format!(
+        "xnlh-m3-rotate-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let conn = db::open_db(&dir.join("ledger.sqlite")).unwrap();
+    conn.execute("INSERT INTO pool_symbols(symbol) VALUES('ACME')", [])
+        .unwrap();
+    let cfg = AppConfig {
+        data_dir: dir.clone(),
+        alpha_db_path: dir.join("alpha.sqlite"),
+        poll_interval_secs: 1,
+        allow_default_pool: false,
+        dry_run: false,
+        allow_short: true,
+    };
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+    broker.get_all_mids().await.unwrap();
+    let symbol = Symbol::new("PARA:ACME");
+    assert!(broker.validate_entry(&symbol).await.is_err());
+    engine.conn.execute("DELETE FROM pool_symbols", []).unwrap();
+    engine
+        .conn
+        .execute("INSERT INTO pool_symbols(symbol) VALUES('PARA:ACME')", [])
+        .unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 10, 29, 14, 0, 0).unwrap();
+    engine.sync_candles_and_evaluate_entries(now).await.unwrap();
+    assert_eq!(engine.active_pool, vec!["PARA:ACME"]);
+    broker.get_all_mids().await.unwrap();
+    broker.validate_entry(&symbol).await.unwrap();
+    let requests = server.requests.lock().unwrap();
+    let setups: Vec<_> = requests
+        .iter()
+        .filter(|r| r["action"]["type"] == "updateLeverage" && r["action"]["asset"] == 130000)
+        .collect();
+    assert_eq!(setups.len(), 1);
+    assert_eq!(setups[0]["action"]["leverage"], 2);
+    assert_eq!(setups[0]["action"]["isCross"], true);
+    drop(requests);
+    drop(engine);
+    drop(broker);
+    drop(server);
+    std::fs::remove_dir_all(dir).unwrap();
+}

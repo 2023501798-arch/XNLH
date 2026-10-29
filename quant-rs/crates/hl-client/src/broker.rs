@@ -62,6 +62,18 @@ pub trait Broker: Send + Sync {
     /// 持仓视图是否不完整 (有 DEX 查询失败) — 为 true 时应拒绝开仓
     fn positions_degraded(&self) -> bool;
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()>;
+    /// Same setup for startup and rotated-in symbols; an exchange acknowledgement is required.
+    async fn configure_entry_leverage(&self, symbol: &Symbol, leverage: u32) -> Result<()> {
+        match self.update_leverage(symbol, leverage, true).await {
+            Ok(()) => Ok(()),
+            Err(cross) => self
+                .update_leverage(symbol, leverage, false)
+                .await
+                .map_err(|isolated| {
+                    anyhow::anyhow!("leverage setup failed: cross={cross}; isolated={isolated}")
+                }),
+        }
+    }
     fn subscribe_mids(
         &self,
     ) -> Option<tokio::sync::watch::Receiver<std::sync::Arc<HashMap<String, Price>>>> {

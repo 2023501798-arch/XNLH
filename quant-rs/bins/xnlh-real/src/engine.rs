@@ -793,19 +793,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let symbol = Symbol::new(sym);
             // 股票 perp (xyz DEX) 只支持 isolated — cross 失败属预期, 不应刷 Warning
             // (否则每轮 8 条噪音会淹没真正的异常)。都失败才是真问题。
-            if let Err(e) = broker.update_leverage(&symbol, LEVERAGE as u32, true).await {
-                match broker
-                    .update_leverage(&symbol, LEVERAGE as u32, false)
-                    .await
-                {
-                    Ok(()) => ts_println!("[Engine] {} set 2x isolated (cross unsupported)", sym),
-                    Err(e2) => {
-                        ts_eprintln!(
-                        "[Engine] Warning: failed to set 2x leverage on {}: cross={} / isolated={}",
-                        sym, e, e2
-                    )
-                    }
-                }
+            if let Err(error) = broker
+                .configure_entry_leverage(&symbol, LEVERAGE as u32)
+                .await
+            {
+                ts_eprintln!("[Engine] Warning: leverage setup for {}: {}", sym, error);
             }
         }
 
@@ -1369,12 +1361,33 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         self.active_pool,
                         fresh_pool
                     );
+                    let added: Vec<_> = fresh_pool
+                        .iter()
+                        .filter(|s| !self.active_pool.contains(s))
+                        .cloned()
+                        .collect();
                     self.active_pool = fresh_pool;
                     if let Err(e) = self.refresh_asset_metas().await {
                         ts_eprintln!(
                             "[Engine] T-OPS-38: failed to refresh asset metas on pool rotation: {}",
                             e
                         );
+                    }
+                    for sym in added {
+                        if self.incomplete_symbols.contains(&sym) {
+                            continue;
+                        }
+                        if let Err(error) = self
+                            .broker
+                            .configure_entry_leverage(&Symbol::new(&sym), LEVERAGE as u32)
+                            .await
+                        {
+                            ts_eprintln!(
+                                "[Engine] Rotated-in leverage setup for {}: {}",
+                                sym,
+                                error
+                            );
+                        }
                     }
                 }
             }
