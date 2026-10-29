@@ -1,6 +1,6 @@
 # XNLH 任务面板
 
-> 更新：2026-10-28；维护者 codex。本页显示当前工作，不作为实时生产监控。
+> 更新：2026-10-29；维护者 codex。本页显示当前工作，不作为实时生产监控。
 > 运行与版本见 [STATUS](STATUS.md)，职责与入口见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
 > 操作权限与验证要求仍以 [AGENTS](../../AGENTS.md) 为准。
 
@@ -8,7 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-REF-20261028-ASSET-IDENTITY-U2 | local_verified_pending_joint_full_gate；codex 独立 | [U2实施与验证](../../archive/docs/ASSET_IDENTITY_U2_CODEX_20261028.md)：单源别名、三端对照、Go完整instrument键和四DEX同名对账；Python92通过，Go全包/race/vet，Rust客户端/引擎/运维通过 | U1/U2按用户要求保留待后续一起报合；完整门禁须针对最终批次重跑。hl-client名字解析为核心触点，合入需单列确认；未扩池/部署/连接生产，不启用子代理 |
+| T-REF-20261028-ASSET-IDENTITY-U2 | joint_full_gate_in_progress；codex 独立 | [U2实施与验证](../../archive/docs/ASSET_IDENTITY_U2_CODEX_20261028.md)：单源别名、三端对照、Go完整instrument键和四DEX同名对账；Python92通过，Go全包/race/vet，Rust客户端/引擎/运维通过 | U1/U2按用户要求保留待后续一起报合；2026-10-29核对主干9513ef0与候选98845b0未漂移，正在对联合候选运行完整门禁。hl-client名字解析为核心触点，合入需单列确认；未扩池/部署/连接生产，不启用子代理 |
 | T-REF-20261028-CALENDAR-CONTRACTS-U1 | full_gate_passed_pending_user_merge；codex 独立 | [U1实施](../../archive/docs/CALENDAR_CONTRACTS_U1_CODEX_20261028.md)：日历两份JSON归位contracts，三端读者/生成器/两套发布清单已接新位置；完整门禁13/13、698通过/5跳过、直接退出0 | 1460查询与文件SHA不变；Go工具恢复原摘要。未合入/发布，Python import/模型/风控不改；未连接生产，不启用子代理 |
 | T-AUD-20261028-SHARED-INTERFACES | U1_U2_implemented_U3_pending；codex 独立 | [统一接口调查](../../archive/docs/SHARED_INTERFACES_SURVEY_CODEX_20261028.md)：八类边界、56份源码指纹、插件真实装配已调查；U1/U2已本地实施并验证见上两行 | 三端符号探针和研究/生产profile差异已归档；U3参数/状态尚未实施，具体范围另确认，不新增四张修复单 |
 | T-FIX-20261028-MARKET-CLOCK-A | python_deployed_verified_records_pending_merge；codex 独立 | [A批底座](../../archive/docs/MARKET_CLOCK_FOUNDATION_CODEX_20261028.md)、[发布记录](../../archive/docs/T_DEP_20261028_CALENDAR_A_CODEX.md)：三端源码已合9513ef0；Python日历/面板五件已发布，临时目录已清理、回退保留 | 标准完整门禁13/13、691通过/5跳过、直接0。11:44:46 UTC后检：dashboard2955182/collector2955183正常，两个样本目录有启动后新写入；real2855416和摘要保持。旧传输失败保留，未读生产库/凭据；Rust/Go二进制未替换，B模型/执行尚未实施 |
@@ -57,7 +57,7 @@ A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用�
 
 - 后续需求（user，2026-10-28）：完善xyz/para/mkts/io新增标的发现、元数据/历史行情准备和候选池接入；先调查再实施，不把当前四家写死为永久上限。本轮U2不扩池，详见[工程蓝图](../../archive/docs/ENGINEERING_ROADMAP_CODEX_20261028.md)。
 
-用户2026-10-28要求[保留工程蓝图](../../archive/docs/ENGINEERING_ROADMAP_CODEX_20261028.md)，日后慢慢推进：共同底座→完整策略模块→互补研究/Shadow→单账户互斥多策略→多账户→按账户/策略追溯与发布。后续阶段不是当前漏洞，不自动拆出新工单或授予实施权限。当前底座仅U1本地完成待全量/合入/发布，U2/U3尚未实施；市场时钟B独立验证。原有模型、风控及生产审批保持。
+用户2026-10-28要求[保留工程蓝图](../../archive/docs/ENGINEERING_ROADMAP_CODEX_20261028.md)，日后慢慢推进：共同底座→完整策略模块→互补研究/Shadow→单账户互斥多策略→多账户→按账户/策略追溯与发布。后续阶段不是当前漏洞，不自动拆出新工单或授予实施权限。当前底座U1/U2均已本地实施，联合完整门禁及合入/发布待完成；U3尚未实施；市场时钟B独立验证。原有模型、风控及生产审批保持。
 
 ## 尚未启用的能力与政策（不计入当前修复）
 
