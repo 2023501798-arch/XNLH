@@ -1,0 +1,12 @@
+{
+  "quant/tests/test_nonbacktest_data_boundary.py": {
+    "only_fixture_changed": "private_tree",
+    "all_other_ast_unchanged": true,
+    "sha256": "fe430f334f51880c4a2dc0044f0083e176409ee8eeb4c1ae9841cf78e9ac21d2"
+  },
+  "quant/tests/test_path_tail_readonly.py": {
+    "only_fixture_changed": "source",
+    "all_other_ast_unchanged": true,
+    "sha256": "d5922bac1f98f41d1d970f192f5cdad66bee0a7fab3f211f313bcd899327555e"
+  }
+}

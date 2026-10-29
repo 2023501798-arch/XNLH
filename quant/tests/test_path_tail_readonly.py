@@ -72,10 +72,12 @@ def source():
         root = Path(temp)
         stage = root / "src"
         names = subprocess.check_output(
-            ["git", "-C", str(ROOT), "ls-files", "quant"], text=True
+            ["git", "-C", str(ROOT), "ls-files", "quant", "contracts"], text=True
         ).splitlines()
         for name in names:
-            if name.endswith(".py") and not name.startswith("quant/tests/"):
+            # Import dependencies include shared pure JSON, never host data or dotenv.
+            if ((name.endswith(".py") and not name.startswith("quant/tests/"))
+                    or (name.startswith("contracts/") and name.endswith(".json"))):
                 target = stage / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((ROOT / name).read_bytes())

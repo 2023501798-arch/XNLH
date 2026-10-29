@@ -13,10 +13,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture
 def private_tree(tmp_path):
-    files = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', 'quant'], text=True)
+    files = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', 'quant', 'contracts'], text=True)
     for name in files.splitlines():
         source = ROOT / name
-        if source.suffix == '.py':
+        # Pure contract data is part of the imported source payload, not host state.
+        if source.suffix == '.py' or (name.startswith('contracts/') and source.suffix == '.json'):
             target = tmp_path / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
