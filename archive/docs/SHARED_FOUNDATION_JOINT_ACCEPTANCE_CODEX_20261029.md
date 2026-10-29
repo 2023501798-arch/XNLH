@@ -1,13 +1,13 @@
 # U1/U2 联合合入验收
 
-codex，2026-10-29。候选分支：`codex/T-REF-20261028-calendar-contracts`。状态：final_full_gate_pending。本次为昨天候选的联合验收，不增加U3、新标的接入或生产操作。
+codex，2026-10-29。候选分支：`codex/T-REF-20261028-calendar-contracts`。状态：full_gate_passed_pending_user_merge。本次为昨天候选的联合验收，不增加U3、新标的接入或生产操作。
 
 ## 联合范围与核心触点
 
 - U1把日历规则和生成表原字节迁入contracts，三端读者、生成器和两端发布清单使用新位置；1460个US/KR查询等价证据见[U1记录](CALENDAR_CONTRACTS_U1_CODEX_20261028.md)。
 - U2由唯一JSON派生静态别名；Go只读对账按venue/DEX/native区分同名合约，重复或矛盾身份不覆盖。Python/Rust/Go共用36组规范化例子；Go/Rust各23组原正向寻址输出保持，见[U2记录](ASSET_IDENTITY_U2_CODEX_20261028.md)。
 - hl-client反向名字解析会被持仓/成交消费，属于核心路径触点；需要在合入时单独明确确认。本次未改交易数量、保护状态机、风控阈值或固定UTC模型窗口。
-- 本候选承接9项昨天自己的代码/文档提交，包括已执行日历A批的历史发布记录。历史已部署不代表U1/U2已部署；规则文件和原面板资产相对main无差分。
+- 本候选承接9项昨天自己的代码/文档提交，包括已执行日历A批的历史发布记录。历史已部署不代表U1/U2已部署；AGENTS/CLAUDE/GEMINI/README和原面板资产相对main无差分。
 
 ## 首轮失败、定位与修正
 
@@ -21,7 +21,11 @@ codex，2026-10-29。候选分支：`codex/T-REF-20261028-calendar-contracts`。
 
 ## 最终完整门禁
 
-待对修正后的固定提交重跑；首轮失败不可作为通过证据，U1旧完整门禁也不能替代本次联合门禁。
+固定候选 dc2be2c80bcab4b155ab81f72006fc84844ac34b 执行同一标准入口，**13/13 PASS**，TESTS **747 passed, 5 skipped**，子进程直接退出码 **0**；外部单调耗时104.71秒。无跳过整个门禁检查项，没有修改门禁源码、测试选择或业务断言。
+
+[最终直捕收据](shared-foundation-joint-20261029/full-gate-v2/receipt.json)、[原始压缩日志](shared-foundation-joint-20261029/full-gate-v2/full.log.gz)与实际包装器源码均已保留；原始日志SHA256 269f3630bcd9ce2ac904f0d38e606af6a54bcaffcf8fdf08b2dc7890ac33849b。gzip解压回环、13项命名提取、受测业务指纹及原U2的25份指纹复核通过，见[汇总](shared-foundation-joint-20261029/verification.json)。
+
+门禁GO阶段产物为49ee013f...，已恢复原采用版本ea914351...，未将构建成功当作采用授权。收据后的提交仅补充归档和状态，不改变受测业务/测试源码。原首轮12/13及7项失败调用栈不覆盖、不撤回。
 
 ## 交付与后续边界
 

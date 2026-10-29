@@ -1,0 +1,26 @@
+{
+  "tested_commit": "dc2be2c80bcab4b155ab81f72006fc84844ac34b",
+  "final_gate": "full-gate-v2/receipt.json",
+  "initial_failed_gate": "full-gate-v1/receipt.json",
+  "passed_checks": [
+    "SYNTAX",
+    "F821",
+    "DOCS_AUDIT",
+    "PARAM_AUDIT",
+    "RUST_CONTRACT",
+    "DATA",
+    "PARITY_CONTRACT",
+    "RUST_PARITY",
+    "GO",
+    "INTEGRATION",
+    "OPS_PARITY",
+    "TESTS",
+    "BLIND"
+  ],
+  "all_recorded_business_fingerprints_match": true,
+  "prior_U2_business_fingerprints_match": true,
+  "adopted_go_restored": true,
+  "production_access": false,
+  "subagents_used": false,
+  "merge_authorized": false
+}
