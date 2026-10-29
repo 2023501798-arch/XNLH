@@ -224,3 +224,28 @@ def to_base(symbol):
     """'SNDKUSDT' -> 'SNDK'; 其余原样。"""
     s = str(symbol).upper()
     return s[:-4] if s.endswith('USDT') else s
+
+
+def preview_catalog_contracts(catalog, instrument_keys, *, as_of=None):
+    """Exact metadata-only preview. No defaults, pool writes, weights, or symbol registration."""
+    from quant.hl.instruments import require, resolve_instrument
+    require(len(instrument_keys) == len(set(instrument_keys)), 'duplicate preview instrument')
+    result = []
+    for key in instrument_keys:
+        require(key in catalog['instruments'], 'preview instrument not discovered')
+        entry = catalog['instruments'][key]
+        entry = resolve_instrument(catalog, entry['dex'], entry['native_coin'], as_of=as_of)
+        classification = entry['classification']
+        require(classification.get('state') == 'reviewed', 'preview classification not reviewed')
+        result.append({
+            'instrument_key': key, 'catalog_id': catalog['catalog_id'],
+            'generation': entry['generation'], 'spec_digest': entry['spec_digest'],
+            'dex': entry['dex'], 'native_coin': entry['native_coin'], 'asset_id': entry['asset_id'],
+            'sz_decimals': entry['metadata']['sz_decimals'],
+            'max_leverage': entry['metadata']['max_leverage'],
+            'collateral': entry['metadata']['collateral'],
+            'underlying_id': classification['underlying_id'],
+            'selection_enabled': False, 'execution_enabled': False,
+            'admission': 'M3_execution_and_underlying_routing_not_approved',
+        })
+    return result

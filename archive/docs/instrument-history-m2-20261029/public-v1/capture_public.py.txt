@@ -1,0 +1,44 @@
+import gzip,json,hashlib,traceback
+from pathlib import Path
+from datetime import datetime,timezone
+import sys
+root=Path('/mnt/d/XNLH')
+sys.path.insert(0,str(root))
+from quant.hl.client import HyperliquidClient
+from quant.hl.instruments import discover_catalog,canonical
+from quant.hl.history import HistoryWorkspace,CandleBudget
+out=root/'archive/docs/instrument-history-m2-20261029/public-v1'
+out.mkdir(parents=True,exist_ok=False)
+(out/'capture_public.py.txt').write_text(Path(__file__).read_text())
+client=HyperliquidClient(max_retries=2)
+catalog=discover_catalog(client)
+at=catalog['observed_utc']
+out.joinpath('catalog.json.gz').write_bytes(gzip.compress((canonical(catalog)+'\n').encode()))
+(root/'scratch/instrument-history-m2-20261029').mkdir(parents=True,exist_ok=True)
+workspace=HistoryWorkspace(root/'scratch/instrument-history-m2-20261029/public',catalog)
+client.request_limiter=CandleBudget()
+raw_calls=[]
+post=client._session.post
+def capture(url,**kwargs):
+    response=post(url,**kwargs)
+    raw_calls.append({'request':kwargs['json'],'status':response.status_code,
+                      'response':response.json() if response.status_code==200 else response.text[:500]})
+    return response
+client._session.post=capture
+rows=[]
+try:
+    for dex in ('xyz','para','mkts','io'):
+        choices=sorted([x for x in catalog['instruments'].values() if x['dex']==dex and x['state']=='active'],
+                       key=lambda x:(x['native_coin'].split(':')[-1] not in ('AAPL','NVDA','CRWV'),x['native_coin']))
+        item=choices[0]
+        result=workspace.refresh(client,item['key'],as_of=at,hours=4)
+        result['readiness']=workspace.readiness(item['key'],cutoff=at[:10],as_of=at)
+        rows.append(result)
+        print(json.dumps(result,ensure_ascii=False),flush=True)
+finally:
+    client._session.close()
+    receipt={'observed_utc':at,'finished_utc':datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
+             'mode':'public_transport_only_not_stock_classification_or_performance','results':rows}
+    (out/'receipt.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n')
+    (out/'raw-http.json.gz').write_bytes(gzip.compress((canonical(raw_calls)+'\n').encode()))
+    (out/'history.sqlite.gz').write_bytes(gzip.compress(workspace.path.read_bytes()))
