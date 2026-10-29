@@ -1,6 +1,6 @@
 # M3 多供应商执行准备与原面板报价兼容（2026-10-29，codex）
 
-状态：本地实现与关联验证完成，完整门禁待执行；未合入、未部署、未启用新增合约开仓。
+状态：最终本地实现及完整门禁已通过，待用户批次/核心合入确认；未合入、未部署，新增供应商默认不入场。
 
 ## 1. 范围与基线
 
@@ -100,5 +100,16 @@ Cargo仅增加离线夹具feature和dev-dependency feature引用，未增加新�
 
 ## 6. 交付与完整门禁
 
-完整门禁将在固定业务提交、干净工作树运行。原始日志、直接子进程退出码、业务指纹、采用中Go二进制恢复与缓存Rust对账后端指纹均归档；通过后追加最终记录。
+最终固定业务提交：b1250b85437843396610b06668dcf0c9bfacb504。
+
+- 完整命令：python quant/scripts/code_check.py --full，标准门禁代码保持；仅附加标准JUnit观察输出。
+- 结果：13/13 PASS，proc_returncode=0；内部433.86s，外部单调434.36s；TESTS 868 passed / 5 skipped / 4 warnings。
+- [直接收据](multi-dex-execution-m3-20261029/full-gate-v4/receipt.json)、[原始摘要](multi-dex-execution-m3-20261029/full-gate-v4/full.log.gz)、[JUnit](multi-dex-execution-m3-20261029/full-gate-v4/pytest-observation.xml.gz)、[5项跳过明细](multi-dex-execution-m3-20261029/final-skips.json)均保留；未把skip写成覆盖通过。
+- raw log SHA256：4d9c67e994f8eaa2ba50d811981ae1a2f606574b52fafaec53904ee56831af1d；压缩回环校验通过。
+- Rust工作区612项通过，check/clippy/fmt通过；3个当前源码release构建通过；最终对账使用本轮新构建xnlh-ops（fcbbfadb…）与backtest-cli（742dd774…），不是把旧ops缓存当新实现。
+- M3本地real产物为e7f04cd5ca178e742357ed8dd6c46e99dee26f619c81c497ff3a895b10806b5c，仅构建与离线验证，未上传/运行生产。
+- 业务指纹零变化，采用中的Go工具恢复为023a2338…；前两轮12/13、第三轮通过与最后保护修正的证据均保留，没有覆写失败为成功。
+- 源码复核无新增阻塞项；额外all-targets旧测试lint边界按review-limits.json保留，不冒称它也通过。
+- 收尾日期为用户本地2026-10-30；机器取证时刻为UTC，见各收据。最终文档提交不改变受测业务源码。
+
 候选包含M1/M2祖先，可在用户批次确认后按依赖一次快进合入；本轮不自行合main，不替换已采用Go巡检工具或执行任何生产部署。

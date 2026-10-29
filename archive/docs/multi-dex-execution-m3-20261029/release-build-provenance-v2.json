@@ -147,5 +147,6 @@
       "sha256": "742dd7743d2998707f760e6c635938043d8787927ef3765a885feb83a39024cf"
     }
   },
-  "note": "Current M3 release build after per-instrument protection isolation. No source edits during targeted-v4; no production operation."
+  "note": "Current M3 release build after per-instrument protection isolation. No source edits during targeted-v4; no production operation.",
+  "fixed_business_commit": "b1250b85437843396610b06668dcf0c9bfacb504"
 }

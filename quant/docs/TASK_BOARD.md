@@ -1,6 +1,6 @@
 # XNLH 任务面板
 
-> 更新：2026-10-29；维护者 codex。本页显示当前工作，不作为实时生产监控。
+> 更新：2026-10-30；维护者 codex。本页显示当前工作，不作为实时生产监控。
 > 运行与版本见 [STATUS](STATUS.md)，职责与入口见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
 > 操作权限与验证要求仍以 [AGENTS](../../AGENTS.md) 为准。
 
@@ -8,10 +8,10 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-FEAT-20261029-MULTI-DEX-EXECUTION-M3 | targeted_verified_pending_full_gate；codex 独立 | [M3执行准备与报价兼容](../../archive/docs/MULTI_DEX_EXECUTION_M3_CODEX_20261029.md)：四DEX同身份SDK/报价/旧仓保护、原生费用归属、原面板订阅；承接M1/M2 | user明确“开始吧/继续”；新增供应商默认不开仓；无子代理/生产操作/合入；Rust全工作区611、Python177、面板28通过，3个本地release重建成功；前两轮完整12/13；JUnit定位子进程5秒启动准备超时，仅改测试启动等待30秒，原停机3/4秒与flush/锁释放不变，新增延迟6秒反例，21项通过；第三轮固定461ccf5完整13/13、868通过/5跳过；收尾补齐上新时逐合约旧仓保护隔离，Rust612项与3个release已复验通过，待最终完整门禁；真实新合约放行仍待范围/Shadow批准 |
+| T-FEAT-20261029-MULTI-DEX-EXECUTION-M3 | full_gate_passed_pending_user_core_merge；codex 独立 | [M3执行准备与报价兼容](../../archive/docs/MULTI_DEX_EXECUTION_M3_CODEX_20261029.md)：四DEX同身份SDK/报价/保护、换池杠杆回执、同底层互斥、原生费用归属及原面板订阅；承接M1/M2 | 固定b1250b8完整13/13、868通过/5跳过、直接0；Rust612及3个release重建通过，业务指纹保持，Go现用版本恢复；前轮失败均保留。新增供应商默认不入场；无子代理/生产/合入，hl-client、engine与费用身份核心接线待user单独确认 |
 | T-FEAT-20261029-INSTRUMENT-HISTORY-M2 | full_gate_passed_pending_user_merge；codex 独立 | [M2实施](../../archive/docs/INSTRUMENT_HISTORY_M2_CODEX_20261029.md)：完整合约身份独立历史、覆盖/缺口检查、显式离线rolling/context/quality/v2及只读桥接；承接M1候选 | user明确“开始”；不启用子代理，不改正式池/广度/阈值/Rust/调度、不连接生产；仅显式离线工作目录，默认选股链保持；149关联+37闭包复验通过；固定18338ea完整13/13、863通过/5跳过、直接0，源码保持/Go恢复；首轮12/13漏打包已修；M3本地准备见本页 |
 | T-FEAT-20261029-INSTRUMENT-CATALOG-M1 | full_gate_passed_pending_user_merge；codex 独立 | [M1实施](../../archive/docs/INSTRUMENT_CATALOG_M1_CODEX_20261029.md)：独立目录/规则/上新差分、三CLI与两套发布闭包；公共四家正常、551项存量重复差分空 | 仅目录；旧hl_meta/选股/模型/生产池保持，未部署/配置调度、不启用子代理。定向131通过；固定1855b03完整13/13、831通过/5跳过、直接0，业务指纹保持，本地Go已恢复；后续M2/M3见本页 |
-| T-PLAN-20261029-MULTI-DEX-LISTINGS | M1_M2_local_verified_M3_prepared；codex 独立 | [多供应商与新增股票合约计划](../../archive/docs/MULTI_DEX_NEW_LISTINGS_PLAN_CODEX_20261029.md)：M1目录/上新差分→M2独立历史/实际v2候选→M3执行装配及受控放行；优先xyz/para/mkts/io | user已明确“开始”，M1目录与M2离线链已本地实施；M3本地执行准备与原面板报价相容性已实施；复用U1/U2/U3，不改模型/门禁宇宙/生产池，不连接生产、不启用子代理；已部署底座记录b32c1c0仍在独立分支，非本轮重新验云端 |
+| T-PLAN-20261029-MULTI-DEX-LISTINGS | M1_M2_M3_prepared_pending_batch_merge；codex 独立 | [多供应商与新增股票合约计划](../../archive/docs/MULTI_DEX_NEW_LISTINGS_PLAN_CODEX_20261029.md)：M1目录/上新差分→M2独立历史/实际v2候选→M3执行装配及受控放行；优先xyz/para/mkts/io | user已明确“开始”，M1目录与M2离线链已本地实施；M3本地执行准备与原面板报价相容性已实施；复用U1/U2/U3，不改模型/门禁宇宙/生产池，不连接生产、不启用子代理；已部署底座记录b32c1c0仍在独立分支，非本轮重新验云端 |
 | T-AUD-20261029-PROFILES-U3 | full_gate_passed_pending_user_merge；codex 独立 | [U3调查与计划](../../archive/docs/STRATEGY_PROFILES_U3_PLAN_CODEX_20261029.md)：三种profile/实际构造入参、Flask/Go真实路由与共享JS来源传递已核；[U3实施](../../archive/docs/STRATEGY_PROFILES_U3_IMPLEMENTATION_CODEX_20261029.md)：18件按计划接入；79项Python、Go全包/race/vet、Rust334项及参数审计通过 | user已明确“开始执行”，固定2e6156e完整13/13、769通过/5跳过、直接0；参数/签名/时钟保持，不连接生产、不启用子代理，U1/U2/U3已合入并按b32c1c0记录部署，完整记录仍待合 |
 | T-REF-20261028-ASSET-IDENTITY-U2 | full_gate_passed_pending_user_merge；codex 独立 | [U2实施与验证](../../archive/docs/ASSET_IDENTITY_U2_CODEX_20261028.md)：单源别名、三端对照、Go完整instrument键和四DEX同名对账；Python92通过，Go全包/race/vet，Rust客户端/引擎/运维通过 | 原hl-client命名核心语义已随02defae批准合入；共同底座已按独立记录b32c1c0部署，未扩池；新供应商发现/准入另按M1–M3计划，不混同为U2已完成全部接入 |
 | T-REF-20261028-CALENDAR-CONTRACTS-U1 | full_gate_passed_pending_user_merge；codex 独立 | [U1实施](../../archive/docs/CALENDAR_CONTRACTS_U1_CODEX_20261028.md)：日历两份JSON归位contracts，三端读者/生成器/两套发布清单已接新位置；U1旧完整门禁13/13；本次联合门禁13/13、747通过/5跳过、直接退出0 | 1460查询/数据SHA保持；已合02defae并按b32c1c0配套部署，本地Go023a2338已采用；模型fixed_utc/市场时钟B保持原边界 |
