@@ -82,6 +82,7 @@ _HL_GLOB = [p for p in _source_files('hl') if not p.endswith('/rotation_driver.p
 #   被 glob 一并带上云端后形成悬空 import。此处排除, 云端副本已归档。
 FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [(p, 'quant/hl/') for p in _HL_GLOB] + [
     ('contracts/manifest.json', 'contracts/'),
+    ('contracts/instrument-execution.rules.json', 'contracts/'),
     ('contracts/instrument-universe.rules.json', 'contracts/'),
     ('contracts/instrument-universe.cases.json', 'contracts/'),
     ('contracts/strategy-profiles.rules.json', 'contracts/'),

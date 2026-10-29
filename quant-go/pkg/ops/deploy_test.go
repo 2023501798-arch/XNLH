@@ -86,6 +86,7 @@ func TestCollectManifest(t *testing.T) {
 	// 检查关键核心文件存在性 (选股管线 + 看板 + 必要依赖)
 	mustHave := []string{
 		"contracts/manifest.json",
+		"contracts/instrument-execution.rules.json",
 		"contracts/instrument-universe.rules.json",
 		"contracts/instrument-universe.cases.json",
 		"quant/hl/instruments.py",

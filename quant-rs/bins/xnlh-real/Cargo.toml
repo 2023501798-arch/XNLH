@@ -23,3 +23,6 @@ reqwest = { workspace = true }
 sha2 = { workspace = true }
 uuid = { workspace = true }
 libc = "0.2"
+
+[dev-dependencies]
+hl-client = { path = "../../crates/hl-client", features = ["offline-fixtures"] }

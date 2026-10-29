@@ -1799,9 +1799,27 @@ function triggerLivePriceUpdate() {
   }, 200);
 }
 
+let _hlSubscribedDexes = new Set();
+function subscribeHlQuoteDexes(ws) {
+  const dexes = new Set(['', 'xyz']);
+  const symbols = [...poolSyms(), ...Object.keys(DATA.positions || {})];
+  for (const symbol of symbols) {
+    const match = String(symbol).match(/^([a-z][a-z0-9_-]{0,31}):[^:\s/\\]+$/i);
+    if (match && match[1].toLowerCase() !== 'main') dexes.add(match[1].toLowerCase());
+  }
+  for (const dex of dexes) {
+    if (_hlSubscribedDexes.has(dex)) continue;
+    const subscription = {type: 'allMids'};
+    if (dex) subscription.dex = dex;
+    ws.send(JSON.stringify({method: 'subscribe', subscription}));
+    _hlSubscribedDexes.add(dex);
+  }
+}
+
 function startLiveWS() {
   const venue = (DATA.config && DATA.config.exchange) || 'hyperliquid';
   if (_liveWsStarted && _liveWsObj && (_liveWsObj.readyState === WebSocket.OPEN || _liveWsObj.readyState === WebSocket.CONNECTING)) {
+    if (venue !== 'binance' && _liveWsObj.readyState === WebSocket.OPEN) subscribeHlQuoteDexes(_liveWsObj);
     return;
   }
   const syms = poolSyms();
@@ -1851,6 +1869,7 @@ function startLiveWS() {
     // Hyperliquid WebSocket (Mainnet / Testnet)
     try {
       _liveWsObj = new WebSocket('wss://api.hyperliquid.xyz/ws');
+      _hlSubscribedDexes = new Set();
     } catch (e) {
       scheduleReconnect(5000);
       return;
@@ -1859,8 +1878,7 @@ function startLiveWS() {
       const wsEl = document.getElementById('svc-ws');
       if (wsEl) wsEl.className = 'svc-dot on';
       try {
-        _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
-        _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
+        subscribeHlQuoteDexes(_liveWsObj);
         if (DATA.config && isValidAccountAddress(DATA.config.account_address)) {
           _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'webData2', user: DATA.config.account_address.trim() } }));
           _hlWebDataSubscribed = true;
@@ -1897,13 +1915,17 @@ function startLiveWS() {
           const mids = d.data.mids;
           let gotAny = false;
           for (const k in mids) {
-            const clean = k.replace('xyz:', '');
+            const clean = k.startsWith('xyz:') ? k.slice(4) : k;
             const px = parseFloat(mids[k]);
             if (Number.isFinite(px) && px > 0) {
               const item = { last: px, venue: 'hyperliquid', event_time: now, recv_time: now };
+              LIVE_WS_PRICES[k] = item;
+              LIVE_WS_PRICES[k.toUpperCase()] = item;
               LIVE_WS_PRICES[clean] = item;
-              if (clean === 'SMSN') LIVE_WS_PRICES['SAMSUNG'] = item;
-              else if (clean === 'SAMSUNG') LIVE_WS_PRICES['SMSN'] = item;
+              if (k.startsWith('xyz:')) {
+                if (clean === 'SMSN') LIVE_WS_PRICES['SAMSUNG'] = item;
+                else if (clean === 'SAMSUNG') LIVE_WS_PRICES['SMSN'] = item;
+              }
               gotAny = true;
             }
           }

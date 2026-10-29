@@ -745,7 +745,19 @@ fn evaluate_checked(input: &CostInput) -> Result<FeeConclusion> {
         "cost input limit"
     );
     let entry_cloid = owned_cloid(&input.lifecycle_id, OrderPurpose::Entry);
-    let wire = hl_client::client::resolve_hl_api_coin(&input.symbol);
+    let logical_wire = hl_client::client::resolve_hl_api_coin(&input.symbol);
+    // Confirmed SDK ownership carries the exact native spelling. Do not guess it from
+    // an uppercase display/internal symbol; ledger coin matching below remains exact.
+    let wire = if let Some(proof) = input.ownership.first() {
+        ensure!(
+            hl_client::client::from_hl_api_coin(&proof.symbol)
+                == hl_client::client::from_hl_api_coin(&logical_wire),
+            "native ownership does not match lifecycle instrument"
+        );
+        proof.symbol.clone()
+    } else {
+        logical_wire
+    };
     ensure!(
         input.ownership.len() <= MAX_LIFECYCLE_ROWS,
         "order ownership limit"
@@ -1621,5 +1633,40 @@ pub(crate) mod tests {
         raw[0]["cloid"] = json!(i.ownership[1].cloid);
         i.batches = vec![batch(&i, raw, 1)];
         assert!(matches!(evaluate(&i), FeeConclusion::Unallocated { .. }));
+    }
+    #[test]
+    fn m3_native_order_proof_keeps_four_dex_fee_ownership_separate() {
+        let legacy = evaluate(&complete());
+        for dex in ["xyz", "para", "mkts", "io"] {
+            let mut i = complete();
+            bind_documented_fills(&mut i);
+            i.symbol = if dex == "xyz" {
+                "CRWV".into()
+            } else {
+                format!("{}:CRWV", dex.to_uppercase())
+            };
+            let wire = format!("{dex}:CRWV");
+            for p in &mut i.ownership {
+                p.symbol = wire.clone();
+            }
+            let mut rows: Vec<Value> =
+                serde_json::from_str(&i.batches[0].batch.pages[0].body).unwrap();
+            for row in &mut rows {
+                row["coin"] = json!(wire);
+            }
+            i.batches = vec![batch(&i, rows.clone(), 1)];
+            assert_eq!(evaluate(&i), legacy, "{dex}: fee conservation unchanged");
+            let mut wrong = i.clone();
+            wrong.ownership[0].symbol = "other:CRWV".into();
+            assert!(matches!(
+                evaluate(&wrong),
+                FeeConclusion::Unallocated { .. }
+            ));
+            for row in &mut rows {
+                row["coin"] = json!("other:CRWV");
+            }
+            i.batches = vec![batch(&i, rows, 1)];
+            assert!(matches!(evaluate(&i), FeeConclusion::Unallocated { .. }));
+        }
     }
 }

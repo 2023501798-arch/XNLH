@@ -704,12 +704,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if self.dry_run {
             return None;
         }
+        let native = self.broker.native_identity(&Symbol::new(symbol)).ok()?;
         crate::cost_attribution::OrderOwnership::confirmed(
             self.cost_scope.as_ref()?,
             oid,
             cloid,
             trade_id,
-            symbol,
+            &native,
             direction,
             opening,
         )
@@ -994,7 +995,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
     /// T-OPS-38: 重新从 broker 拉取资产元数据并刷新 incomplete_symbols
     pub async fn refresh_asset_metas(&mut self) -> Result<()> {
-        let metas = self.broker.get_asset_metas().await?;
+        let metas = match self.broker.get_asset_metas().await {
+            Ok(metas) => metas,
+            Err(error) => {
+                self.incomplete_symbols
+                    .extend(self.active_pool.iter().cloned());
+                return Err(error);
+            }
+        };
         self.incomplete_symbols.clear();
         for s in &self.active_pool {
             if !metas.contains_key(s) {
@@ -1009,6 +1017,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 self.incomplete_symbols
             );
         }
+        self.metas = metas;
         Ok(())
     }
 
@@ -2105,6 +2114,40 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 continue;
             }
             let symbol = Symbol::new(sym);
+            if let Err(error) = self.broker.validate_entry(&symbol).await {
+                ts_eprintln!(
+                    "[Entry] Execution capability blocked for {}: {}",
+                    sym,
+                    error
+                );
+                continue;
+            }
+            let underlying = match self.broker.underlying_identity(&symbol) {
+                Ok(value) => value,
+                Err(error) => {
+                    ts_eprintln!("[Entry] Unreviewed underlying {}: {}", sym, error);
+                    continue;
+                }
+            };
+            let mut conflict = false;
+            for held in &occupied {
+                match self.broker.underlying_identity(&Symbol::new(held)) {
+                    Ok(value) if value != underlying => {}
+                    Ok(_) => {
+                        conflict = true;
+                        break;
+                    }
+                    Err(error) => {
+                        ts_eprintln!("[Entry] Cannot verify held underlying {}: {}", held, error);
+                        conflict = true;
+                        break;
+                    }
+                }
+            }
+            if conflict {
+                continue;
+            }
+
             let bars = match pool_bars.get(sym) {
                 Some(b) if b.len() >= 10 => b,
                 _ => {
@@ -2118,6 +2161,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .map(|b| b.timestamp.format("%Y-%m-%d %H:%M:%S+00:00").to_string())
                 .unwrap_or_else(|| now.format("%Y-%m-%d %H:%M:%S+00:00").to_string());
 
+            // A new reviewed US contract cannot silently use the legacy KR volume fallback.
+            if self.broker.requires_us_signal(&symbol)
+                && signal_builder::signal_session_is_kr(sym, bars)
+            {
+                ts_eprintln!(
+                    "[Entry] {} model session conflicts with reviewed US contract; blocked",
+                    sym
+                );
+                continue;
+            }
             // 调用 SignalFactor 接口判定信号
             let factor_out = self.factor.evaluate(sym, bars);
 
@@ -2284,11 +2337,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 }
             };
 
-            let meta = self
-                .metas
-                .get(sym)
-                .copied()
-                .unwrap_or(AssetMeta::new(2, 4, 10.0));
+            let meta = match self.metas.get(sym).copied() {
+                Some(meta) => meta,
+                None => {
+                    ts_eprintln!("[Entry] Verified metadata missing for {}", sym);
+                    continue;
+                }
+            };
             let target_notional = equity * WEIGHT_PER_ASSET * LEVERAGE;
             let raw_qty = target_notional / cur_px.as_f64();
 
@@ -8001,3 +8056,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "multi_dex_execution_tests.rs"]
+mod multi_dex_execution_tests;

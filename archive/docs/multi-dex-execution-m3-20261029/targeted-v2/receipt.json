@@ -1,0 +1,69 @@
+{
+  "finished_utc": "2026-10-29 15:52:28",
+  "commands": [
+    {
+      "name": "rust-check",
+      "cwd": "/mnt/d/XNLH/quant-rs",
+      "argv": [
+        "cargo",
+        "check",
+        "--workspace"
+      ],
+      "returncode": 0,
+      "seconds": 18.273,
+      "raw_sha256": "8c31bcbc9035d9566a32195e9bc574aa5f939d76f9cfb598de67ee536ec18a6a"
+    },
+    {
+      "name": "rust-clippy",
+      "cwd": "/mnt/d/XNLH/quant-rs",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "returncode": 0,
+      "seconds": 15.335,
+      "raw_sha256": "7f302fd02d616b0381f751b195e7d58247bbfa5c2386e2e6c4a4cf4411b6b0d9"
+    },
+    {
+      "name": "rust-format",
+      "cwd": "/mnt/d/XNLH/quant-rs",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "returncode": 0,
+      "seconds": 7.434,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "rust-tests",
+      "cwd": "/mnt/d/XNLH/quant-rs",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "returncode": 0,
+      "seconds": 178.41,
+      "raw_sha256": "c1f3f3fcd68ac5888521186bb57dc1895ebda599e30c88d2120a0c4f3efd6090"
+    },
+    {
+      "name": "go-ops",
+      "cwd": "/mnt/d/XNLH/quant-go",
+      "argv": [
+        "go",
+        "test",
+        "-count=1",
+        "./pkg/ops"
+      ],
+      "returncode": 0,
+      "seconds": 16.134,
+      "raw_sha256": "a98d06fec04fba22776bcc89d5a796e4ce249d8b127c01b26af205532145fa70"
+    }
+  ]
+}

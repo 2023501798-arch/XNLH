@@ -4,6 +4,8 @@ use crate::models::{
     OrderFillSummary, OrderIntent, OrderKind, OrderOutcome, OrderQueryExpectation,
     OrderStatusQuery, OrderTif,
 };
+#[cfg(any(test, feature = "offline-fixtures"))]
+use anyhow::Context;
 use anyhow::{anyhow, Result};
 use chrono::{TimeZone, Utc};
 use ethers_signers::LocalWallet;
@@ -88,24 +90,6 @@ struct HlCandleRaw {
     v: String,
 }
 
-#[derive(Serialize)]
-struct MetaReqBody {
-    #[serde(rename = "type")]
-    req_type: &'static str,
-}
-
-#[derive(Deserialize)]
-struct HlMetaResponse {
-    universe: Vec<HlAssetMetaItem>,
-}
-
-#[derive(Deserialize)]
-struct HlAssetMetaItem {
-    name: String,
-    #[serde(rename = "szDecimals")]
-    sz_decimals: u8,
-}
-
 include!("asset_identity_generated.rs");
 
 fn asset_alias_pair(symbol: &str) -> Option<(&'static str, &'static str)> {
@@ -139,19 +123,36 @@ pub fn resolve_hl_api_coin(sym: &str) -> String {
     format!("xyz:{}", upper)
 }
 
-pub fn insert_mid_with_aliases(map: &mut HashMap<String, Price>, sym: &str, price: Price) {
-    map.insert(sym.to_string(), price);
-    let clean = sym.trim_start_matches("xyz:");
-    map.insert(clean.to_string(), price);
-    map.insert(format!("XYZ-{}", clean), price);
-    for (canonical, native, _) in ASSET_ALIAS_RULES {
-        if clean == *native {
-            map.insert((*canonical).to_string(), price);
-            map.insert(format!("{ASSET_LEGACY_PREFIX}{canonical}"), price);
-        } else if clean == *canonical {
-            map.insert((*native).to_string(), price);
-            map.insert(format!("{ASSET_LEGACY_PREFIX}{native}"), price);
+pub(crate) fn instrument_aliases(sym: &str) -> Vec<String> {
+    let mut keys = vec![sym.to_string(), sym.to_uppercase(), from_hl_api_coin(sym)];
+    if sym.starts_with("xyz:") {
+        let clean = sym.trim_start_matches("xyz:");
+        if !ASSET_MAIN_ROUTES.contains(&clean)
+            && !clean.starts_with(ASSET_LEGACY_PREFIX)
+            && !clean.ends_with(ASSET_QUOTE_SUFFIX)
+        {
+            keys.push(clean.to_string());
+            keys.push(format!("XYZ-{clean}"));
+            for (canonical, native, _) in ASSET_ALIAS_RULES {
+                if clean == *native || clean == *canonical {
+                    keys.extend([
+                        canonical.to_string(),
+                        native.to_string(),
+                        format!("XYZ-{canonical}"),
+                        format!("XYZ-{native}"),
+                    ]);
+                }
+            }
         }
+    }
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+pub fn insert_mid_with_aliases(map: &mut HashMap<String, Price>, sym: &str, price: Price) {
+    for key in instrument_aliases(sym) {
+        map.insert(key, price);
     }
 }
 
@@ -196,26 +197,8 @@ pub fn from_hl_api_coin(api_coin: &str) -> String {
 /// SDK ExchangeClient::new 仅按 meta.universe 的 enumerate 顺序分配 ID,
 /// 对 extend 进主数组的 builder DEX 资产会错配 — 本函数注入正确映射
 /// (覆盖 extend 期间产生的错误值, 主 DEX 键不受影响)。
-/// 解析全部 HIP-3 DEX 名 (perpDexs 非 null 项)。失败退回 ["xyz"] 并 WARN。
-async fn resolve_perp_dex_names(http: &reqwest::Client, info_url: &str) -> Vec<String> {
-    #[derive(Deserialize)]
-    struct PerpDexInfo {
-        name: String,
-    }
-    let payload = serde_json::json!({ "type": "perpDexs" });
-    if let Ok(resp) = http.post(info_url).json(&payload).send().await {
-        if let Ok(dexs) = resp.json::<Vec<Option<PerpDexInfo>>>().await {
-            let names: Vec<String> = dexs.into_iter().flatten().map(|d| d.name).collect();
-            if !names.is_empty() {
-                return names;
-            }
-        }
-    }
-    eprintln!("[HL Client] WARN: perpDexs 解析失败, 退回 [\"xyz\"] (仅查 xyz + 主 DEX)");
-    vec!["xyz".to_string()]
-}
-
-pub fn apply_builder_dex_asset_ids(
+#[cfg(test)]
+fn apply_builder_dex_asset_ids(
     coin_to_asset: &mut HashMap<String, u32>,
     dex_index: u32,
     universe: &[hyperliquid_rust_sdk::AssetMeta],
@@ -483,32 +466,6 @@ impl DexScanBatchOutcome {
     }
 }
 
-/// perpDexs 返回 [null, {name:"xyz",...}] — 数组下标即 perp_dex_index。
-/// 解析失败退回实测事实 (主网 xyz=index 1) 并 WARN — 不静默跳过注入。
-async fn resolve_perp_dex_index(http: &reqwest::Client, info_url: &str, dex_name: &str) -> u32 {
-    #[derive(Deserialize)]
-    struct PerpDexInfo {
-        name: String,
-    }
-    let payload = serde_json::json!({ "type": "perpDexs" });
-    if let Ok(resp) = http.post(info_url).json(&payload).send().await {
-        if let Ok(dexs) = resp.json::<Vec<Option<PerpDexInfo>>>().await {
-            for (idx, d) in dexs.iter().enumerate() {
-                if let Some(d) = d {
-                    if d.name == dex_name {
-                        return idx as u32;
-                    }
-                }
-            }
-        }
-    }
-    eprintln!(
-        "[HL Client] WARN: perpDexs 解析失败, '{}' 退回实测 dex_index=1 (主网事实)",
-        dex_name
-    );
-    1
-}
-
 /// HL 限价/触发价必须 ≤5 位有效数字 (docs: exchange-endpoint "Valid prices"),
 /// 否则 "Order has invalid price" 拒单。xyz DEX K 线价 (mark 价精度) 常带 6 位
 /// (如 SNDK 1719.45) — round 到 5 位有效数字网格点 (网格点本身恒为合法价,
@@ -522,10 +479,65 @@ pub fn round_px_5_sig_figs(px: f64) -> f64 {
     (px * factor).round() / factor // @contract-exempt:C-06 同上: 单一取整实现内部
 }
 
+pub(crate) async fn stream_mids(
+    url: &str,
+    catalog: Arc<crate::execution_catalog::Catalog>,
+    book: Arc<tokio::sync::RwLock<crate::execution_catalog::ScopedQuotes>>,
+    mirror: Arc<tokio::sync::RwLock<HashMap<String, Price>>>,
+    last: Arc<std::sync::atomic::AtomicU64>,
+    tx: tokio::sync::watch::Sender<Arc<HashMap<String, Price>>>,
+) -> Result<()> {
+    let (mut socket, _) = connect_async(url).await?;
+    book.write().await.clear();
+    mirror.write().await.clear();
+    for subscription in catalog.subscriptions() {
+        socket
+            .send(WsMessage::Text(subscription.to_string().into()))
+            .await?;
+    }
+    let mut ping = tokio::time::interval(Duration::from_secs(20));
+    ping.tick().await;
+    loop {
+        tokio::select! {
+            _ = ping.tick() => socket.send(WsMessage::Text(serde_json::json!({"method":"ping"}).to_string().into())).await?,
+            message = socket.next() => match message {
+                Some(Ok(WsMessage::Text(text))) => {
+                    let raw: serde_json::Value = match serde_json::from_str(&text) {Ok(v)=>v,Err(_)=>continue};
+                    if raw.get("channel").and_then(|v|v.as_str()) != Some("allMids") {continue;}
+                    let now = std::time::Instant::now();
+                    let fresh = {
+                        let mut state=book.write().await;
+                        if state.update_ws(&catalog,&raw["data"],now).is_err() {continue;}
+                        state.fresh(&catalog,now)
+                    };
+                    *mirror.write().await=fresh.clone();
+                    last.store(Utc::now().timestamp_millis() as u64,std::sync::atomic::Ordering::Relaxed);
+                    let _=tx.send(Arc::new(fresh));
+                }
+                Some(Ok(WsMessage::Ping(payload))) => socket.send(WsMessage::Pong(payload)).await?,
+                Some(Ok(WsMessage::Close(_)))|None => anyhow::bail!("market websocket closed"),
+                Some(Err(error)) => return Err(error.into()),
+                _ => {}
+            }
+        }
+    }
+}
+
+struct MetadataHealth {
+    checking: bool,
+    checked_at: std::time::Instant,
+    restart_required: std::collections::HashSet<String>,
+    unavailable: std::collections::HashSet<String>,
+}
+
 pub struct HlClient {
     pub config: HlConfig,
     pub info: Arc<InfoClient>,
     pub exchange: Arc<ExchangeClient>,
+    execution: Arc<crate::execution_catalog::Catalog>,
+    quote_book: Arc<tokio::sync::RwLock<crate::execution_catalog::ScopedQuotes>>,
+    metadata_health: tokio::sync::Mutex<MetadataHealth>,
+    configured_leverage: std::sync::Mutex<HashMap<String, (u32, bool)>>,
     pub http: reqwest::Client,
     pub ws_mids: Arc<tokio::sync::RwLock<HashMap<String, Price>>>,
     pub last_ws_ts_ms: Arc<std::sync::atomic::AtomicU64>,
@@ -549,6 +561,85 @@ pub struct HlClient {
 }
 
 impl HlClient {
+    /// Offline HTTP/WS harness only; never compiled into a default release.
+    #[cfg(any(test, feature = "offline-fixtures"))]
+    pub async fn offline_fixture(
+        base_url: &str,
+        catalog: crate::execution_catalog::Catalog,
+    ) -> Result<Self> {
+        let url = reqwest::Url::parse(base_url)?;
+        let host = url
+            .host_str()
+            .context("fixture host missing")?
+            .parse::<std::net::IpAddr>()?;
+        anyhow::ensure!(
+            url.scheme() == "http"
+                && host.is_loopback()
+                && url.username().is_empty()
+                && url.password().is_none(),
+            "fixture requires literal loopback HTTP"
+        );
+        let private_key = format!("{:064x}", 1);
+        let wallet = private_key.parse::<LocalWallet>()?;
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .pool_max_idle_per_host(0)
+            .timeout(Duration::from_secs(2))
+            .build()?;
+        let config = HlConfig {
+            agent_private_key: private_key,
+            master_address: ethers_core::types::H160::zero(),
+            is_testnet: false,
+            vault_address: None,
+            custom_info_url: Some(format!("{base_url}/info")),
+        };
+        let mut exchange_info = InfoClient::new(Some(http.clone()), Some(BaseUrl::Localhost))
+            .await
+            .map_err(|e| anyhow!("{e:?}"))?;
+        exchange_info.http_client.base_url = base_url.to_string();
+        let mut exchange = ExchangeClient {
+            http_client: exchange_info.http_client,
+            wallet,
+            meta: catalog.combined_meta()?,
+            vault_address: None,
+            coin_to_asset: HashMap::new(),
+        };
+        catalog.install(&mut exchange)?;
+        let mut info = InfoClient::new(Some(http.clone()), Some(BaseUrl::Localhost))
+            .await
+            .map_err(|e| anyhow!("{e:?}"))?;
+        info.http_client.base_url = base_url.to_string();
+        let (mids_watch_tx, _) = tokio::sync::watch::channel(Arc::new(HashMap::new()));
+        Ok(Self {
+            config,
+            info: Arc::new(info),
+            exchange: Arc::new(exchange),
+            http,
+            execution: Arc::new(catalog),
+            quote_book: Arc::new(tokio::sync::RwLock::new(
+                crate::execution_catalog::ScopedQuotes::default(),
+            )),
+            metadata_health: tokio::sync::Mutex::new(MetadataHealth {
+                checked_at: std::time::Instant::now(),
+                restart_required: std::collections::HashSet::new(),
+                unavailable: std::collections::HashSet::new(),
+                checking: false,
+            }),
+            configured_leverage: std::sync::Mutex::new(HashMap::new()),
+            ws_mids: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+            last_ws_ts_ms: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            mids_watch_tx,
+            perp_dex_names: vec!["xyz".into(), "para".into(), "mkts".into(), "io".into()],
+            active_dexs: std::sync::Mutex::new(Vec::new()),
+            last_full_dex_scan: std::sync::Mutex::new(None),
+            rate_limit_cooldown_until: Arc::new(std::sync::Mutex::new(None)),
+            position_cache: std::sync::Mutex::new(None),
+            equity_cache: std::sync::Mutex::new(None),
+            positions_degraded: std::sync::Mutex::new(false),
+            pending_dexs: std::sync::Mutex::new(Vec::new()),
+        })
+    }
+
     pub async fn new(config: HlConfig) -> Result<Self> {
         let base_url = if config.is_testnet {
             BaseUrl::Testnet
@@ -573,176 +664,84 @@ impl HlClient {
                 .map_err(|e| anyhow!("Failed to create InfoClient: {:?}", e))?,
         );
 
-        let mut combined_meta = info
-            .meta()
-            .await
-            .map_err(|e| anyhow!("Failed to fetch main meta: {:?}", e))?;
-
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
-            .build()
-            .unwrap_or_default();
-
-        // 核心修复: 加载 'xyz' DEX (HIP-2 股票资产) 的 universe，合流进 meta 以支持杠杆与下单
-        let xyz_payload = serde_json::json!({
-            "type": "meta",
-            "dex": "xyz"
-        });
-        let mut xyz_universe: Vec<hyperliquid_rust_sdk::AssetMeta> = Vec::new();
-        if let Ok(resp) = http.post(config.info_url()).json(&xyz_payload).send().await {
-            if let Ok(xyz_meta) = resp.json::<hyperliquid_rust_sdk::Meta>().await {
-                println!(
-                    "[HL Client] Merged {} HIP-2 assets from 'xyz' DEX into ExchangeClient meta",
-                    xyz_meta.universe.len()
-                );
-                combined_meta
-                    .universe
-                    .extend(xyz_meta.universe.iter().cloned());
-                xyz_universe = xyz_meta.universe;
-            }
+            .build()?;
+        let execution = Arc::new(
+            crate::execution_catalog::Catalog::fetch(
+                crate::execution_catalog::ExecutionPolicy::embedded()?,
+                &http,
+                config.info_url(),
+            )
+            .await?,
+        );
+        anyhow::ensure!(
+            !execution.failures.contains_key("main"),
+            "main execution metadata unavailable"
+        );
+        for (dex, error) in &execution.failures {
+            eprintln!("[ExecutionCatalog] {dex} unavailable: {error}");
         }
-
         let mut exchange = ExchangeClient::new(
             Some(sdk_http),
             wallet,
             Some(base_url),
-            Some(combined_meta),
+            Some(execution.combined_meta()?),
             config.vault_address,
         )
         .await
         .map_err(|e| anyhow!("Failed to create ExchangeClient: {:?}", e))?;
-
-        // P0 修复 (信号未下单事故): SDK ExchangeClient::new 按合并数组
-        // enumerate 分配 asset ID — extend 进来的 xyz 资产被错配为主 DEX 末尾延续
-        // index (实测 xyz:SNDK 被分配 234+16=250, 超出主 DEX 有效范围) → L1 拒单。
-        // 按官方公式注入正确映射 (docs: Asset IDs):
-        //   builder-deployed perp asset = 100000 + perp_dex_index * 10000 + index_in_meta
-        // 主网 xyz dex_index=1 → xyz:SNDK = 110016; 主 DEX 键 (0..233) 不受影响。
-        if !xyz_universe.is_empty() {
-            let dex_index = resolve_perp_dex_index(&http, config.info_url(), "xyz").await;
-            let n =
-                apply_builder_dex_asset_ids(&mut exchange.coin_to_asset, dex_index, &xyz_universe);
-            println!(
-                "[HL Client] Corrected {} xyz asset IDs via builder-dex formula (dex_index={}, e.g. xyz:SNDK -> {})",
-                n,
-                dex_index,
-                100_000u32 + dex_index * 10_000 + 16
-            );
-        }
-
+        execution.install(&mut exchange)?;
         let exchange = Arc::new(exchange);
-
+        let quote_book = Arc::new(tokio::sync::RwLock::new(
+            crate::execution_catalog::ScopedQuotes::default(),
+        ));
         let ws_mids = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
         let last_ws_ts_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let (mids_watch_tx, _) = tokio::sync::watch::channel(Arc::new(HashMap::new()));
 
-        let ws_mids_clone = Arc::clone(&ws_mids);
-        let last_ws_ts_clone = Arc::clone(&last_ws_ts_ms);
-        let mids_watch_tx_clone = mids_watch_tx.clone();
-
         let ws_url = config.ws_url().to_string();
+        let task_catalog = Arc::clone(&execution);
+        let task_book = Arc::clone(&quote_book);
+        let task_mirror = Arc::clone(&ws_mids);
+        let task_last = Arc::clone(&last_ws_ts_ms);
+        let task_tx = mids_watch_tx.clone();
         tokio::spawn(async move {
             loop {
-                match connect_async(&ws_url).await {
-                    Ok((mut ws_stream, _)) => {
-                        println!("[WS Feed] Connected to Hyperliquid WebSocket ({})", ws_url);
-                        // 1. 订阅 main DEX (原生 Crypto)
-                        let sub_main = serde_json::json!({
-                            "method": "subscribe",
-                            "subscription": {"type": "allMids"}
-                        });
-                        let _ = ws_stream
-                            .send(WsMessage::Text(sub_main.to_string().into()))
-                            .await;
-
-                        // 2. 订阅 xyz DEX (HIP-2 股票与 TradFi 资产)
-                        let sub_xyz = serde_json::json!({
-                            "method": "subscribe",
-                            "subscription": {"type": "allMids", "dex": "xyz"}
-                        });
-                        let _ = ws_stream
-                            .send(WsMessage::Text(sub_xyz.to_string().into()))
-                            .await;
-                        println!("[WS Feed] Subscribed to AllMids (main + xyz DEX)");
-
-                        let mut ping_interval = tokio::time::interval(Duration::from_secs(20));
-                        ping_interval.tick().await;
-
-                        loop {
-                            tokio::select! {
-                                _ = ping_interval.tick() => {
-                                    let ping_msg = serde_json::json!({"method": "ping"});
-                                    if let Err(e) = ws_stream.send(WsMessage::Text(ping_msg.to_string().into())).await {
-                                        eprintln!("[WS Feed] Ping failed: {:?}, reconnecting...", e);
-                                        break;
-                                    }
-                                }
-                                msg_opt = ws_stream.next() => {
-                                    match msg_opt {
-                                        Some(Ok(WsMessage::Text(txt))) => {
-                                            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
-                                                if val.get("channel").and_then(|c| c.as_str()) == Some("allMids") {
-                                                    if let Some(mids) = val.get("data").and_then(|d| d.get("mids")).and_then(|m| m.as_object()) {
-                                                        let mut w = ws_mids_clone.write().await;
-                                                        for (k, v) in mids {
-                                                            if let Some(s) = v.as_str() {
-                                                                if let Ok(pf) = s.parse::<f64>() {
-                                                                    if let Some(p) = Price::new(pf) {
-                                                                        insert_mid_with_aliases(&mut w, k, p);
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                        let now_ms = Utc::now().timestamp_millis() as u64;
-                                                        last_ws_ts_clone.store(now_ms, std::sync::atomic::Ordering::Relaxed);
-                                                        let arc_map = Arc::new(w.clone());
-                                                        let _ = mids_watch_tx_clone.send(arc_map);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Some(Ok(WsMessage::Ping(p))) => {
-                                            let _ = ws_stream.send(WsMessage::Pong(p)).await;
-                                        }
-                                        Some(Ok(WsMessage::Close(_))) => {
-                                            eprintln!("[WS Feed] Server closed stream, reconnecting in 2s...");
-                                            break;
-                                        }
-                                        Some(Err(e)) => {
-                                            eprintln!("[WS Feed] Stream error: {:?}, reconnecting in 2s...", e);
-                                            break;
-                                        }
-                                        None => {
-                                            eprintln!("[WS Feed] Stream ended, reconnecting in 2s...");
-                                            break;
-                                        }
-                                        _ => {}
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        eprintln!("[WS Feed] Connection failed: {:?}, retrying in 3s...", e);
-                        tokio::time::sleep(Duration::from_secs(3)).await;
-                    }
+                if let Err(error) = stream_mids(
+                    &ws_url,
+                    Arc::clone(&task_catalog),
+                    Arc::clone(&task_book),
+                    Arc::clone(&task_mirror),
+                    Arc::clone(&task_last),
+                    task_tx.clone(),
+                )
+                .await
+                {
+                    eprintln!("[WS Feed] {error}; reconnecting in 3 seconds");
                 }
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                tokio::time::sleep(Duration::from_secs(3)).await;
             }
         });
-
-        // 动态解析全部 HIP-3 DEX 名 (替代硬编码 ["xyz"])
-        let perp_dex_names = resolve_perp_dex_names(&http, config.info_url()).await;
-        println!(
-            "[HL Client] Resolved {} HIP-3 DEX(s) for position aggregation: {:?}",
-            perp_dex_names.len(),
-            perp_dex_names
-        );
-
+        let perp_dex_names = execution
+            .registry
+            .keys()
+            .filter(|s| s.as_str() != "main")
+            .cloned()
+            .collect();
         Ok(Self {
             config,
             info,
             exchange,
+            execution,
+            quote_book,
+            metadata_health: tokio::sync::Mutex::new(MetadataHealth {
+                checked_at: std::time::Instant::now(),
+                restart_required: std::collections::HashSet::new(),
+                unavailable: std::collections::HashSet::new(),
+                checking: false,
+            }),
+            configured_leverage: std::sync::Mutex::new(HashMap::new()),
             http,
             ws_mids,
             last_ws_ts_ms,
@@ -1371,52 +1370,130 @@ impl HlClient {
         Ok(res)
     }
 
-    pub async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
-        let now_ms = Utc::now().timestamp_millis() as u64;
-        let last_ts = self
-            .last_ws_ts_ms
-            .load(std::sync::atomic::Ordering::Relaxed);
-        if last_ts > 0 && now_ms.saturating_sub(last_ts) < 5000 {
-            let guard = self.ws_mids.read().await;
-            if !guard.is_empty() {
-                return Ok(guard.clone());
+    async fn read_mids(&self, force_rest: bool) -> Result<HashMap<String, Price>> {
+        let cooling = self
+            .rate_limit_cooldown_until
+            .lock()
+            .unwrap()
+            .is_some_and(|until| until > std::time::Instant::now());
+        for dex in self.execution.quote_dexes() {
+            if cooling {
+                break;
+            }
+            if !force_rest
+                && self
+                    .quote_book
+                    .read()
+                    .await
+                    .is_fresh(&dex, std::time::Instant::now())
+            {
+                continue;
+            }
+            let mut payload = serde_json::json!({"type":"allMids"});
+            if dex != "main" {
+                payload["dex"] = serde_json::json!(dex);
+            }
+            match self.post_with_retry(&payload).await {
+                Ok(response) if response.status().is_success() => {
+                    match response.json::<serde_json::Value>().await {
+                        Ok(raw) => {
+                            if let Err(error) = self.quote_book.write().await.update(
+                                &self.execution,
+                                &dex,
+                                &raw,
+                                std::time::Instant::now(),
+                            ) {
+                                eprintln!("[Mids] {dex}: {error}");
+                            }
+                        }
+                        Err(error) => eprintln!("[Mids] {dex}: {error}"),
+                    }
+                }
+                Ok(response) => eprintln!("[Mids] {dex}: HTTP {}", response.status()),
+                Err(error) => {
+                    eprintln!("[Mids] {dex}: {error}");
+                    if is_rate_limited(&error) {
+                        *self.rate_limit_cooldown_until.lock().unwrap() =
+                            Some(std::time::Instant::now() + Duration::from_secs(5));
+                        break;
+                    }
+                }
             }
         }
-        self.get_all_mids_rest().await
+        let fresh = self
+            .quote_book
+            .read()
+            .await
+            .fresh(&self.execution, std::time::Instant::now());
+        anyhow::ensure!(!fresh.is_empty(), "no fresh provider-scoped quotes");
+        Ok(fresh)
+    }
+    pub async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+        self.read_mids(false).await
+    }
+    pub async fn get_all_mids_rest(&self) -> Result<HashMap<String, Price>> {
+        self.read_mids(true).await
     }
 
-    pub async fn get_all_mids_rest(&self) -> Result<HashMap<String, Price>> {
-        let mut res = HashMap::new();
-
-        // 1. main DEX
-        let body_main = serde_json::json!({"type": "allMids"});
-        if let Ok(resp) = self.post_with_retry(&body_main).await {
-            if let Ok(mids) = resp.json::<HashMap<String, String>>().await {
-                for (k, v) in mids {
-                    if let Ok(price_f) = v.parse::<f64>() {
-                        if let Some(price) = Price::new(price_f) {
-                            insert_mid_with_aliases(&mut res, &k, price);
-                        }
-                    }
-                }
-            }
+    async fn checked_binding(&self, symbol: &Symbol) -> Result<&crate::execution_catalog::Binding> {
+        let binding = self.execution.asset(symbol.as_str())?;
+        anyhow::ensure!(
+            !self
+                .metadata_health
+                .lock()
+                .await
+                .restart_required
+                .contains(&binding.dex),
+            "execution rules changed/unverified for {}; controlled restart required",
+            binding.instrument_key
+        );
+        Ok(binding)
+    }
+    pub async fn validate_entry(&self, symbol: &Symbol) -> Result<()> {
+        // The real broker owns periodic metadata checks; fixture brokers retain their own metadata contract.
+        self.get_asset_metas().await?;
+        let binding = self.checked_binding(symbol).await?;
+        self.execution.entry_check(symbol.as_str())?;
+        let required = crate::execution_catalog::production_leverage()?;
+        {
+            let health = self.metadata_health.lock().await;
+            anyhow::ensure!(
+                !health.checking && !health.unavailable.contains(&binding.dex),
+                "metadata refresh pending/unavailable for {}",
+                binding.instrument_key
+            );
         }
-
-        // 2. xyz DEX (HIP-2 股票与 TradFi 资产)
-        let body_xyz = serde_json::json!({"type": "allMids", "dex": "xyz"});
-        if let Ok(resp) = self.post_with_retry(&body_xyz).await {
-            if let Ok(mids) = resp.json::<HashMap<String, String>>().await {
-                for (k, v) in mids {
-                    if let Ok(price_f) = v.parse::<f64>() {
-                        if let Some(price) = Price::new(price_f) {
-                            insert_mid_with_aliases(&mut res, &k, price);
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(res)
+        let ready = {
+            let configured = self
+                .configured_leverage
+                .lock()
+                .map_err(|_| anyhow!("leverage state poisoned"))?;
+            configured
+                .get(&binding.native_coin)
+                .is_some_and(|(lev, cross)| *lev == required && (!binding.only_isolated || !cross))
+        };
+        anyhow::ensure!(
+            ready,
+            "leverage/margin mode not acknowledged for {}",
+            binding.instrument_key
+        );
+        let quotes = self
+            .quote_book
+            .read()
+            .await
+            .fresh(&self.execution, std::time::Instant::now());
+        anyhow::ensure!(
+            quotes.contains_key(&binding.native_coin),
+            "fresh quote missing for {}",
+            binding.instrument_key
+        );
+        Ok(())
+    }
+    pub fn execution_binding(&self, symbol: &Symbol) -> Result<&crate::execution_catalog::Binding> {
+        self.execution.asset(symbol.as_str())
+    }
+    pub fn underlying_identity(&self, symbol: &Symbol) -> Result<String> {
+        self.execution.underlying(symbol.as_str())
     }
 
     pub fn subscribe_mids_watch(
@@ -1428,6 +1505,17 @@ impl HlClient {
     /// C-03: 提交订单，cloid 强制由调用方传入且必须带上
     pub async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
         let symbol = intent.symbol.clone();
+        if !intent.reduce_only {
+            self.validate_entry(&symbol).await?;
+        }
+        let binding = self.checked_binding(&symbol).await?;
+        // Validation only: do not floor an already quant-core-rounded quantity a second time.
+        let scaled = intent.quantity.as_f64() * 10_f64.powi(binding.sz_decimals as i32);
+        anyhow::ensure!(
+            scaled.is_finite() && (scaled - scaled.round()).abs() < 1e-7,
+            "order quantity does not match verified lot size for {}",
+            binding.instrument_key
+        );
         let client_order_id = intent.client_order_id;
         let cloid = client_order_id.to_uuid();
 
@@ -1441,6 +1529,9 @@ impl HlClient {
             }
         }));
 
+        let limit_px = quant_core::round_price(&binding.meta(), limit_px)
+            .ok_or_else(|| anyhow!("price below verified tick for {}", binding.instrument_key))?
+            .as_f64();
         let client_order = match intent.kind {
             OrderKind::Limit { tif } => {
                 let tif_str = match tif {
@@ -1458,12 +1549,19 @@ impl HlClient {
                 tpsl,
             } => ClientOrder::Trigger(ClientTrigger {
                 is_market,
-                trigger_px: round_px_5_sig_figs(trigger_px.as_f64()),
+                trigger_px: quant_core::round_price(
+                    &binding.meta(),
+                    round_px_5_sig_figs(trigger_px.as_f64()),
+                )
+                .ok_or_else(|| {
+                    anyhow!("trigger below verified tick for {}", binding.instrument_key)
+                })?
+                .as_f64(),
                 tpsl,
             }),
         };
 
-        let api_name = resolve_hl_api_coin(symbol.as_str());
+        let api_name = self.checked_binding(&symbol).await?.native_coin.clone();
         let req = ClientOrderRequest {
             asset: api_name,
             is_buy: intent.is_buy,
@@ -1521,7 +1619,7 @@ impl HlClient {
                     // A pre-entry cached view must not erase a newly acknowledged fill.
                     *self.position_cache.lock().unwrap() = None;
                     *self.equity_cache.lock().unwrap() = None;
-                    let api_coin = resolve_hl_api_coin(symbol.as_str());
+                    let api_coin = binding.native_coin.clone();
                     if let Some((dex, _)) = api_coin.split_once(':') {
                         let mut active = self.active_dexs.lock().unwrap();
                         if !active.iter().any(|known| known == dex) {
@@ -1549,7 +1647,7 @@ impl HlClient {
         symbol: &Symbol,
         cloid: ClientOrderId,
     ) -> Result<CancelOutcome> {
-        let api_name = resolve_hl_api_coin(symbol.as_str());
+        let api_name = self.checked_binding(symbol).await?.native_coin.clone();
         let req = ClientCancelRequestCloid {
             asset: api_name,
             cloid: cloid.to_uuid(),
@@ -1594,7 +1692,7 @@ impl HlClient {
 
     /// C-03: 按 oid 撤单，返回三态 CancelOutcome
     pub async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome> {
-        let api_name = resolve_hl_api_coin(symbol.as_str());
+        let api_name = self.checked_binding(symbol).await?.native_coin.clone();
         let req = ClientCancelRequest {
             asset: api_name,
             oid,
@@ -1681,34 +1779,41 @@ impl HlClient {
         leverage: u32,
         is_cross: bool,
     ) -> Result<()> {
-        let api_name = resolve_hl_api_coin(symbol.as_str());
-        let resp = self
+        let binding = self.checked_binding(symbol).await?;
+        self.execution.entry_check(symbol.as_str())?;
+        anyhow::ensure!(
+            leverage > 0
+                && leverage <= binding.max_leverage
+                && (!is_cross || !binding.only_isolated),
+            "unsupported leverage/margin mode for {}",
+            binding.instrument_key
+        );
+        self.configured_leverage
+            .lock()
+            .map_err(|_| anyhow!("leverage state poisoned"))?
+            .remove(&binding.native_coin);
+        match self
             .exchange
-            .update_leverage(leverage, &api_name, is_cross, None)
-            .await;
-
-        match resp {
-            Ok(ExchangeResponseStatus::Ok(_)) => Ok(()),
-            Ok(ExchangeResponseStatus::Err(err)) => {
-                let lower = err.to_lowercase();
-                if lower.contains("out of range") || lower.contains("unknown asset") {
-                    Ok(())
-                } else {
-                    Err(anyhow!(
-                        "Hyperliquid rejected update_leverage for {}: {}",
-                        symbol,
-                        err
-                    ))
-                }
+            .update_leverage(leverage, &binding.native_coin, is_cross, None)
+            .await
+        {
+            Ok(ExchangeResponseStatus::Ok(_)) => {
+                self.configured_leverage
+                    .lock()
+                    .map_err(|_| anyhow!("leverage state poisoned"))?
+                    .insert(binding.native_coin.clone(), (leverage, is_cross));
+                Ok(())
             }
-            Err(e) => {
-                let err_str = format!("{:?}", e).to_lowercase();
-                if err_str.contains("out of range") || err_str.contains("unknown asset") {
-                    Ok(())
-                } else {
-                    Err(anyhow!("Update leverage failed for {}: {:?}", symbol, e))
-                }
-            }
+            Ok(ExchangeResponseStatus::Err(error)) => anyhow::bail!(
+                "leverage rejected for {}: {}",
+                binding.instrument_key,
+                error
+            ),
+            Err(error) => anyhow::bail!(
+                "leverage request failed for {}: {:?}",
+                binding.instrument_key,
+                error
+            ),
         }
     }
 
@@ -1719,7 +1824,11 @@ impl HlClient {
         start_time_ms: i64,
         end_time_ms: i64,
     ) -> Result<Vec<Bar>> {
-        let api_coin = resolve_hl_api_coin(symbol.as_str());
+        let api_coin = self
+            .execution
+            .asset(symbol.as_str())
+            .map(|a| a.native_coin.clone())
+            .unwrap_or_else(|_| resolve_hl_api_coin(symbol.as_str()));
         let body = CandleReqBody {
             req_type: "candleSnapshot",
             req: CandleReq {
@@ -1804,52 +1913,50 @@ impl HlClient {
     }
 
     pub async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
-        let mut metas = HashMap::new();
-
-        // 1. main DEX (原生 Crypto)
-        let body = MetaReqBody { req_type: "meta" };
-        if let Ok(resp) = self.post_with_retry(&body).await {
-            if resp.status().is_success() {
-                if let Ok(meta_resp) = resp.json::<HlMetaResponse>().await {
-                    for item in meta_resp.universe {
-                        let price_decimals = 5u8.saturating_sub(item.sz_decimals).max(1);
-                        let meta = AssetMeta::new(item.sz_decimals, price_decimals, 10.0);
-                        metas.insert(item.name, meta);
+        let check = {
+            let mut health = self.metadata_health.lock().await;
+            if !health.checking && health.checked_at.elapsed() >= Duration::from_secs(60) {
+                health.checked_at = std::time::Instant::now();
+                health.checking = true;
+                true
+            } else {
+                false
+            }
+        };
+        if check {
+            let update = crate::execution_catalog::Catalog::fetch(
+                self.execution.policy.clone(),
+                &self.http,
+                self.config.info_url(),
+            )
+            .await;
+            let mut health = self.metadata_health.lock().await;
+            match update {
+                Ok(next) => {
+                    health.unavailable = next.failures.keys().cloned().collect();
+                    let changed = self.execution.changed_dexs(&next);
+                    for dex in &changed {
+                        eprintln!("[ExecutionCatalog] {dex} changed/unavailable; restart required");
                     }
+                    health.restart_required.extend(changed);
+                }
+                Err(error) => {
+                    eprintln!("[ExecutionCatalog] refresh unknown: {error}; entries blocked pending recheck");
+                    health.unavailable = self.execution.quote_dexes().into_iter().collect();
                 }
             }
+            health.checking = false;
         }
-
-        // 2. xyz DEX (HIP-2 美股与创新区资产)
-        let xyz_body = serde_json::json!({
-            "type": "meta",
-            "dex": "xyz"
-        });
-        if let Ok(resp) = self.post_with_retry(&xyz_body).await {
-            if resp.status().is_success() {
-                if let Ok(meta_resp) = resp.json::<HlMetaResponse>().await {
-                    for item in meta_resp.universe {
-                        let price_decimals = 5u8.saturating_sub(item.sz_decimals).max(1);
-                        let meta = AssetMeta::new(item.sz_decimals, price_decimals, 10.0);
-                        let full_name = item.name.clone(); // 如 "xyz:KORU"
-                        let clean_name = item.name.trim_start_matches("xyz:").to_string(); // 如 "KORU"
-                        let hip2_name = format!("XYZ-{}", clean_name); // 如 "XYZ-KORU"
-
-                        metas.insert(full_name, meta);
-                        metas.insert(clean_name.clone(), meta);
-                        metas.insert(hip2_name, meta);
-
-                        if clean_name == "SMSN" {
-                            metas.insert("SAMSUNG".to_string(), meta);
-                        } else if clean_name == "SKHX" {
-                            metas.insert("SKHYNIX".to_string(), meta);
-                        }
-                    }
-                }
-            }
+        let health = self.metadata_health.lock().await;
+        if health.checking {
+            return Ok(HashMap::new());
         }
-
-        Ok(metas)
+        let blocked = health
+            .restart_required
+            .union(&health.unavailable)
+            .cloned()
+            .collect();
+        Ok(self.execution.entry_metas(&blocked))
     }
 
     /// T-64: HTTP 请求带 429 退避与重试机制 (指数退避)
@@ -4120,6 +4227,27 @@ mod tests {
             config,
             info,
             exchange: Arc::new(exchange),
+            execution: Arc::new(
+                crate::execution_catalog::Catalog::parse(
+                    crate::execution_catalog::ExecutionPolicy::embedded().unwrap(),
+                    serde_json::json!([null]),
+                    HashMap::from([(
+                        "main".to_string(),
+                        serde_json::json!({"universe":[],"collateralToken":0}),
+                    )]),
+                )
+                .unwrap(),
+            ),
+            quote_book: Arc::new(tokio::sync::RwLock::new(
+                crate::execution_catalog::ScopedQuotes::default(),
+            )),
+            metadata_health: tokio::sync::Mutex::new(MetadataHealth {
+                checked_at: std::time::Instant::now(),
+                restart_required: std::collections::HashSet::new(),
+                unavailable: std::collections::HashSet::new(),
+                checking: false,
+            }),
+            configured_leverage: std::sync::Mutex::new(HashMap::new()),
             http: reqwest::Client::builder()
                 // Each fixture response closes its socket. Never involve a host
                 // proxy or recycle an idle connection across these local requests.
@@ -4920,5 +5048,100 @@ mod asset_identity_contract_tests {
                 "input={input:?}"
             );
         }
+    }
+    #[tokio::test]
+    async fn m3_changed_metadata_latches_until_restart_without_rebinding_sdk() {
+        use crate::execution_catalog_tests::{admitted_policy, api_response, payloads, registry};
+        let changed = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let control = Arc::clone(&changed);
+        let server = crate::offline_fixture::HttpFixture::new(move |body| {
+            let (code, mut raw) = api_response(body);
+            if body["type"] == "meta"
+                && body["dex"] == "para"
+                && control.load(std::sync::atomic::Ordering::SeqCst)
+            {
+                raw["universe"][0]["szDecimals"] = serde_json::json!(2);
+            }
+            (code, raw)
+        });
+        let c = crate::execution_catalog::Catalog::parse(admitted_policy(), registry(), payloads())
+            .unwrap();
+        let client = HlClient::offline_fixture(&server.url, c).await.unwrap();
+        client.get_all_mids().await.unwrap();
+        let symbol = Symbol::new("PARA:ACME");
+        client.update_leverage(&symbol, 2, true).await.unwrap();
+        client.validate_entry(&symbol).await.unwrap();
+        for revert in [false, true] {
+            if revert {
+                changed.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+            client.metadata_health.lock().await.checked_at =
+                std::time::Instant::now() - Duration::from_secs(61);
+            let metas = client.get_asset_metas().await.unwrap();
+            assert!(!metas.contains_key("PARA:ACME"));
+            assert!(metas.contains_key("ACME"));
+            assert!(client.validate_entry(&symbol).await.is_err());
+            assert!(client.cancel_by_oid(&symbol, 88).await.is_err());
+            assert_eq!(client.exchange.coin_to_asset["para:ACME"], 130000);
+            assert_eq!(client.execution.asset("PARA:ACME").unwrap().sz_decimals, 3);
+        }
+    }
+    #[tokio::test]
+    async fn m3_failed_metadata_blocks_entries_but_not_known_protection_and_recovers() {
+        use crate::execution_catalog_tests::{admitted_policy, api_response, payloads, registry};
+        let failed = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let control = Arc::clone(&failed);
+        let server = crate::offline_fixture::HttpFixture::new(move |body| {
+            if body["type"] == "meta"
+                && body["dex"] == "para"
+                && control.load(std::sync::atomic::Ordering::SeqCst)
+            {
+                return (
+                    500,
+                    serde_json::json!({"error":"fixture temporary failure"}),
+                );
+            }
+            api_response(body)
+        });
+        let c = crate::execution_catalog::Catalog::parse(admitted_policy(), registry(), payloads())
+            .unwrap();
+        let client = HlClient::offline_fixture(&server.url, c).await.unwrap();
+        let symbol = Symbol::new("PARA:ACME");
+        client.update_leverage(&symbol, 2, true).await.unwrap();
+        client.metadata_health.lock().await.checked_at =
+            std::time::Instant::now() - Duration::from_secs(61);
+        assert!(!client
+            .get_asset_metas()
+            .await
+            .unwrap()
+            .contains_key("PARA:ACME"));
+        assert!(client.validate_entry(&symbol).await.is_err());
+        client.cancel_by_oid(&symbol, 88).await.unwrap();
+        client
+            .place_order(crate::models::OrderIntent {
+                symbol: symbol.clone(),
+                is_buy: false,
+                reduce_only: true,
+                quantity: quant_core::Quantity::new(0.35).unwrap(),
+                price: Some(Price::new(97.0).unwrap()),
+                kind: crate::models::OrderKind::Trigger {
+                    trigger_px: Price::new(97.0).unwrap(),
+                    is_market: true,
+                    tpsl: "sl".into(),
+                },
+                client_order_id: quant_core::ClientOrderId::from_raw(99),
+            })
+            .await
+            .unwrap();
+        failed.store(false, std::sync::atomic::Ordering::SeqCst);
+        client.metadata_health.lock().await.checked_at =
+            std::time::Instant::now() - Duration::from_secs(61);
+        assert!(client
+            .get_asset_metas()
+            .await
+            .unwrap()
+            .contains_key("PARA:ACME"));
+        client.get_all_mids().await.unwrap();
+        client.validate_entry(&symbol).await.unwrap();
     }
 }

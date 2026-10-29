@@ -19,6 +19,20 @@ pub trait Broker: Send + Sync {
         end_time_ms: i64,
     ) -> Result<Vec<Bar>>;
     async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>>;
+    /// Called before creating an entry intent; protection operations remain independent.
+    async fn validate_entry(&self, _symbol: &Symbol) -> Result<()> {
+        Ok(())
+    }
+    fn underlying_identity(&self, symbol: &Symbol) -> Result<String> {
+        Ok(symbol.as_str().to_string())
+    }
+    fn native_identity(&self, symbol: &Symbol) -> Result<String> {
+        Ok(crate::client::resolve_hl_api_coin(symbol.as_str()))
+    }
+    fn requires_us_signal(&self, _symbol: &Symbol) -> bool {
+        false
+    }
+
     async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult>;
     async fn cancel_by_cloid(&self, symbol: &Symbol, cloid: ClientOrderId)
         -> Result<CancelOutcome>;
@@ -56,6 +70,21 @@ pub trait Broker: Send + Sync {
 }
 
 impl Broker for crate::client::HlClient {
+    fn native_identity(&self, symbol: &Symbol) -> Result<String> {
+        Ok(self.execution_binding(symbol)?.native_coin.clone())
+    }
+    fn requires_us_signal(&self, symbol: &Symbol) -> bool {
+        self.execution_binding(symbol)
+            .is_ok_and(|b| b.dex != "main" && b.dex != "xyz")
+    }
+
+    async fn validate_entry(&self, symbol: &Symbol) -> Result<()> {
+        crate::client::HlClient::validate_entry(self, symbol).await
+    }
+    fn underlying_identity(&self, symbol: &Symbol) -> Result<String> {
+        crate::client::HlClient::underlying_identity(self, symbol)
+    }
+
     async fn get_equity(&self) -> Result<HlEquity> {
         self.get_equity().await
     }

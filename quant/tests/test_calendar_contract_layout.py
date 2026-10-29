@@ -50,7 +50,7 @@ def load_reader(root):
 def test_manifest_is_a_single_discovery_index():
     manifest = json.loads((ROOT / 'contracts/manifest.json').read_bytes())
     assert manifest['schema'] == 1
-    assert set(manifest['contracts']) == {'market-calendar', 'asset-identity', 'strategy-profiles', 'instrument-universe'}
+    assert set(manifest['contracts']) == {'market-calendar', 'asset-identity', 'strategy-profiles', 'instrument-universe', 'instrument-execution'}
     entry = manifest['contracts']['market-calendar']
     assert entry['schema'] == 1 and entry['files'] == CONTRACT_FILES
     assert set(entry['readers']) == {'python', 'rust', 'go'}

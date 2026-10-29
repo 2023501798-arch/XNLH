@@ -97,6 +97,9 @@
           "quant-go/pkg/hyperliquid/client.go",
           "quant/hl/symbols.py",
           "quant-rs/crates/hl-client/src/client.rs"
+        ],
+        "display": [
+          "quant/dashboard/app.py"
         ]
       },
       "tests": [
@@ -185,6 +188,29 @@
         "quant-go/pkg/ops/deploy.go"
       ],
       "deployment_scope": "Optional public CLI only; no discovery schedule, candidate admission or production activation."
+    },
+    "instrument-execution": {
+      "schema": 1,
+      "scope": "Prepared Rust execution identity and provider capabilities; new admissions disabled by default.",
+      "files": {
+        "rules": "contracts/instrument-execution.rules.json"
+      },
+      "readers": {
+        "rust": {
+          "source": "quant-rs/crates/hl-client/src/execution_catalog.rs",
+          "entry": "ExecutionPolicy::embedded / Catalog::fetch",
+          "loading": "compile-time; controlled restart required"
+        }
+      },
+      "tests": [
+        "quant-rs/crates/hl-client/src/execution_catalog_tests.rs",
+        "quant-rs/bins/xnlh-real/src/multi_dex_execution_tests.rs",
+        "quant/tests/test_multi_dex_display.py"
+      ],
+      "release_manifests": [
+        "quant/scripts/deploy.py",
+        "quant-go/pkg/ops/deploy.go"
+      ]
     }
   }
 }
