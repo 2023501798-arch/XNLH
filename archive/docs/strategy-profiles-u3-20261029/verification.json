@@ -1,0 +1,23 @@
+{
+  "tested_commit": "2e6156ea9bc89435ff4f31cdacc46c77e9b1a681",
+  "full_gate": "full-gate-v1/receipt.json",
+  "raw_log_sha256": "23bcb4aaa0e1be37babfb10617818d637eddf58af310474b634548d308560a3d",
+  "pass_count": 13,
+  "pytest_passed": 769,
+  "pytest_skipped": 5,
+  "original_c09_expected_unchanged": true,
+  "equivalence": "equivalence-and-scope.json",
+  "final_targeted_receipts": {
+    "python": "python-v2.json",
+    "go": "go-v2.json",
+    "rust": "rust-v1.json"
+  },
+  "actual_api_equivalence": "end-to-end-v2/probe-results.json",
+  "final_business_fingerprints_match": true,
+  "rust_tested_fingerprints_match": true,
+  "adopted_go_restored": true,
+  "production_access": false,
+  "subagents_used": false,
+  "merged": false,
+  "deployed": false
+}

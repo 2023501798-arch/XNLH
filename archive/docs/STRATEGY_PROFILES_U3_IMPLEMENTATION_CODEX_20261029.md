@@ -1,6 +1,6 @@
 # U3：三种有效profile与只读配置来源统一
 
-codex，2026-10-29。状态：targeted_passed_pending_full_gate。用户在[18件实施计划](STRATEGY_PROFILES_U3_PLAN_CODEX_20261029.md)后明确“开始执行”。沿用codex/T-REF-20261028-calendar-contracts候选；业务前基线866740b，未合main，不连接生产、不启用子代理。
+codex，2026-10-29。状态：full_gate_passed_pending_user_merge。用户在[18件实施计划](STRATEGY_PROFILES_U3_PLAN_CODEX_20261029.md)后明确“开始执行”。沿用codex/T-REF-20261028-calendar-contracts候选；业务前基线866740b，未合main，不连接生产、不启用子代理。
 
 ## 做了什么
 
@@ -27,7 +27,11 @@ codex，2026-10-29。状态：targeted_passed_pending_full_gate。用户在[18�
 
 ## 完整合入门禁
 
-待固定提交后执行标准python quant/scripts/code_check.py --full；U1/U2旧13道门禁不替代本批。
+固定业务提交2e6156ea9bc89435ff4f31cdacc46c77e9b1a681，运行标准python quant/scripts/code_check.py --full，**13/13 PASS，769 passed / 5 skipped，子进程直接退出0**，外部单调耗时116.03秒。
+
+[直捕收据](strategy-profiles-u3-20261029/full-gate-v1/receipt.json)、[原始gzip日志](strategy-profiles-u3-20261029/full-gate-v1/full.log.gz)、实际包装器和受测业务逐文件指纹已归档；原始日志SHA256为23bcb4aaa0e1be37babfb10617818d637eddf58af310474b634548d308560a3d。gzip回环、13项提取、原业务指纹核对通过，见[最终验证索引](strategy-profiles-u3-20261029/verification.json)。后续收据提交只改文档和状态，不改受测业务/测试。
+
+门禁Go构建产物023a2338...只用于验证，现用工具已恢复ea914351...。Rust数值对账使用既有release后端，其路径/SHA写入收据；本批Rust实际源验证为334项xnlh-real测试、Clippy/格式及独立常量/哈希等价，不宣称已经重建或部署了新生产release。
 
 ## 维护与发布边界
 

@@ -1,0 +1,76 @@
+import gzip,hashlib,json,os,re,subprocess,tempfile,time,traceback
+from datetime import datetime,timezone
+from pathlib import Path
+root=Path('/mnt/d/XNLH')
+out=root/'archive/docs/strategy-profiles-u3-20261029/full-gate-v1'
+out.mkdir(parents=True,exist_ok=False)
+hash_file=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()
+source=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+assert source=='2e6156ea9bc89435ff4f31cdacc46c77e9b1a681'
+assert not subprocess.check_output(['git','status','--porcelain'],cwd=root,text=True)
+(out/'capture_gate.py.txt').write_text(Path(__file__).read_text())
+business={}
+for p in subprocess.check_output(['git','ls-files'],cwd=root,text=True).splitlines():
+    if p.startswith(('archive/','quant/docs/')) or p.endswith('.md'):continue
+    f=root/p
+    if f.is_file():business[p]=hash_file(f)
+tool=root/'quant-go/bin/xnlh-ctl'
+old=tool.read_bytes()
+mode=tool.stat().st_mode&0o777
+backup=root/'scratch/strategy-profiles-u3-20261029/go-prior.bin'
+backup.parent.mkdir(parents=True,exist_ok=True)
+assert not backup.exists()
+backup.write_bytes(old)
+env=dict(os.environ,XNLH_DATA_DIR=str(root/'data'),PYTHONDONTWRITEBYTECODE='1')
+argv=['/home/man_shan_ji/xnlh-venv/bin/python','quant/scripts/code_check.py','--full']
+receipt=dict(source_commit=source,business_commit='2e6156ea9bc89435ff4f31cdacc46c77e9b1a681',
+ started_utc=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),argv=argv,
+ environment={k:env.get(k) for k in ['XNLH_DATA_DIR','BASELINE_DATA_DIR','XNLH_SHM_DATA_DIR','PYTHONDONTWRITEBYTECODE']},
+ adopted_go_before_sha256=hash_file(tool),parity_backends={})
+for n in ['quant-rs/target/release/xnlh-ops','quant-rs/target/release/backtest-cli']:
+    p=root/n
+    receipt['parity_backends'][n]={'resolved':str(p.resolve()),'sha256':hash_file(p),'size':p.stat().st_size}
+for exe,args in [('python',['/home/man_shan_ji/xnlh-venv/bin/python','--version']),('go',['go','version']),('rustc',['rustc','--version'])]:
+    p=subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=20)
+    receipt[exe+'_version']=(p.stdout+p.stderr).strip()
+started=time.monotonic()
+try:
+    with gzip.open(out/'full.log.gz','wb') as log:
+        proc=subprocess.Popen(argv,cwd=root,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        h=hashlib.sha256()
+        for line in iter(proc.stdout.readline,b''):
+            h.update(line);log.write(line);log.flush()
+            if any(x in line for x in [b'[PASS]',b'[FAIL]',b'[SKIP]',b'RESULT:']):
+                print(line.decode(errors='replace').rstrip(),flush=True)
+        receipt['proc_returncode']=proc.wait()
+        receipt['raw_log_sha256']=h.hexdigest()
+except BaseException:
+    receipt['wrapper_error']=traceback.format_exc()
+    raise
+finally:
+    receipt['elapsed_monotonic_seconds']=time.monotonic()-started
+    receipt['go_gate_sha256']=hash_file(tool)
+    if tool.read_bytes()!=old:
+        fd,name=tempfile.mkstemp(prefix='.joint-gate-restore-',dir=tool.parent)
+        try:
+            with os.fdopen(fd,'wb') as f:f.write(old)
+            os.chmod(name,mode);os.replace(name,tool)
+        finally:
+            if os.path.exists(name):os.unlink(name)
+    receipt['adopted_go_after_sha256']=hash_file(tool)
+    backup.unlink()
+    receipt['business_changes_during_gate']=[p for p,h in business.items() if not (root/p).is_file() or hash_file(root/p)!=h]
+    content=gzip.decompress((out/'full.log.gz').read_bytes())
+    receipt['gzip_roundtrip_verified']=hashlib.sha256(content).hexdigest()==receipt.get('raw_log_sha256')
+    text=content.decode(errors='replace')
+    receipt['pass_records']=re.findall(r'^\s*\[PASS\]\s+(\w+)',text,re.MULTILINE)
+    receipt['fail_records']=re.findall(r'^\s*\[FAIL\]\s+(\w+)',text,re.MULTILINE)
+    receipt['result_lines']=[x.strip() for x in text.splitlines() if 'RESULT:' in x]
+    receipt['finished_utc']=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+    (out/'business-fingerprints.json').write_text(json.dumps(business,indent=2)+'\n')
+    (out/'receipt.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n')
+    print(json.dumps(receipt,ensure_ascii=False,indent=2),flush=True)
+assert receipt['adopted_go_before_sha256']==receipt['adopted_go_after_sha256']
+assert not receipt['business_changes_during_gate']
+assert receipt['gzip_roundtrip_verified']
+raise SystemExit(receipt['proc_returncode'])
