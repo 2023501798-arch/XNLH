@@ -23,12 +23,13 @@
 | quant/universe/quality_scorer.py | 可选私有DB；该路径只读评估日前历史，原无参路径保持 |
 | quant/trading/signal_builder.py | 仅增加可选US/KR市场绑定，复用原固定UTC时窗/共享信号；未传时原分类保持 |
 | quant/trading/pool_bridge.py | 新增纯metadata预览，严格完整键；不调用sync_pool、注册symbol或分配权重 |
+| quant/scripts/deploy.py、quant-go/pkg/ops/deploy.go与deploy_test.go | 把新离线模块纳入实际发布包的静态依赖闭包；不启用离线任务 |
 | quant/tests/test_instrument_history.py（新） | 原生HTTP夹具、真实评估、正反例和真实run_daily子进程隔离 |
 
 没有搬库或重写import路径；不修改既有universe模型/表结构。
 catalog专用SQLite仅在明确指定的离线目录建表；既有生产数据目录和项目业务目录拒绝作为输出位置。
 本地M2并不为hl-sync配置新watch任务、不替换FeedWatcher默认刷新链，也不声称云端已能自动发现/回填。
-新catalog_pipeline仅用于本地显式工作流，不在本批安排生产发布清单或调度。
+新catalog_pipeline本轮仅用于本地显式工作流；因run_daily静态导入它，两套发布清单须包含该依赖以维持现有闭包契约。包含文件不等于启用任务，本批不安排生产发布或调度。
 
 ## 3. 数据和评估契约
 
@@ -55,6 +56,7 @@ catalog专用SQLite仅在明确指定的离线目录建表；既有生产数据�
   它是显式离线合约cohort，不是现有生产参考宇宙；多家同底层路由政策尚待M3，不能占用多个生产名额。
 - 输入帧摘要、目录摘要、代际/规格/分类、实际评估源码/配置指纹和实际评估次数随report及私有DB保存。
   最终报告完成前出错会删除暂存评估；每次成功输出独立目录，不覆盖旧结果。
+  保存的是输入manifest/摘要而非完整历史归档；若实际评分被用于研究决策，须另按quant/research纪律冻结当时workspace、规则和环境，不依赖可变历史库永久复现。
 - 原评估器在零亏损样本可返回PF=Infinity。JSON报告显式用字符串保留Infinity，
   不伪造0、上限值或改变底层计算；NaN指标拒绝输出。底层原全赢样本稳定性计算会产生既有NumPy警告，
   本批测试如实保留，不顺手修改评分政策。
@@ -131,7 +133,12 @@ xyz:AAPL、para:10Y、mkts:BVIV、io:NVDA分别收到4根闭合1H bar，4/4严�
 
 ### 完整门禁
 
-业务冻结后待执行原始code_check.py --full；只有13/13和子进程直接退出码0才登记通过。
+首轮固定c038945执行原始code_check.py --full，12/13、直接退出1；862通过/1失败/5跳过。
+失败为test_static_runtime_import_closure_stays_inside_release_manifest：新catalog_pipeline未进入两套发布清单。
+原门禁/测试断言保持；补齐两端真实清单，并将新模块加入Go must-have断言。
+反例及直接退出码保存在[import-closure-failure](instrument-history-m2-20261029/import-closure-failure/receipt.json)。
+完整失败轮收据在[full-gate-v1](instrument-history-m2-20261029/full-gate-v1/receipt.json)。
+补足后reference_layout+M2定向37通过；Go ops测试与gofmt检查通过。新固定提交再跑原始完整门禁。
 门禁过程中不改业务源码；本地已采用Go工具须在门禁构建后恢复原摘要。
 具体源码、退出码、原始日志及指纹以后续同目录收据为准。
 

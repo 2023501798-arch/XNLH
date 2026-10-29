@@ -96,6 +96,8 @@ func TestCollectManifest(t *testing.T) {
 		"contracts/asset-identity.cases.json",
 		"contracts/market-calendar.rules.json",
 		"contracts/market-calendar.sessions.json",
+		"quant/universe/catalog_pipeline.py",
+		"quant/hl/history.py",
 		"quant/universe/run_daily.py",
 		"quant/backtest/engine.py",
 		"quant/backtest/presets.py",

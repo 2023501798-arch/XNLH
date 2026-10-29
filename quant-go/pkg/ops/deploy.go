@@ -156,6 +156,7 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 		{LocalPath: "quant/universe/asset_score_v2.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/rolling_backtest.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/rolling_engine.py", RemoteDir: "quant/universe/"},
+		{LocalPath: "quant/universe/catalog_pipeline.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/run_daily.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/data_refresh.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/db.py", RemoteDir: "quant/universe/"},
