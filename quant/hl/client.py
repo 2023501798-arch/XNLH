@@ -200,12 +200,16 @@ class HyperliquidClient:
             payload['dex'] = dex
         return self._post_info(payload)
 
-    def get_meta_and_asset_ctxs(self, dex: str = None) -> tuple:
-        """{"type":"metaAndAssetCtxs"} — (universe, 实时市场上下文) 按下标配对"""
+    def get_meta_context_snapshot(self, dex: str = None):
+        """Return public meta/context including collateral and margin tables."""
         payload = {'type': 'metaAndAssetCtxs'}
         if dex is not None:
             payload['dex'] = dex
-        res = self._post_info(payload)
+        return self._post_info(payload)
+
+    def get_meta_and_asset_ctxs(self, dex: str = None) -> tuple:
+        """{"type":"metaAndAssetCtxs"} — (universe, 实时市场上下文) 按下标配对"""
+        res = self.get_meta_context_snapshot(dex)
         if not (isinstance(res, list) and len(res) == 2):
             raise HyperliquidAPIError(f'metaAndAssetCtxs 返回结构异常: '
                                       f'{type(res).__name__}')
@@ -490,8 +494,12 @@ def _demo() -> int:
     return 0
 
 
-def main() -> int:
+def main(argv=None) -> int:
     try:
+        args = sys.argv[1:] if argv is None else argv
+        if args:
+            from quant.hl.instruments import run_cli
+            return run_cli(args, HyperliquidClient)
         return _demo()
     except HyperliquidAPIError as e:
         print(f'FATAL: Hyperliquid 交互失败: {e}')

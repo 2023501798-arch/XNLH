@@ -1,0 +1,5 @@
+{
+  "proc_returncode": 1,
+  "raw_sha256": "d9ff11af0c33e7f407d6ec769bab8fe47cf961738c71f3a87399ee9a93faddfa",
+  "reason": "New real catalog entry absent in baseline; first fixture fails at import."
+}

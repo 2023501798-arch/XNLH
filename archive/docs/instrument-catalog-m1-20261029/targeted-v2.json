@@ -1,0 +1,18 @@
+{
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-B",
+    "-m",
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "quant/tests/test_instrument_catalog.py",
+    "quant/tests/test_hl_infra_hardening.py",
+    "quant/tests/test_hl_signal_auditor.py",
+    "quant/tests/test_asset_identity_contract.py"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic": 5.948361141999996,
+  "raw_log_sha256": "ea81cae774051e0ece35507bc6fc6dc1404dbaecd795e2cecdfba3f85fdefa88"
+}

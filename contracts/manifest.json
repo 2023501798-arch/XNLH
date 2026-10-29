@@ -158,6 +158,33 @@
         "quant/scripts/deploy.py",
         "quant-go/pkg/ops/deploy.go"
       ]
+    },
+    "instrument-universe": {
+      "schema": 1,
+      "scope": "Discovery-only catalog and listing changes; no selection or execution admission.",
+      "files": {
+        "rules": "contracts/instrument-universe.rules.json",
+        "cases": "contracts/instrument-universe.cases.json"
+      },
+      "readers": {
+        "python": {
+          "source": "quant/hl/instruments.py",
+          "entry": "discover_catalog / refresh_catalog / resolve_instrument"
+        }
+      },
+      "consumers": {
+        "opt_in_cli": [
+          "quant/hl/client.py"
+        ]
+      },
+      "tests": [
+        "quant/tests/test_instrument_catalog.py"
+      ],
+      "release_manifests": [
+        "quant/scripts/deploy.py",
+        "quant-go/pkg/ops/deploy.go"
+      ],
+      "deployment_scope": "Optional public CLI only; no discovery schedule, candidate admission or production activation."
     }
   }
 }

@@ -1,0 +1,17 @@
+from pathlib import Path
+import subprocess,os,json,gzip,hashlib,time
+r=Path('/mnt/d/XNLH');out=r/'archive/docs/instrument-catalog-m1-20261029'
+private=r/'scratch/instrument-catalog-m1-20261029';private.mkdir(exist_ok=True)
+target=private/'catalog.json';assert target.exists()
+(out/'capture-public.py.txt').write_text(Path(__file__).read_text())
+argv=['/home/man_shan_ji/xnlh-venv/bin/python','-B','-m','quant.hl.client','catalog-discover','--output',str(target),'--timeout','3']
+start=time.monotonic()
+p=subprocess.run(argv,cwd=r,env={'PATH':os.environ['PATH'],'PYTHONDONTWRITEBYTECODE':'1',
+ 'PYTHON_DOTENV_DISABLED':'1','XNLH_DATA_DIR':str(private)},capture_output=True,text=True,timeout=70)
+raw=(p.stdout+p.stderr).encode()
+(out/'public-discovery.log.gz').write_bytes(gzip.compress(raw))
+(out/'public-discovery.json').write_text(json.dumps({'argv':argv,'proc_returncode':p.returncode,
+ 'elapsed_monotonic':time.monotonic()-start,'raw_log_sha256':hashlib.sha256(raw).hexdigest(),
+ 'private_output':str(target),'production_access':False,'private_account_api':False},indent=2)+'\n')
+if target.exists():(out/'public-catalog.json.gz').write_bytes(gzip.compress(target.read_bytes()))
+print(p.stdout,p.stderr,flush=True);print('RETURN',p.returncode,flush=True)
