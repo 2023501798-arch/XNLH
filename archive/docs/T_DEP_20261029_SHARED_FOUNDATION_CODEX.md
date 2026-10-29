@@ -1,8 +1,8 @@
 # U1/U2/U3共享底座：合入与发布预检（2026-10-29，codex）
 
-状态：源码已合；本地Go已采用；生产发布包已准备，尚未上传、停启或读取生产数据库。
+状态：源码已合；本地Go已采用；生产发布包已准备；本批获批backup前基线已核查并清理远端临时目录，尚未上传发布物或停启服务。
 本批使用者批准原话为“合入 部署”；批准人user，日期2026-10-29，原消息无精确秒数，不补造。
-生产读库与取得完整前基线后的实际切换确认仍依AGENTS.md分别办理，不把历史批次授权复用于本批。
+user随后明确“允许本批前后取副本核查并清理”，已授权本批backup导出/下载/核查/临时目录清理；取得完整前基线后的实际切换确认仍依AGENTS.md办理。原消息无可核实精确秒数。
 
 ## 1. 来源与验证
 
@@ -34,9 +34,8 @@ unit和静态ExecStart argv摘要已记录。未认证静态资源401。
 日志08:05:36显示权益785.76/0仓；08:00:02同步AMD/CRWV/KORU/NBIS/NET各360bars；
 07:00:03记录Gate ON（计算日2026-10-28、b_now0.5）。这是日志事实，不能替代账本或交易所当前挂单证明。
 
-**财务前基线尚未取得。** peak_equity、kill switch、连亏、capital/equity精确节拍、Gate落盘、
-最新完整持仓批次与未决队列均待本批单独授权后从一致backup核对；不沿用历史值充数。
-当前未读取生产数据库或.env。只读连接与返回原文见readonly-baseline/。
+**初次服务/日志观测时尚无财务前基线。** 其后获批backup核查结果见第8节，以新副本为准。
+未读取.env。只读服务连接与原文见readonly-baseline/，获批backup及其本地核查见db-pre/。
 
 ## 4. 固定载荷
 
@@ -72,9 +71,9 @@ gzip SHA256：121d736916db5c23f8e4496d6197da767e49fc5f784946c84dce51f81c227543�
 
 ## 5. 授权后切换步骤与停止条件
 
-本节是待执行清单，上传/切换控制脚本尚待完整财务基线后固定，不冒称已经运行。
+本节是待执行清单，切换控制脚本将在执行本清单时按分段守卫运行，不冒称已经运行。
 
-1. 先取得本批生产读库授权：源mode=ro创建trading_log.db的一致.backup，gzip/SCP下载、两级SHA/字节数、本地integrity_check及资金/完整持仓/Gate/未决队列核对。
+1. 已取得本批生产读库授权并完成前副本核查；执行前仍刷新：源mode=ro创建trading_log.db的一致.backup，gzip/SCP下载、两级SHA/字节数、本地integrity_check及资金/完整持仓/Gate/未决队列核对。
 2. 取得账面空仓、未决队列为空等准入事实后，报备完整前基线、来源/新旧摘要/停启/回退，收到user“执行”后再做生产写入。
 3. 专属/tmp/xnlh-shared-foundation-fbe4a2c-20261029上传；两层摘要/严格成员/逐件SHA/AST核验。固化manifest、rollback与原件到/opt/xnlh/backup/shared-foundation-fbe4a2c-20261029；核验备份；同目录stage。
 4. 停服前刷新三服务、unit/argv、real运行与磁盘SHA、17件前状态、无run_daily/ops任务及账面准入。任何漂移中断，不拿已存在备份绕过检查。新stage real仅--help核对ABI/C-09；不在云端执行会加载.env的dry-run。
@@ -100,8 +99,61 @@ sudo -n python3 -B /opt/xnlh/backup/shared-foundation-fbe4a2c-20261029/rollback.
 
 ## 7. 当前交付
 
-- main已合，Go本地已采用；生产仍旧版本。
+- main已合，Go本地已采用；生产仍旧版本；本批前副本已核查。
 - 本地17件包、双SHA、原件清单、回退辅助与隔离冒烟已完成。
-- 本批无上传/重启/生产数据库读取，财务基线与实际切换待以上授权。
+- 本批未上传发布物/重启；已获批backup前基线通过，实际切换待“执行本批共享底座部署”。
 - 不启用子代理，不扩展新标的/市场时钟B/新模型或新面板。
 - 全部证据位于[本批目录](shared-foundation-release-20261029/)；历史记录按各自时点保留。
+
+## 8. 已授权backup前基线（2026-10-29）
+
+用户明确“允许本批前后取副本核查并清理”，批准人user，日期2026-10-29，消息无精确秒数。
+本批仅以源mode=ro打开trading_log.db并调用SQLite backup API，未对原库执行业务SQL；
+不以immutable读取正在写入的源库。下载后本地mode=ro&immutable=1核查，副本前后SHA不变。
+
+### 8.1 传输与完整性
+
+- 备份完成：2026-10-29 08:31:47 UTC；远端专属目录/tmp/xnlh-shared-foundation-fbe4a2c-db-20261029-pre。
+- 原件：23,142,400字节；SHA256 26476ce2ce3a83222354507085571df5aca817bfecf25df4da4fc22037ee6ae5。
+- gzip：3,499,657字节；SHA256 ac02b05c544137b13e39b5ea85dff1e2106a919b935b4087c5d45573e3789e57。
+- SCP -O -C下载后两级摘要/大小逐项一致；本地PRAGMA integrity_check为ok。
+- 清理前核对远端目录仅含两件预期文件且摘要保持，再逐件unlink/rmdir并验证不存在；没有递归删除未知内容。
+- 本地原件保留scratch/deploy-shared-foundation-fbe4a2c-20261029/baseline/trading_log_pre.db；
+  原始副本不入Git，核查与命令回执在db-pre/，一次性脚本已归档文本并清理。
+
+### 8.2 当前财务事实
+
+| 项 | 本批副本结果 |
+|---|---|
+| 最新equity/capital | 2026-10-29 08:31:16 UTC；均785.76031 |
+| 权益最近节拍 | 08:29:09至08:31:16，最近4个间隔33/30/34/30秒 |
+| 最新完整持仓批次 | 08:31:16，唯一行id110447，__FLAT__，size/notional均0 |
+| shadow capital/日初权益 | 785.76031 / 785.76031；daily_anchor_day=2026-10-29 |
+| peak_equity | 805.651642 |
+| kill_switch | stopped=0，reason为空 |
+| consecutive_losses / exposure_pct | 0 / 0 |
+| 广度门禁落盘 | **OFF**；asof=2026-10-29 06:00:00，b_now=0.3714，drop_pp=-1.4，needs_human=false |
+| 未决/在途/残留持仓键 | entry_inflight、sl_inflight、pending_sl_cancel、sl_cloid、pending_fill及持仓元数据前缀核查为空 |
+| trades | 共20笔；最新仍2026-09-28 06:00:00 KORU/eod |
+
+Gate OFF是最新落盘事实；早前07:00:03日志仍显示上日Gate ON，不能拿该旧行作为当前门禁结论，
+也不从数据库单独断言运行引擎已经重读新门禁。停止前以新backup复核实际账面空仓和未决为空；
+**不要求或修改Gate为ON**，不人工开门或试单。此处不证明交易所实时挂单为空。
+重新启动后按既有策略/门禁运行，可能在真实条件满足时自动开仓，不能把OFF视为强制下单。
+
+### 8.3 服务与来源复查
+
+08:34:02 UTC重新只读检查：三服务active、PID及unit/argv摘要与08:05:43基线一致；
+17件前状态、real运行/磁盘旧SHA均无漂移，未见run_daily/ops任务，未认证静态请求401。
+08:33:59心跳785.76/0仓；最近同步池仍AMD/CRWV/KORU/NBIS/NET，本批不修改它。
+流水/服务/日志具有各自时间点；本次快照不是未来切换时的无限期准入，执行前必须重核。
+
+### 8.4 待执行范围
+
+来源fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776，构建前后clean证明见第1节；
+目标real aa8644abb9639f3d0d1b4b0a3b7ee7cd3c9794c743513ba81f41a852a20799e1，
+ops a7068e7c4bb78587cc84bcb6581c462a6ee9f69f9d23ed09779ff9c8b4001249。
+仅第4节17件白名单；上传gzip、解压核验、同目录stage，保留原件与manifest/rollback，
+协调停启dashboard/market-collector/real；停服中backup核验后逐件替换，全件复核后启动与后检。
+失败停止并保留现场，不自动回滚。具体回退命令及另行授权边界见第6节。
+本批backup/清理授权已取得，不再重复请求；现只待用户“执行本批共享底座部署”。
