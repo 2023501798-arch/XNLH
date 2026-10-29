@@ -1,0 +1,18 @@
+{
+  "source_commit": "fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+  "argv": [
+    "cargo",
+    "build",
+    "--offline",
+    "--locked",
+    "--release",
+    "-p",
+    "xnlh-real",
+    "-p",
+    "xnlh-ops"
+  ],
+  "cwd": "/mnt/d/XNLH/quant-rs",
+  "proc_returncode": 0,
+  "elapsed_monotonic_seconds": 69.06620055100001,
+  "raw_log_sha256": "3cfd756a6ff71542da4aa5c8a4eaf390141bf0466c57286eda4af1517b418b8d"
+}

@@ -1,0 +1,60 @@
+from pathlib import Path
+import datetime,gzip,hashlib,json,os,shutil,subprocess,tempfile
+ROOT=Path('/mnt/d/XNLH');OUT=ROOT/'archive/docs/shared-foundation-release-20261029'
+PACKET=ROOT/'scratch/deploy-shared-foundation-fbe4a2c-20261029'
+(OUT/'validate-packet.py.txt').write_text(Path(__file__).read_text())
+with tempfile.TemporaryDirectory(dir=PACKET,prefix='python-packet-') as temp:
+ base=Path(temp)
+ for name in ['quant/config/market_calendar.py','quant/hl/symbols.py','quant/backtest/presets.py',
+              'quant/backtest/strategy_profiles_generated.py']:
+  target=base/name;target.parent.mkdir(parents=True,exist_ok=True)
+  target.write_bytes((PACKET/'payload'/name).read_bytes())
+ shutil.copyfile(ROOT/'quant/backtest/__init__.py',base/'quant/backtest/__init__.py')
+ shutil.copytree(PACKET/'payload/contracts',base/'contracts')
+ child=r'''
+import sys,socket,sqlite3,importlib.util,json
+from pathlib import Path
+base=Path(sys.argv[1])
+sys.path[:0]=[str(base),str(base/'quant')]
+def blocked(*a,**k):raise AssertionError('unexpected network/database IO')
+socket.socket.connect=blocked
+socket.getaddrinfo=blocked
+sqlite3.connect=blocked
+from backtest.presets import get_profile,REAL_PARAM_HASH,assert_real_params_hash
+import backtest.presets as presets_module
+import backtest.strategy_profiles_generated as generated_module
+assert Path(presets_module.__file__).resolve()==base/'quant/backtest/presets.py'
+assert Path(generated_module.__file__).resolve()==base/'quant/backtest/strategy_profiles_generated.py'
+assert_real_params_hash()
+assert get_profile('research_default')['engine']['fee_taker']==.0005
+assert get_profile('selection_hl')['engine']['fee_taker']==.000086
+def load(name,path):
+ spec=importlib.util.spec_from_file_location(name,path)
+ module=importlib.util.module_from_spec(spec);sys.modules[name]=module;spec.loader.exec_module(module);return module
+calendar=load('private_calendar',base/'quant/config/market_calendar.py')
+from datetime import date
+row=calendar.session_schedule('US',date(2026,11,2))
+assert row['open_utc']=='2026-11-02 14:30:00'
+assert row['engine_eod_utc']=='2026-11-02 21:00:00'
+symbols=load('private_symbols',base/'quant/hl/symbols.py')
+resolver=symbols.SymbolResolver(meta_path=str(base/'absent.json'))
+cases=json.loads((base/'contracts/asset-identity.cases.json').read_text())['normalization']
+for case in cases:assert resolver.from_hl_symbol(case['input'])==case['canonical'],case
+print(json.dumps({'python_payload_imports':'passed','normalization_cases':len(cases),
+'calendar_open':row['open_utc'],'strategy_clock':'fixed_utc','param_hash':REAL_PARAM_HASH}))
+'''
+ p=subprocess.run(['/home/man_shan_ji/xnlh-venv/bin/python','-B','-',str(base)],input=child,
+  cwd=base,env={'PATH':os.environ['PATH'],'PYTHONDONTWRITEBYTECODE':'1'},
+  capture_output=True,text=True,timeout=40)
+ raw=(p.stdout+p.stderr).encode()
+ (OUT/'python-packet.log.gz').write_bytes(gzip.compress(raw))
+ (OUT/'python-packet.json').write_text(json.dumps({
+  'proc_returncode':p.returncode,'raw_log_sha256':hashlib.sha256(raw).hexdigest()},indent=2)+'\n')
+ assert p.returncode==0,p.stdout+p.stderr
+ print(p.stdout)
+ # Record the observed workspace metadata behind the first rollback-fixture failure.
+ file=base/'mode-probe';file.write_bytes(b'owned fixture');file.chmod(0o775)
+ st=file.stat();metadata={'requested_mode':'0775','actual_mode':oct(st.st_mode&0o777),
+                         'uid':st.st_uid,'gid':st.st_gid,'local_uid':os.getuid(),'local_gid':os.getgid()}
+ (OUT/'local-fixture-metadata.json').write_text(json.dumps(metadata,indent=2)+'\n')
+ print(metadata)
