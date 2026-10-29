@@ -1,0 +1,18 @@
+quant/universe/config.py:221:from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+quant/universe/rolling_engine.py:100:def _run_backtest(df: pd.DataFrame) -> dict:
+quant/universe/rolling_engine.py:113:    engine_params = {
+quant/dashboard/app.py:1529:def _get_breaker_state():
+quant/dashboard/app.py:1586:def api_engine_config():
+quant/dashboard/app.py:1596:        from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+quant/scripts/param_audit.py:47:def _audit_rust_config():
+quant/scripts/param_audit.py:77:    from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+quant/scripts/param_audit.py:137:    expected_total = 20
+quant/scripts/param_audit.py:145:    from backtest.presets import (
+quant/scripts/param_audit.py:149:    rust_hash_match = re.search(r'pub const EXPECTED_PARAM_HASH\s*:\s*&str\s*=\s*"([^"]+)";', src)
+quant/scripts/param_audit.py:172:        from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+quant-go/pkg/serve/api.go:378:func (h *APIHandler) HandleEngineConfig(w http.ResponseWriter, r *http.Request) {
+quant-rs/bins/xnlh-real/src/config.rs:19:pub const LEVERAGE: f64 = 2.0;
+quant-rs/bins/xnlh-real/src/config.rs:51:pub fn calculate_params_hash() -> String {
+quant-rs/bins/xnlh-real/src/config.rs:69:pub const EXPECTED_PARAM_HASH: &str =
+quant/dashboard/static/js/panel.js:378:function parseTrustedConfig(c) {
+quant/dashboard/static/js/panel.js:447:function renderParams() {

@@ -1,0 +1,23 @@
+package main
+import(
+ "encoding/json"
+ "fmt"
+ "net/http/httptest"
+ "os"
+ "path/filepath"
+ "xnlh/ops/pkg/config"
+ "xnlh/ops/pkg/serve"
+)
+func main(){
+ root:=os.Args[1]
+ cfg:=&config.Config{ProjectRoot:root,TradingDBPath:filepath.Join(root,"absent.db"),AccountAddress:"0x1234567890abcdef1234567890abcdef12345678"}
+ handler:=serve.BuildHandler(cfg,serve.ServerOptions{NoAuth:true})
+ w:=httptest.NewRecorder()
+ handler.ServeHTTP(w,httptest.NewRequest("GET","/api/engine_config",nil))
+ var body any
+ if err:=json.Unmarshal(w.Body.Bytes(),&body);err!=nil{panic(err)}
+ b,err:=json.Marshal(map[string]any{"status":w.Code,"body":body})
+ if err!=nil{panic(err)}
+ if _,err=os.Stat(cfg.TradingDBPath);!os.IsNotExist(err){panic("database appeared")}
+ fmt.Println(string(b))
+}

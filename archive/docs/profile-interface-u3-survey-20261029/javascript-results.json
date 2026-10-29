@@ -1,0 +1,29 @@
+{
+  "python_private": {
+    "parsed": true,
+    "input_source": "repository_preset",
+    "input_runtime_verified": false,
+    "parsed_source": null,
+    "parsed_runtime_verified": null,
+    "version": "BREAKOUT_V20 · momentum_breakout",
+    "label": "参数展示标签 (非生产权威PARAM_HASH) · mb1h_h3_w38_b55_sl3_ts15_2x_rb1"
+  },
+  "python_missing": {
+    "parsed": true,
+    "input_source": "repository_preset",
+    "input_runtime_verified": false,
+    "parsed_source": null,
+    "parsed_runtime_verified": null,
+    "version": "BREAKOUT_V20 · momentum_breakout",
+    "label": "参数展示标签 (非生产权威PARAM_HASH) · mb1h_h3_w38_b55_sl3_ts15_2x_rb1"
+  },
+  "go": {
+    "parsed": false,
+    "input_source": null,
+    "input_runtime_verified": null,
+    "parsed_source": null,
+    "parsed_runtime_verified": null,
+    "version": "运行配置未知 (无可信源)",
+    "label": "PARAM_HASH 未知 (无有效运行参数)"
+  }
+}
