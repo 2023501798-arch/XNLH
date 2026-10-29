@@ -1,0 +1,35 @@
+{
+  "business_commit": "1855b03cd1a824a10f8006ea7a1679798541a0e1",
+  "full_gate": {
+    "pass": 13,
+    "proc_returncode": 0,
+    "tests": "831 passed / 5 skipped",
+    "elapsed_monotonic": 101.150222998,
+    "raw_log_sha256": "a4fd08b7b619bce7d16698a2c15888ef294a2f915a712a73c69809bf2a8830c0"
+  },
+  "targeted_tests": "131 passed",
+  "go_delivery_tests": [
+    "TestCollectManifest",
+    "TestPackManifestTarGz"
+  ],
+  "public_observed_utc": "2026-10-29 09:30:53",
+  "public_registered_dexes": 11,
+  "public_existing_contracts": 551,
+  "public_repeat_changes": 0,
+  "priority_coverage": {
+    "io": "ok",
+    "mkts": "ok",
+    "para": "ok",
+    "xyz": "ok"
+  },
+  "business_fingerprints_unchanged": true,
+  "legacy_meta_matches_main": true,
+  "adopted_go_restored": true,
+  "review": "same-implementer source and counterexample review; no subagents",
+  "selection_enabled": false,
+  "execution_enabled": false,
+  "scheduler_configured": false,
+  "production_access": false,
+  "merged_main": false,
+  "deployed": false
+}
