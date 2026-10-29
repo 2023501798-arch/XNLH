@@ -1,0 +1,12 @@
+{
+  "unit": "xnlh-real",
+  "state": {
+    "MainPID": "2976505",
+    "Result": "success",
+    "NRestarts": "0",
+    "ExecMainStartTimestamp": "Thu 2026-10-29 08:44:53 UTC",
+    "ControlGroup": "/system.slice/xnlh-real.service",
+    "ActiveState": "active",
+    "SubState": "running"
+  }
+}

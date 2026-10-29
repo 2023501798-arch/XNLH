@@ -1,21 +1,37 @@
 # XNLH 运行与版本状态
 
-> 更新：2026-10-28；维护者 codex。本页是带时点的事实快照，不是实时状态接口。
+> 更新：2026-10-29；维护者 codex。本页是带时点的事实快照，不是实时状态接口。
 > 工作见 [TASK_BOARD](TASK_BOARD.md)，职责见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
 
 ## 仓内与交付身份
 
 | 项目 | 最近可引用事实 | 来源 / 时间 |
 |---|---|---|
-| 最近合入业务版本 | origin/main 9513ef0474e20558fa184e92b8cc6f00469abcc1，含c9e818c及日历A底座 | 按用户批准快进；本次发布记录另分支待合 |
+| 最近合入业务版本 | origin/main 02defae029543373289d80b304c9014b42d94b31，含U1/U2/U3共享底座 | 按用户批准快进；本次发布记录另分支待合 |
 | 门禁镜像补足 | b92e684 已为主干祖先，本地工具无需生产部署 | [最终业务源 83009fe 收据](../../archive/docs/gate-shm-equivalence-20261026/full.json) |
-| 最近完整代码门禁 | 日历A底座9513ef0：标准原命令最终13/13，691 passed / 5 skipped，直接退出0 | 2026-10-28，外部单调95.58秒；早前失败/诊断轮保留，偶发测试根因未明；[完整收据](../../archive/docs/market-clock-a-release-20261028/gate-v5/receipt.json) |
-| real 最近已核文件摘要 | ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e | 10-28 11:44:46 UTC 再核文件及运行进程摘要一致；PID2855416未重启 |
-| ops 最近已核文件摘要 | d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f | 10-28 11:44:46 UTC 再核磁盘摘要；不是 Go xnlh-ctl |
-| Python 现役交付 | 日历A的app.py、market_calendar.py、两份JSON、panel.js已从9513ef0发布；runtime_status.py/collector源码保持 | [本次发布](../../archive/docs/T_DEP_20261028_CALENDAR_A_CODEX.md)；面板无新增运行区，Rust模型/执行时窗未切换 |
+| 最近完整代码门禁 | 共享底座2e6156e：标准原命令13/13，769 passed / 5 skipped，直接退出0 | 2026-10-29，116.03秒；[完整收据](../../archive/docs/strategy-profiles-u3-20261029/full-gate-v1/receipt.json) |
+| real 最近已核文件摘要 | aa8644abb9639f3d0d1b4b0a3b7ee7cd3c9794c743513ba81f41a852a20799e1 | 10-29 08:47:59 UTC运行/磁盘一致；PID2976505 |
+| ops 最近已核文件摘要 | a7068e7c4bb78587cc84bcb6581c462a6ee9f69f9d23ed09779ff9c8b4001249 | 10-29 08:47:59 UTC磁盘摘要；不是Go xnlh-ctl |
+| Python 现役交付 | 共享底座fbe4a2c：7份contracts、7件Python及panel.js配套发布；runtime_status.py/collector源码保持 | [本次发布](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md)；面板无新增运行区，Rust模型/执行时窗未切换 |
 
 源码、磁盘产物、进程载入版本和事件验收是不同事实；本地主干更新不意味云端自动升级。
 文件/服务原始材料见 [10-26 核对](../../archive/docs/ENGINEERING_CLOSEOUT_REVIEW_CODEX_20261026.md)。
+
+## 最近生产与副本核查（10-29带时点快照）
+
+- 08:47:59 UTC三服务active/running、NRestarts0：real2976505、collector2976573、dashboard2976648；
+  单元/启动参数摘要不变，独占锁、REST/WS、360bar同步与新心跳正常。
+- 08:45:53 UTC部署后backup：最新08:45:35 equity/capital均785.76031、positions0，
+  完整快照__FLAT__；peak805.651642、连亏0/未熔断、未决键空，trades20笔仍最新9月28日。
+  前/临停前/停服中/部署后副本风险状态和标的池逐字段保持，双SHA/完整性及只读核查通过。
+- 广度最新落盘OFF、asof10-29 06:00:00、b_now0.3714；不能继续把旧ON日志当当前状态，
+  不从OFF推断强制成交，也未人工开门或试单。
+- 08:46:32盘口/逐笔各20个分片有启动后更新；线上日历冬令时查询、36别名、profile/C-09读取通过，
+  未认证静态401。没有读取凭据或执行认证财务API，未核交易所实时挂单。
+- 发布17件，/tmp本批目录已清；回退原件保留backup/shared-foundation-fbe4a2c-20261029，未执行回滚。
+  本地Go已采用，Go serve未部署，原面板布局与模型fixed_utc保持，时钟B仍未实施。
+- [执行记录](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md) /
+  [后检汇总](../../archive/docs/shared-foundation-release-20261029/execution/verification.json)；发布记录在独立分支待合入。
 
 ## 早前生产日志观察（保留原时点）
 
@@ -47,9 +63,9 @@
 
 ## 已采用的本地Go巡检工具
 
-- c9e818c已合入；本地xnlh-ctl现为ea914351…，与3c74b63最终门禁产物相同，version/help通过；旧25f20fdc…保存在bin/xnlh-ctl.bak-25f20fdc。
+- 本地xnlh-ctl现为023a2338…，来源fbe4a2c/业务02defae，构建与隔离version/calendar通过；旧ea914351留bin/xnlh-ctl.bak-shared-foundation-20261029-ea914351，早前25f20fdc备份也保留。
 - 本次修过的check/status/doctor/diff将远端服务/日志与明确本地副本分开，读错不填正常，diff不自动创建生产备份；其他入口按各自实际目标授权。
-- [采用及发布收据](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md)。没有替换云端Rust ops或部署Go serve。
+- [本次采用及发布收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md)。本次配套替换了云端Rust ops；未部署Go serve。
 
 ## 后端状态接口已发布（c9e818c历史批次）
 

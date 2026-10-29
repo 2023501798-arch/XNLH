@@ -1,0 +1,6 @@
+{
+  "returncode": 0,
+  "stdout": "{\"utc\": \"2026-10-29 08:40:27.378695+00:00\", \"tmp_exists\": false}\n",
+  "stderr": "",
+  "proxycommand": "nc -X connect -x 127.0.0.1:7897 %h %p"
+}

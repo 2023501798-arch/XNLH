@@ -1,0 +1,196 @@
+import ast,datetime,gzip,hashlib,io,json,os,re,shutil,sqlite3,stat,subprocess,sys,tarfile,time,urllib.request,urllib.error
+from pathlib import Path
+ROOT=Path('/opt/xnlh')
+TMP=Path('/tmp/xnlh-shared-foundation-fbe4a2c-20261029')
+BACKUP=ROOT/'backup/shared-foundation-fbe4a2c-20261029'
+MANIFEST=json.loads('{\n  "release": "shared-foundation-fbe4a2c-20261029",\n  "source_commit": "fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n  "business_main": "02defae029543373289d80b304c9014b42d94b31",\n  "root": "/opt/xnlh",\n  "remote_tmp": "/tmp/xnlh-shared-foundation-fbe4a2c-20261029",\n  "remote_backup": "/opt/xnlh/backup/shared-foundation-fbe4a2c-20261029",\n  "files": {\n    "contracts/manifest.json": {\n      "prior": {\n        "exists": false\n      },\n      "target": {\n        "sha256": "13feadf7e5bdac2ad639daec2fd766997eea9b49178b26bc71e9ab390db5a29f",\n        "bytes": 5635,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "contracts/market-calendar.rules.json": {\n      "prior": {\n        "exists": false\n      },\n      "target": {\n        "sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",\n        "bytes": 3548,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "contracts/market-calendar.sessions.json": {\n      "prior": {\n        "exists": false\n      },\n      "target": {\n        "sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3",\n        "bytes": 231158,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "contracts/asset-identity.rules.json": {\n      "prior": {\n        "exists": false\n      },\n      "target": {\n        "sha256": "3634ff77d31c209f245afdf24bace2713fbfae8a9650dc608671453df2ecfcab",\n        "bytes": 1020,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "contracts/asset-identity.cases.json": {\n      "prior": {\n        "exists": false\n      },\n      "target": {\n        "sha256": "58f82ef57d5e5c7167a76c50596af0072ecc2bcaae73fb0748e7c9b2a78c408d",\n        "bytes": 4481,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "contracts/strategy-profiles.rules.json": {\n      "prior": {\n        "exists": false\n      },\n      "target": {\n        "sha256": "2723b32349bccc2882bfb13e5bafb447ebb51eaecdb7e3e6daceef4f94fca9ab",\n        "bytes": 1507,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "contracts/strategy-profiles.cases.json": {\n      "prior": {\n        "exists": false\n      },\n      "target": {\n        "sha256": "bbc20cc371dadc61b504d71dd2ed24c68afecd7cae209733f9bdb9aa303249eb",\n        "bytes": 4628,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "quant/config/market_calendar.py": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "c4f5ba00eb2435ed83d2c17c890c82bb014aeaa6807a3fd70b6c5f9b662a86a4",\n        "bytes": 7499,\n        "mode": 509,\n        "uid": 1000,\n        "gid": 1000\n      },\n      "target": {\n        "sha256": "6ac6053d683b20a8387534323ce57fcfe071feba875da57bd4289e9ace252275",\n        "bytes": 7626,\n        "mode": 509,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "quant/hl/symbols.py": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "d3b4610b321eac729ca9da38f5173c430429c2e30abb91e2a00c341e4ae5aca0",\n        "bytes": 11807,\n        "mode": 509,\n        "uid": 1000,\n        "gid": 1000\n      },\n      "target": {\n        "sha256": "5d5cd1fa35470d180aa1991ba92438a46642a5c3b13c91d3966888359fbbc255",\n        "bytes": 14671,\n        "mode": 509,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "quant/backtest/presets.py": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "dc4e44af0b0d1603e70a898c43fc64b58b6ae3033e3901d190077183b6376661",\n        "bytes": 6651,\n        "mode": 509,\n        "uid": 1000,\n        "gid": 1000\n      },\n      "target": {\n        "sha256": "8fe9881aad67af28e456c7846460ba3fbc8c7e76046828eaa0e4eee2589f0ac0",\n        "bytes": 4808,\n        "mode": 509,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "quant/backtest/strategy_profiles_generated.py": {\n      "prior": {\n        "exists": false\n      },\n      "target": {\n        "sha256": "22aba23d58c789e7536a65b0a3d7d70dc15846322de7a03173bc9a7c4d2d08bc",\n        "bytes": 6476,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "quant/universe/rolling_engine.py": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "3c55f5646e1e67b222fe612e494f4e9f7b547fb6e18c55627748b7c95db64377",\n        "bytes": 10590,\n        "mode": 509,\n        "uid": 1000,\n        "gid": 1000\n      },\n      "target": {\n        "sha256": "8dd6a8474d0d3e01d6aeb8abdbd65c10d8b42630476dd10b6f2530bc0e8e22d6",\n        "bytes": 10416,\n        "mode": 509,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "quant/trading/strategy_config.py": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "28202e882caecc2cc8d912cc530d41ec3225f6857b12b452bab7c71e29f34373",\n        "bytes": 17572,\n        "mode": 509,\n        "uid": 1000,\n        "gid": 1000\n      },\n      "target": {\n        "sha256": "b7475f8a28a73b73992135f2fc65a7428771683d7b7b66fb238604226a80c92f",\n        "bytes": 16546,\n        "mode": 509,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "quant/dashboard/app.py": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "2f230ad2e92e9d0d7462827ebc27480794e290faac3e43c6391d6c9b5b854fa9",\n        "bytes": 90994,\n        "mode": 493,\n        "uid": 1000,\n        "gid": 1000\n      },\n      "target": {\n        "sha256": "8536ae140a2559b28a7421c489d7bd64f89bfe42ff87717602207c72adb84127",\n        "bytes": 88927,\n        "mode": 493,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "quant/dashboard/static/js/panel.js": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "57def7d201f1b1becbde5e0700b6a29e68f1e90c1754f893a98e0b1ef6f8a952",\n        "bytes": 95990,\n        "mode": 420,\n        "uid": 1000,\n        "gid": 1000\n      },\n      "target": {\n        "sha256": "35d4f3a5f04c629d93759e7c4f73dd67fe02ca0f5c0ffaccae64e8ce98d2f665",\n        "bytes": 99414,\n        "mode": 420,\n        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "bin/xnlh-real": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",\n        "bytes": 7606840,\n        "mode": 509,\n        "uid": 1000,\n        "gid": 1000\n      },\n      "target": {\n        "sha256": "aa8644abb9639f3d0d1b4b0a3b7ee7cd3c9794c743513ba81f41a852a20799e1",\n        "bytes": 7608600,\n        "mode": 509,\n        "source": "cargo release fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 1000,\n        "gid": 1000\n      }\n    },\n    "bin/xnlh-ops": {\n      "prior": {\n        "exists": true,\n        "regular": true,\n        "symlink": false,\n        "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",\n        "bytes": 6862776,\n        "mode": 493,\n        "uid": 0,\n        "gid": 0\n      },\n      "target": {\n        "sha256": "a7068e7c4bb78587cc84bcb6581c462a6ee9f69f9d23ed09779ff9c8b4001249",\n        "bytes": 6864440,\n        "mode": 493,\n        "source": "cargo release fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n        "uid": 0,\n        "gid": 0\n      }\n    }\n  },\n  "services": {\n    "xnlh-real": {\n      "TimeoutStopUSec": "1min 30s",\n      "MainPID": "2855416",\n      "Result": "success",\n      "NRestarts": "0",\n      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",\n      "ExecMainStatus": "0",\n      "ControlGroup": "/system.slice/xnlh-real.service",\n      "ActiveState": "active",\n      "SubState": "running",\n      "FragmentPath": "/etc/systemd/system/xnlh-real.service",\n      "show_returncode": 0,\n      "unit_file_sha256": "ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee",\n      "exec_argv_sha256": "560eee971f1b9004ceb334866556a99863001f0945f519f8db423f5784da5954"\n    },\n    "xnlh-dashboard": {\n      "TimeoutStopUSec": "40s",\n      "MainPID": "2955182",\n      "Result": "success",\n      "NRestarts": "0",\n      "ExecMainStartTimestamp": "Wed 2026-10-28 11:42:39 UTC",\n      "ExecMainStatus": "0",\n      "ControlGroup": "/system.slice/xnlh-dashboard.service",\n      "ActiveState": "active",\n      "SubState": "running",\n      "FragmentPath": "/etc/systemd/system/xnlh-dashboard.service",\n      "show_returncode": 0,\n      "unit_file_sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b",\n      "exec_argv_sha256": "f79fa8c84e51a1f17cf79132ac85444a520d9946c8a614d8bdb38b8e11a9473e"\n    },\n    "xnlh-market-collector": {\n      "TimeoutStopUSec": "1min 30s",\n      "MainPID": "2955183",\n      "Result": "success",\n      "NRestarts": "0",\n      "ExecMainStartTimestamp": "Wed 2026-10-28 11:42:39 UTC",\n      "ExecMainStatus": "0",\n      "ControlGroup": "/system.slice/xnlh-market-collector.service",\n      "ActiveState": "active",\n      "SubState": "running",\n      "FragmentPath": "/etc/systemd/system/xnlh-market-collector.service",\n      "show_returncode": 0,\n      "unit_file_sha256": "7dff8ef3a465556f6a5e1da89fd7c92a91d7ec787bc859d61b3dcaeec4a41f50",\n      "exec_argv_sha256": "d58b3dd4a1b874a32934239c19eb6d2101ff80c96c6103838ce1dd3870521726"\n    }\n  },\n  "financial_baseline": "pending_separate_batch_backup_authorization",\n  "retained_legacy_calendar_files": {\n    "quant/config/market_calendar.rules.json": {\n      "exists": true,\n      "regular": true,\n      "symlink": false,\n      "sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",\n      "bytes": 3548,\n      "mode": 420,\n      "uid": 1000,\n      "gid": 1000\n    },\n    "quant/config/market_calendar.sessions.json": {\n      "exists": true,\n      "regular": true,\n      "symlink": false,\n      "sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3",\n      "bytes": 231158,\n      "mode": 420,\n      "uid": 1000,\n      "gid": 1000\n    }\n  },\n  "rollback_requires_separate_authorization": true\n}\n')
+PACKAGE=json.loads('{\n  "source_commit": "fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",\n  "packet": "/mnt/d/XNLH/scratch/deploy-shared-foundation-fbe4a2c-20261029",\n  "regular_members": 19,\n  "deployed_files": 17,\n  "gzip_sha256": "121d736916db5c23f8e4496d6197da767e49fc5f784946c84dce51f81c227543",\n  "gzip_bytes": 6965978,\n  "tar_sha256": "191cba31673b697281c522bc51788fffb4e598bc3e14d943bfb4148e55a2418d",\n  "tar_bytes": 15011840,\n  "local_go_sha256": "023a23381896fbe1b880a07700cbf0e15a495fa4e48631e3a0d4bf693f4b5ec6",\n  "old_files_match_prior_main": true,\n  "rollback_fixture_count": 8,\n  "server_uploaded": false,\n  "services_restarted": false,\n  "database_read": false\n}\n')
+ROLLBACK_SHA='f714fc90e458a2fdb439c2756eb36a9ee3a614d12a7079d53f7394f10d44c4cc'
+ACTION=sys.argv[1]
+SERVICES=('xnlh-dashboard','xnlh-market-collector','xnlh-real')
+def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def safe(p,missing=False):
+ p=Path(p)
+ assert p.is_absolute()
+ for a in [p,*p.parents]:assert not a.is_symlink(),'symlink: '+str(a)
+ if not missing:assert p.exists(),'missing: '+str(p)
+ return p
+def file_matches(p,item):
+ safe(p)
+ assert p.is_file() and digest(p)==item['sha256'],'SHA drift: '+str(p)
+ st=p.stat()
+ assert (st.st_mode&0o777,st.st_uid,st.st_gid)==(item['mode'],item['uid'],item['gid']),'metadata drift: '+str(p)
+def check_files(which):
+ for name,item in MANIFEST['files'].items():
+  p=ROOT/name;safe(p,True);wanted=item[which]
+  if which=='prior' and not wanted['exists']:assert not p.exists(),'new unexpected target: '+name
+  else:file_matches(p,wanted)
+ for name,item in MANIFEST['retained_legacy_calendar_files'].items():
+  file_matches(ROOT/name,item)
+def state(unit):
+ p=subprocess.run(['systemctl','show',unit,'--property=MainPID,ActiveState,SubState,ControlGroup,NRestarts,Result,ExecMainStartTimestamp'],text=True,capture_output=True,check=True,timeout=10)
+ return dict(l.split('=',1) for l in p.stdout.splitlines() if '=' in l)
+def check_units(original=False):
+ result={}
+ for unit,expected in MANIFEST['services'].items():
+  s=state(unit)
+  unitpath=safe(Path(expected['FragmentPath']))
+  assert digest(unitpath)==expected['unit_file_sha256'],'unit drift'
+  raw=subprocess.check_output(['systemctl','show',unit,'--property=ExecStart','--value'],text=True,timeout=8).strip()
+  match=re.search(r'argv\[\]=(.*?)(?:\s+;\s|$)',raw)
+  assert hashlib.sha256((match.group(1) if match else raw).encode()).hexdigest()==expected['exec_argv_sha256'],'argv drift'
+  if original:
+   assert s['MainPID']==expected['MainPID'] and s['ActiveState']=='active' and s['SubState']=='running','service drift: '+unit
+  result[unit]=s
+ if original:
+  assert digest(Path('/proc')/result['xnlh-real']['MainPID']/'exe')==MANIFEST['files']['bin/xnlh-real']['prior']['sha256']
+ return result
+def no_jobs():
+ raw=subprocess.check_output(['ps','-eo','comm=,args='],text=True,timeout=8)
+ for line in raw.splitlines():
+  fields=line.strip().split(None,1)
+  if len(fields)==2:
+   comm,args=fields
+   assert not(comm=='xnlh-ops' or ('run_daily' in args and comm in ('python','python3'))),'active competing job'
+def stopped(unit):
+ s=state(unit);assert s['MainPID']=='0' and s['ActiveState']=='inactive',('not stopped',unit,s)
+ group=s.get('ControlGroup')
+ if group:
+  p=Path('/sys/fs/cgroup')/group.lstrip('/')
+  if p.exists():
+   for f in p.rglob('cgroup.procs'):assert not f.read_text().strip(),'occupied cgroup'
+ return s
+def write_exclusive(p,data,mode,uid=0,gid=0):
+ safe(p,True);assert not p.exists()
+ with p.open('xb') as f:f.write(data);f.flush();os.fsync(f.fileno())
+ p.chmod(mode);os.chown(p,uid,gid)
+def export(label):
+ assert label in ('before','prestop','stopped','after')
+ directory=safe(TMP/'snapshots')
+ p=directory/('trading_log_'+label+'.db')
+ assert not p.exists()
+ start=time.monotonic()
+ def progress(*args):
+  if time.monotonic()-start>30:raise TimeoutError('backup deadline')
+ src=sqlite3.connect('file:/opt/xnlh/data/trading_log.db?mode=ro',uri=True,timeout=8)
+ dst=sqlite3.connect(p)
+ try:src.backup(dst,pages=512,progress=progress,sleep=.05)
+ finally:dst.close();src.close()
+ p.chmod(0o600)
+ z=p.with_suffix('.db.gz')
+ with p.open('rb') as f,z.open('xb') as out:
+  with gzip.GzipFile(fileobj=out,mode='wb',mtime=0) as gz:shutil.copyfileobj(f,gz)
+ z.chmod(0o600)
+ def info(x):return {'path':str(x),'sha256':digest(x),'bytes':x.stat().st_size}
+ return {'label':label,'completed_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'raw':info(p),'gzip':info(z)}
+def stage_path(name):return (ROOT/name).with_name('.'+Path(name).name+'.stage-shared-foundation-fbe4a2c')
+if ACTION=='init':
+ check_files('prior');check_units(True);no_jobs()
+ safe(TMP,True);assert not TMP.exists()
+ TMP.mkdir(mode=0o700);(TMP/'snapshots').mkdir(mode=0o700)
+ result={'prepared':str(TMP)}
+elif ACTION=='export':
+ if sys.argv[2]=='stopped':
+  for unit in SERVICES:stopped(unit)
+ result=export(sys.argv[2])
+elif ACTION=='stage':
+ assert os.geteuid()==0
+ check_files('prior');check_units(True);no_jobs()
+ rawgzip=safe(TMP/'payload.tar.gz').read_bytes()
+ assert hashlib.sha256(rawgzip).hexdigest()==PACKAGE['gzip_sha256']
+ raw=gzip.decompress(rawgzip);assert hashlib.sha256(raw).hexdigest()==PACKAGE['tar_sha256']
+ expected={'payload/'+n for n in MANIFEST['files']}|{'manifest.json','rollback.py'}
+ unpack=TMP/'unpacked';safe(unpack,True);assert not unpack.exists();unpack.mkdir(mode=0o755)
+ with tarfile.open(fileobj=io.BytesIO(raw),mode='r:') as t:
+  members=t.getmembers();assert len(members)==len(expected) and {x.name for x in members}==expected
+  for member in members:
+   assert member.isfile() and not member.issym() and not member.islnk()
+   assert not Path(member.name).is_absolute() and '..' not in Path(member.name).parts
+   data=t.extractfile(member).read()
+   if member.name=='manifest.json':assert json.loads(data)==MANIFEST
+   elif member.name=='rollback.py':assert hashlib.sha256(data).hexdigest()==ROLLBACK_SHA;ast.parse(data)
+   else:
+    relative=member.name[len('payload/'):]
+    assert hashlib.sha256(data).hexdigest()==MANIFEST['files'][relative]['target']['sha256']
+    if relative.endswith('.py'):ast.parse(data)
+   p=unpack/member.name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data)
+ safe(BACKUP,True);assert not BACKUP.exists();BACKUP.mkdir(mode=0o755)
+ for name,item in MANIFEST['files'].items():
+  old=item['prior']
+  if old['exists']:
+   dest=BACKUP/name;dest.parent.mkdir(parents=True,exist_ok=True)
+   write_exclusive(dest,(ROOT/name).read_bytes(),old['mode'],old['uid'],old['gid']);file_matches(dest,old)
+ for name in ('manifest.json','rollback.py'):
+  write_exclusive(BACKUP/name,(unpack/name).read_bytes(),0o644)
+ assert digest(BACKUP/'rollback.py')==ROLLBACK_SHA
+ for name,item in MANIFEST['files'].items():
+  target=ROOT/name
+  if not target.parent.exists():
+   assert target.parent==ROOT/'contracts'
+   target.parent.mkdir(mode=0o755);os.chown(target.parent,1000,1000)
+  dest=stage_path(name);new=item['target']
+  write_exclusive(dest,(unpack/'payload'/name).read_bytes(),new['mode'],new['uid'],new['gid']);file_matches(dest,new)
+ p=subprocess.run([str(stage_path('bin/xnlh-real')),'--help'],env={'PATH':'/usr/bin:/bin'},cwd=TMP,text=True,capture_output=True,timeout=10)
+ assert p.returncode==0,p.stderr
+ assert 'bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85' in p.stdout+p.stderr
+ result={'staged':len(MANIFEST['files']),'backup':str(BACKUP),'help_returncode':p.returncode,'help_output':p.stdout+p.stderr}
+elif ACTION=='prestop':
+ check_files('prior');states=check_units(True);no_jobs()
+ for name,item in MANIFEST['files'].items():
+  file_matches(stage_path(name),item['target'])
+  if item['prior']['exists']:file_matches(BACKUP/name,item['prior'])
+ result={'guard':'passed','services':states}
+elif ACTION=='stop':
+ unit=sys.argv[2];assert unit in SERVICES
+ subprocess.run(['systemctl','stop',unit],check=True,timeout=110)
+ result={'unit':unit,'state':stopped(unit)}
+elif ACTION=='activate':
+ assert os.geteuid()==0
+ for unit in SERVICES:stopped(unit)
+ no_jobs();check_files('prior');check_units()
+ for name,item in MANIFEST['files'].items():
+  file_matches(stage_path(name),item['target'])
+  if item['prior']['exists']:file_matches(BACKUP/name,item['prior'])
+ for name in MANIFEST['files']:
+  os.replace(stage_path(name),ROOT/name)
+  fd=os.open((ROOT/name).parent,os.O_RDONLY)
+  try:os.fsync(fd)
+  finally:os.close(fd)
+ check_files('target')
+ result={'replaced':len(MANIFEST['files']),'services_stopped':True}
+elif ACTION=='start':
+ unit=sys.argv[2];assert unit in SERVICES
+ check_files('target');check_units()
+ subprocess.run(['systemctl','start',unit],check=True,timeout=110)
+ s=state(unit);assert s['ActiveState']=='active' and int(s['MainPID'])>0
+ result={'unit':unit,'state':s}
+elif ACTION=='postcheck':
+ check_files('target');states=check_units()
+ for unit,s in states.items():assert s['ActiveState']=='active' and int(s['MainPID'])>0
+ pid=states['xnlh-real']['MainPID'];running=digest(Path('/proc')/pid/'exe')
+ assert running==MANIFEST['files']['bin/xnlh-real']['target']['sha256']
+ log=ROOT/'data/logs/trading.log'
+ with log.open('rb') as f:
+  f.seek(max(0,log.stat().st_size-65536));tail=f.read().decode(errors='replace')
+ try:
+  response=urllib.request.urlopen('http://127.0.0.1:5002/static/js/panel.js',timeout=6)
+  status=response.status;response.close()
+ except urllib.error.HTTPError as e:status=e.code
+ assert status==401,status
+ result={'services':states,'running_sha256':running,'unauthenticated_status':status,'log_tail':tail[-28000:],
+ 'observed_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}
+elif ACTION=='cleanup':
+ check_files('target');states=check_units()
+ for unit,s in states.items():assert s['ActiveState']=='active' and int(s['MainPID'])>0
+ assert json.loads((BACKUP/'manifest.json').read_text())==MANIFEST
+ assert digest(BACKUP/'rollback.py')==ROLLBACK_SHA
+ for name,item in MANIFEST['files'].items():
+  assert not stage_path(name).exists()
+  if item['prior']['exists']:file_matches(BACKUP/name,item['prior'])
+ # Only this fixed release directory may be removed; all symlinks are rejected.
+ safe(TMP);assert TMP.parent==Path('/tmp')
+ for p in TMP.rglob('*'):assert not p.is_symlink()
+ shutil.rmtree(TMP);assert not TMP.exists()
+ result={'cleaned':str(TMP),'backup_retained':str(BACKUP)}
+else:raise ValueError('unknown action')
+print(json.dumps(result,ensure_ascii=False))

@@ -1,0 +1,11 @@
+{
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-B",
+    "-"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic": 3.1509312609999967,
+  "stdout": "{\n  \"backup_completed_utc\": \"2026-10-29 08:44:11\",\n  \"equity_latest_five\": [\n    {\n      \"ts\": \"2026-10-29 08:43:38\",\n      \"equity\": 785.76031,\n      \"capital\": 785.76031,\n      \"positions\": 0\n    },\n    {\n      \"ts\": \"2026-10-29 08:43:03\",\n      \"equity\": 785.76031,\n      \"capital\": 785.76031,\n      \"positions\": 0\n    },\n    {\n      \"ts\": \"2026-10-29 08:42:33\",\n      \"equity\": 785.76031,\n      \"capital\": 785.76031,\n      \"positions\": 0\n    },\n    {\n      \"ts\": \"2026-10-29 08:41:59\",\n      \"equity\": 785.76031,\n      \"capital\": 785.76031,\n      \"positions\": 0\n    },\n    {\n      \"ts\": \"2026-10-29 08:41:29\",\n      \"equity\": 785.76031,\n      \"capital\": 785.76031,\n      \"positions\": 0\n    }\n  ],\n  \"equity_intervals_seconds\": [\n    35.0,\n    30.0,\n    34.0,\n    30.0\n  ],\n  \"shadow_state\": {\n    \"peak_equity\": \"805.651642\",\n    \"kill_switch_stopped\": \"0\",\n    \"kill_switch_reason\": \"\",\n    \"consecutive_losses\": \"0\",\n    \"capital\": \"785.76031\",\n    \"day_start_equity\": \"785.76031\",\n    \"daily_anchor_day\": \"2026-10-29\",\n    \"exposure_pct\": \"0\",\n    \"breadth_gate_state\": \"{\\\"asof\\\":\\\"2026-10-29 06:00:00\\\",\\\"day\\\":\\\"2026-10-29\\\",\\\"n_elig\\\":70,\\\"b_now\\\":0.3714,\\\"b_ref_7d\\\":0.3857,\\\"drop_pp\\\":-1.4,\\\"new_trigger\\\":false,\\\"state\\\":\\\"OFF\\\",\\\"cycle\\\":null,\\\"needs_human\\\":false,\\\"reason\\\":null}\"\n  },\n  \"breadth_gate\": {\n    \"asof\": \"2026-10-29 06:00:00\",\n    \"day\": \"2026-10-29\",\n    \"n_elig\": 70,\n    \"b_now\": 0.3714,\n    \"b_ref_7d\": 0.3857,\n    \"drop_pp\": -1.4,\n    \"new_trigger\": false,\n    \"state\": \"OFF\",\n    \"cycle\": null,\n    \"needs_human\": false,\n    \"reason\": null\n  },\n  \"pending_or_orphan_keys\": [],\n  \"preflight_ledger_eligible\": true,\n  \"exchange_live_orders_verified\": false\n}\n",
+  "stderr": ""
+}

@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=12",
+    "-o",
+    "ServerAliveInterval=8",
+    "-o",
+    "ServerAliveCountMax=2",
+    "-o",
+    "ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p",
+    "xnlh-aliyun",
+    "python3 -B - export stopped"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic": 6.363855930999996,
+  "stdout": "{\"label\": \"stopped\", \"completed_utc\": \"2026-10-29 08:44:11\", \"raw\": {\"path\": \"/tmp/xnlh-shared-foundation-fbe4a2c-20261029/snapshots/trading_log_stopped.db\", \"sha256\": \"eacd285d7bbfcc4dc04c4684e61e56206f4b4828ab7816f3a6fcbb402751dfb9\", \"bytes\": 23150592}, \"gzip\": {\"path\": \"/tmp/xnlh-shared-foundation-fbe4a2c-20261029/snapshots/trading_log_stopped.db.gz\", \"sha256\": \"2e6540e56ce7451c98eb147fb1fa7a44b4a2d0899f04fcb4419ac5123477f15a\", \"bytes\": 3501338}}\n",
+  "stderr": ""
+}

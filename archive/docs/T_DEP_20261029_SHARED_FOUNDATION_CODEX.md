@@ -1,8 +1,8 @@
 # U1/U2/U3共享底座：合入与发布预检（2026-10-29，codex）
 
-状态：源码已合；本地Go已采用；生产发布包已准备；本批获批backup前基线已核查并清理远端临时目录，尚未上传发布物或停启服务。
+状态：U1/U2/U3已合入并完成17件生产部署；本地Go已采用；三服务启动及前后副本验证通过，远端暂存已清，回退原件保留。部署记录仍在独立分支。
 本批使用者批准原话为“合入 部署”；批准人user，日期2026-10-29，原消息无精确秒数，不补造。
-user随后明确“允许本批前后取副本核查并清理”，已授权本批backup导出/下载/核查/临时目录清理；取得完整前基线后的实际切换确认仍依AGENTS.md办理。原消息无可核实精确秒数。
+user随后明确“允许本批前后取副本核查并清理”，已授权本批backup导出/下载/核查/临时目录清理；随后user明确“执行本批共享底座部署”，按固定范围完成切换。原消息无可核实精确秒数，不把执行时刻冒作批准时刻。
 
 ## 1. 来源与验证
 
@@ -69,9 +69,9 @@ gzip SHA256：121d736916db5c23f8e4496d6197da767e49fc5f784946c84dce51f81c227543�
 19个严格普通成员：17件payload、manifest.json、rollback.py；没有链接/重复/额外成员。
 完整元数据见manifest.json，包留scratch/deploy-shared-foundation-fbe4a2c-20261029/payload.tar.gz。
 
-## 5. 授权后切换步骤与停止条件
+## 5. 执行前固定步骤与停止条件
 
-本节是待执行清单，切换控制脚本将在执行本清单时按分段守卫运行，不冒称已经运行。
+本节保留执行前固定计划；本次已获准完成，实际回执见第9节，不将计划措辞当作尚未执行。
 
 1. 已取得本批生产读库授权并完成前副本核查；执行前仍刷新：源mode=ro创建trading_log.db的一致.backup，gzip/SCP下载、两级SHA/字节数、本地integrity_check及资金/完整持仓/Gate/未决队列核对。
 2. 取得账面空仓、未决队列为空等准入事实后，报备完整前基线、来源/新旧摘要/停启/回退，收到user“执行”后再做生产写入。
@@ -84,7 +84,7 @@ gzip SHA256：121d736916db5c23f8e4496d6197da767e49fc5f784946c84dce51f81c227543�
 
 ## 6. 回退
 
-回退需user另行明确授权；预期命令（尚未在云端创建或执行）：
+回退需user另行明确授权；辅助脚本已随原件留底于云端，以下命令未执行：
 
 ```bash
 sudo -n python3 -B /opt/xnlh/backup/shared-foundation-fbe4a2c-20261029/rollback.py --execute-approved --rollback-approved
@@ -99,9 +99,9 @@ sudo -n python3 -B /opt/xnlh/backup/shared-foundation-fbe4a2c-20261029/rollback.
 
 ## 7. 当前交付
 
-- main已合，Go本地已采用；生产仍旧版本；本批前副本已核查。
+- main已合02defae，Go本地已采用；生产17件已发布并核验。
 - 本地17件包、双SHA、原件清单、回退辅助与隔离冒烟已完成。
-- 本批未上传发布物/重启；已获批backup前基线通过，实际切换待“执行本批共享底座部署”。
+- user已明确执行；三服务完成停启、前后backup通过、临时目录清理，回退原件保留；本批记录待合入。
 - 不启用子代理，不扩展新标的/市场时钟B/新模型或新面板。
 - 全部证据位于[本批目录](shared-foundation-release-20261029/)；历史记录按各自时点保留。
 
@@ -148,7 +148,7 @@ Gate OFF是最新落盘事实；早前07:00:03日志仍显示上日Gate ON，不
 08:33:59心跳785.76/0仓；最近同步池仍AMD/CRWV/KORU/NBIS/NET，本批不修改它。
 流水/服务/日志具有各自时间点；本次快照不是未来切换时的无限期准入，执行前必须重核。
 
-### 8.4 待执行范围
+### 8.4 报备的固定范围
 
 来源fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776，构建前后clean证明见第1节；
 目标real aa8644abb9639f3d0d1b4b0a3b7ee7cd3c9794c743513ba81f41a852a20799e1，
@@ -156,4 +156,75 @@ ops a7068e7c4bb78587cc84bcb6581c462a6ee9f69f9d23ed09779ff9c8b4001249。
 仅第4节17件白名单；上传gzip、解压核验、同目录stage，保留原件与manifest/rollback，
 协调停启dashboard/market-collector/real；停服中backup核验后逐件替换，全件复核后启动与后检。
 失败停止并保留现场，不自动回滚。具体回退命令及另行授权边界见第6节。
-本批backup/清理授权已取得，不再重复请求；现只待用户“执行本批共享底座部署”。
+本批backup/清理授权已取得，不再重复请求；user随后已明确“执行本批共享底座部署”，执行见第9节。
+
+## 9. 生产部署执行收据
+
+批准：user明确“执行本批共享底座部署”；日期2026-10-29，消息无精确秒数。
+本节记录实际执行时间，不将其冒作授权时间。codex独立执行，未启用子代理。
+
+### 9.1 暂存、停止与替换
+
+- 所有固定业务源码仍与fbe4a2c一致；本地后续变动仅发布文档/收据。
+- 首次init SSH在banner阶段超时；随后两路只读探测均成功，并确认/tmp目录不存在，再执行init。
+  该超时未停服或替换；原始失败收据保留。
+- 初始backup、停服前额外backup均核查通过。额外prestop标签首次被控制器白名单拒绝，尚未创建该副本或停服；
+  修正仅增加本批额外快照标签，原失败回执保留；修正后副本核验通过。
+- 上传gzip与tar双SHA严格匹配原包，19普通成员白名单与17件SHA/AST逐项匹配。
+  原件按manifest备份至固定backup目录，原件/同目录stage校验通过。
+- 08:41:57 UTC stage real --help直接0，ABI可执行、C-09与原值一致，未加载生产.env执行dry-run。
+- 停服前原件、备份、stage、三服务PID/unit/静态argv、运行real摘要及无run_daily/ops任务再次通过。
+- dashboard→collector→real依次正常停止，MainPID=0、inactive、cgroup为空，Result=success，无手工强杀或超时强杀。
+- 停服一致backup核查通过后，17件逐一os.replace并fsync父目录；全部目标SHA/uid/gid/mode复核后启动。
+  这是停掉所有消费者后的逐文件原子替换，不冒称文件组整体原子事务。
+
+### 9.2 启动与后检
+
+| 服务 | MainPID | 启动UTC | 清理后状态 |
+|---|---|---|---|
+| xnlh-real | 2976505 | 2026-10-29 08:44:53 | active/running，NRestarts=0，Result=success |
+| xnlh-market-collector | 2976573 | 2026-10-29 08:45:00 | active/running，NRestarts=0，Result=success |
+| xnlh-dashboard | 2976648 | 2026-10-29 08:45:05 | active/running，NRestarts=0，Result=success |
+
+- real运行/proc与磁盘均aa8644abb9639f3d0d1b4b0a3b7ee7cd3c9794c743513ba81f41a852a20799e1；
+  ops磁盘a7068e7c4bb78587cc84bcb6581c462a6ee9f69f9d23ed09779ff9c8b4001249。
+- 原unit和静态ExecStart argv摘要保持；17件目标与保留的旧日历副本逐项验证。
+- 启动成功取得real_engine.lock，C-09保持bd92ed9d…，10个DEX持仓聚合已初始化，
+  WS Connected/AllMids成功，5标的各同步360bar并落5条信号；不是新增标的或试单。
+- 引擎正常启动代码还按原有策略为5标的设置2x isolated，并归档9条旧event_log、清理11678条超30日持仓快照。
+  这是既有启动流程的持久化副作用，不是部署脚本手工修改或恢复数据库；前后备份均保留。
+- 08:46:32只读后检：线上Python从新contracts读取日历、36项别名、三profile和C-09通过，
+  探针阻断SQLite/网络入口，不读取.env或调用认证财务API。
+- market_data/trades各20个分片在采集器启动后更新，最新mtime分别08:46:22/08:46:32 UTC；
+  只是写入元数据和有限启动窗口证明，不宣称逐条行情完整。
+- 未认证静态请求401；首轮/最终日志无匹配的panic/ERROR/证书校验错误。
+  清理后08:47:59独立后检仍三服务active，最新08:47:46心跳785.76/0仓。
+
+### 9.3 一致副本与财务对比
+
+以下四份均source mode=ro backup、gzip/SCP双层SHA/字节数核验、本地只读integrity_check=ok，
+核查后本地副本摘要不变。原始前副本另见第8节。
+
+| 阶段 | backup完成UTC | 最新equity时间UTC | equity / positions | 原件SHA256 |
+|---|---|---|---|---|
+| before | 2026-10-29 08:40:51 | 2026-10-29 08:40:23 | 785.76031 / 0 | b45d12df024c12dc9e49d036269721c647ea5a7adc4380f58b4dfb19b0185f36 |
+| prestop | 2026-10-29 08:42:57 | 2026-10-29 08:42:33 | 785.76031 / 0 | 590042655989a48b9a206184cbbec5c72f767600263191042bbce4200f0b4c26 |
+| stopped | 2026-10-29 08:44:11 | 2026-10-29 08:43:38 | 785.76031 / 0 | eacd285d7bbfcc4dc04c4684e61e56206f4b4828ab7816f3a6fcbb402751dfb9 |
+| after | 2026-10-29 08:45:53 | 2026-10-29 08:45:35 | 785.76031 / 0 | 898c13f1f6f8d22287704556f55e8d438cd4a531bfef4c9a6606008bdcd2cca6 |
+
+- 四份required shadow_state逐字段相同：peak805.651642、capital/day_start785.76031、
+  kill_switch_stopped0/reason空、consecutive_losses0、exposure0、anchor2026-10-29；
+  breadth Gate OFF/asof06:00:00/b_now0.3714/drop-1.4/needs_human=false保持。
+- 最新完整持仓批次均仅__FLAT__、size/notional0；未决/在途/残留持仓键空；
+  trades仍20笔、最新9月28日；pool_symbols整表保持。
+- 账面事实不宣称交易所实时挂单或新真实成交验收；未强开Gate、未手工下单、未改费用归属/连亏/NAV政策。
+
+### 9.4 留底与清理
+
+- 清理前再次确认目标17件、三服务active、无stage残留、manifest/rollback及全部旧原件摘要与元数据保持。
+- /tmp/xnlh-shared-foundation-fbe4a2c-20261029已删除；早前DB专属目录亦已清理。
+- /opt/xnlh/backup/shared-foundation-fbe4a2c-20261029保留；第6节回退命令可供另行授权使用，未执行回滚。
+- 本地副本和固定发布物保留在本批scratch包；控制器按临时脚本纪律归档为execution/controller.py.txt后删除。
+- 逐命令直接退出码、失败原文、载荷/源与备份守卫、财务检查及只读后检见execution/；
+  汇总verification.json。没有覆盖失败收据以冒充首轮成功。
+- 本次是部署启动窗口验收。自然开仓/止损、长期运行、模型相对纽约时钟B继续按各自范围验证。
