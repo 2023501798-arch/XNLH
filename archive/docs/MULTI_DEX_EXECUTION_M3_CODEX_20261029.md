@@ -66,7 +66,7 @@ Cargo仅增加离线夹具feature和dev-dependency feature引用，未增加新�
 - xnlh-real：338项全套回归通过，包含四家真实引擎回路、同底层去重、原生费用归属。
 - Python目录/历史/契约/发布布局关联177项通过；4条NumPy运行警告来自私有评分fixture的非有限输入测试，未写成无警告。
 - 面板/双端配置/Flask只读关联28项通过；没有生产HTTP请求或布局变更。
-- Rust契约审计：实盘ERROR 0 / WARN 37。新增C-06提示为lot网格合法性验证中的nearest运算，仅校验不重算出单数量，人工核查后保留提示，无新增豁免。
+- Rust契约审计：实盘ERROR 0 / WARN 38。新增C-06两处提示为lot网格合法性验证中的nearest运算，仅校验不重算出单数量，人工核查后保留提示，无新增豁免。
 - 标准workspace check、clippy -D warnings、fmt及完整workspace test（611项通过）的后轮结果见targeted-v3/receipt.json；前轮609项与Go运维包回归结果见targeted-v2/receipt.json；首轮targeted收据及失败日志不覆盖。
 - 额外all-targets Clippy模式被既有测试lint阻断，未写成通过、未加抑制。标准workspace模式另行验证，详见review-limits.json。
 - 首轮workspace回归9项未通过：入场周期统一刷新碰到旧fixture的独立元数据注入；已将周期复核收敛到真实HlClient能力入口，保留其他Broker契约，原测试断言未改。修正后的引擎337项已通过。
@@ -78,6 +78,12 @@ Cargo仅增加离线夹具feature和dev-dependency feature引用，未增加新�
 失败节点从quant/.pytest_cache取得，全部是既有采集器进程SIGTERM/flush用例；没有从门禁摘要取得原始trace，不能独断为“已证明环境原因”。
 同一采集器/测试源码的五个节点随后独立复跑5通过、15 deselected（9.62s）；没有修改采集器、放宽断言或更改门禁。
 完整门禁v1收据及原始摘要保留，后轮使用标准pytest JUnit XML附加观察输出，以保留具体失败断言。
+
+第二轮固定60c1527仍为12/13，TESTS为1 failed / 866 passed / 5 skipped。
+标准JUnit记录明确唯一失败是rest-sleep子进程5秒内没有READY（用例5.071s），尚未进入停机计时。
+因此只在test_market_collector_shutdown.py将两处启动准备等待统一为30秒，原3/4秒停机、返回码、flush条数、锁释放断言全部保留；生产采集器源码零改动。
+增加真实子进程在准备阶段延迟6秒的反例，仍执行原3秒停机/落盘/锁释放断言，整文件21项通过（20.85s）。
+这是测试准备边界修正，明确不是“所有测试条件零变更”；门禁源码与业务断言没有放宽。第二轮原始摘要、JUnit、直接收据全部保留。
 
 此外，复核补齐换池后新资产杠杆回执装配及低于一个lot的数量拒绝；新增真实换池与SDK请求前拒绝测试。
 后轮会重新固定提交，重建当前源码的Rust release供对账（本地构建，不是生产部署），再跑完整门禁。
