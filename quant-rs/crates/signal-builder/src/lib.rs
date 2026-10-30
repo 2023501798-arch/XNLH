@@ -37,6 +37,21 @@ pub enum SessionType {
     Crypto,
 }
 
+/// T-OPS-39: 判断指定 UTC 日期是否处于美股夏令时 (EDT)
+/// 规则: 每年 3 月第二个周日 ~ 11 月第一个周日
+pub fn is_us_daylight_saving(date: chrono::NaiveDate) -> bool {
+    let year = date.year();
+    let march_first = chrono::NaiveDate::from_ymd_opt(year, 3, 1).unwrap();
+    let days_to_first_sun = (7 - march_first.weekday().num_days_from_sunday()) % 7;
+    let second_sunday_march = march_first + chrono::Duration::days((days_to_first_sun + 7) as i64);
+
+    let nov_first = chrono::NaiveDate::from_ymd_opt(year, 11, 1).unwrap();
+    let days_to_nov_sun = (7 - nov_first.weekday().num_days_from_sunday()) % 7;
+    let first_sunday_nov = nov_first + chrono::Duration::days(days_to_nov_sun as i64);
+
+    date >= second_sunday_march && date < first_sunday_nov
+}
+
 pub const EU_STOCK_CODES: &[&str] = &[
     "SAP", "ASML", "MC", "NESN", "NOVN", "ROG", "LIN", "AZN", "SHEL", "LVMH",
 ];
@@ -313,17 +328,6 @@ fn build_breakout_opening_signal_inner(
     // ★ 不能只用静态表: 需完整复刻 Python 的成交量指纹兜底, 否则非种子表标的
     //   (如 XYZ-CXMT / XYZ-GIGADEV) 会被当美股时段, 与 Python 判成韩股分叉 → 信号集完全不同。
     let is_kr = signal_session_is_kr(sym, bars);
-    let session_hours: HashSet<u32> = if is_kr {
-        (0..=6).collect()
-    } else {
-        (13..=20).collect()
-    };
-    let entry_hours: HashSet<u32> = if is_kr {
-        [1, 2, 3].into_iter().collect()
-    } else {
-        [14, 15, 16].into_iter().collect()
-    };
-    let eod_hour = if is_kr { 6 } else { 20 };
 
     let closes: Vec<f64> = bars.iter().map(|b| b.close).collect();
     let ema_9 = calc_pandas_ewm(&closes, 9);
@@ -344,6 +348,29 @@ fn build_breakout_opening_signal_inner(
         if cur_date.weekday().num_days_from_monday() >= 5 {
             continue;
         }
+
+        // T-FIX-20261030: 动态冬夏令时会话/入场/EOD窗口对齐
+        let (session_hours, entry_hours, eod_hour): (HashSet<u32>, HashSet<u32>, u32) = if is_kr {
+            (
+                (0..=6).collect(),
+                [1, 2, 3].into_iter().collect(),
+                6,
+            )
+        } else if is_us_daylight_saving(cur_date) {
+            // 美股夏令时 (EDT): 13:30 开盘, 13 点定区间, 14-16 点入场, 20 点 EOD
+            (
+                (13..=20).collect(),
+                [14, 15, 16].into_iter().collect(),
+                20,
+            )
+        } else {
+            // 美股冬令时 (EST): 14:30 开盘, 14 点定区间, 15-17 点入场, 21 点 EOD
+            (
+                (14..=21).collect(),
+                [15, 16, 17].into_iter().collect(),
+                21,
+            )
+        };
 
         let session_indices: Vec<usize> = day_indices
             .into_iter()
@@ -830,6 +857,106 @@ mod tests {
         assert_eq!(dirty_res.signals[3], 1);
         assert_eq!(dirty_res.signals[4], 1);
         assert_eq!(dirty_res.signals[5], 0);
+    }
+
+    /// T-FIX-20261030: 美股冬令时 (EST) 突破信号时窗自适应测试 (UTC 14 点定区间, 15-17 点入场, 21 点 EOD)
+    #[test]
+    fn test_build_breakout_opening_signal_us_winter_time() {
+        // 2026-11-10 (周二, 美股处于冬令时 EST: 14:30 UTC 开盘, 21:00 UTC 收盘)
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 10).unwrap();
+        assert!(!is_us_daylight_saving(day), "11月10日必须判定为冬令时 (EST)");
+
+        let dt = |h: u32| {
+            chrono::DateTime::from_naive_utc_and_offset(
+                day.and_hms_opt(h, 0, 0).unwrap(),
+                chrono::Utc,
+            )
+        };
+
+        // 冬令时美股 sequence (UTC 14-21):
+        // 14:00 开盘 bar (Range High: 102.0, Range Low: 98.0)
+        // 15:00 放量大阳突破 bar (Open 101, High 106, Low 100.5, Close 105) -> Mode B Long
+        // 16:00 持仓 bar
+        // 17:00 持仓 bar
+        // 21:00 EOD bar (必须清 0)
+        let bars = vec![
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(14),
+                open: 100.0,
+                high: 102.0,
+                low: 98.0,
+                close: 101.0,
+                volume: 100.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(15),
+                open: 101.0,
+                high: 106.0,
+                low: 100.5,
+                close: 105.0,
+                volume: 500.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(16),
+                open: 105.0,
+                high: 107.0,
+                low: 104.0,
+                close: 106.0,
+                volume: 200.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(17),
+                open: 106.0,
+                high: 106.5,
+                low: 105.0,
+                close: 105.5,
+                volume: 150.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(21),
+                open: 105.0,
+                high: 105.5,
+                low: 104.0,
+                close: 104.5,
+                volume: 100.0,
+            },
+        ];
+
+        let res = build_breakout_opening_signal("SNDK", &bars, 3, 0.38, 0.55, false);
+        // 14:00 是开盘 bar, 不出信号
+        assert_eq!(res.signals[0], 0, "14:00 是冬令时开盘 bar, 不得开仓");
+        // 15:00 突破 bar 触发 Mode B Long, 信号 = 1
+        assert_eq!(res.signals[1], 1, "15:00 放量突破应触发信号");
+        // hold_hours=3 覆盖 15, 16, 17
+        assert_eq!(res.signals[2], 1, "16:00 仍处于 hold 周期");
+        assert_eq!(res.signals[3], 1, "17:00 仍处于 hold 周期");
+        // 21:00 EOD 清零
+        assert_eq!(res.signals[4], 0, "21:00 EOD 必须清 0");
+
+        // 反例: 若在冬令时 14:00 试图以 13:00 为前一 bar 突破,
+        // 但 13:00 处于会话窗外 (14..=21), 14:00 不得作为突破 bar
+        let mut bars_early = bars.clone();
+        bars_early.insert(
+            0,
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(13),
+                open: 99.0,
+                high: 99.5,
+                low: 98.5,
+                close: 99.0,
+                volume: 50.0,
+            },
+        );
+        let res_early = build_breakout_opening_signal("SNDK", &bars_early, 3, 0.38, 0.55, false);
+        // 13:00 在窗外过滤掉, 14:00 仍然是第一根开盘 bar
+        assert_eq!(res_early.signals[0], 0, "13:00 在冬令时会话窗外, 不得有信号");
+        assert_eq!(res_early.signals[1], 0, "14:00 为冬令时开盘 bar, 不得直接开仓");
     }
 
     // ============================================================

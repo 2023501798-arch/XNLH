@@ -86,9 +86,9 @@ def test_real_system_handler_without_financial_io():
 
 @pytest.mark.parametrize('target', ['quant/dashboard/static/js/panel.js', 'quant-go/pkg/serve/assets/static/js/panel.js'])
 @pytest.mark.parametrize('stamp,phase,next_stamp,expected', [
-    ('2026-11-02T20:30:00Z', '持仓管理时段', '2026-11-03 15:00 UTC', '14:30 UTC'),
+    ('2026-11-02T20:30:00Z', '信号评估时段', '2026-11-03 16:00 UTC', '14:30 UTC'),
     ('2026-10-30T13:00:00Z', '盘前', '2026-10-30 15:00 UTC', '13:30 UTC'),
-    ('2026-10-31T15:00:00Z', '休市', '2026-11-02 15:00 UTC', '信号K线'),
+    ('2026-10-31T15:00:00Z', '休市', '2026-11-02 16:00 UTC', '信号K线'),
     ('2026-11-02T17:00:00Z', '信号评估时段', '2026-11-02 18:00 UTC', '21:00 UTC'),
     ('2026-11-27T18:30:00Z', '信号评估时段', '2026-11-27 19:00 UTC', '18:00 UTC'),
     ('2028-01-04T15:00:00Z', '日历未同步', '', '信号K线'),

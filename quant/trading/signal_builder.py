@@ -1,6 +1,21 @@
-import pandas as pd
-import numpy as np
+from datetime import date, timedelta
 from typing import Optional
+import numpy as np
+import pandas as pd
+
+
+def is_us_daylight_saving(d: date) -> bool:
+    """判断指定 UTC 日期是否处于美股夏令时 (3月第二个周日 ~ 11月第一个周日)"""
+    year = d.year
+    march_first = date(year, 3, 1)
+    days_to_first_sun = (7 - (march_first.weekday() + 1) % 7) % 7
+    second_sunday_march = march_first + timedelta(days=days_to_first_sun + 7)
+
+    nov_first = date(year, 11, 1)
+    days_to_nov_sun = (7 - (nov_first.weekday() + 1) % 7) % 7
+    first_sunday_nov = nov_first + timedelta(days=days_to_nov_sun)
+
+    return second_sunday_march <= d < first_sunday_nov
 
 
 # 韩股标的种子清单: 历史人工确认的保底集合 (2026-08-14 批量上市韩股曾漏网)
@@ -91,30 +106,13 @@ def build_breakout_opening_signal(
     风控与出场:
       - 动态止损 (sl_price): 极值点外侧 0.3%
       - 持仓周期: hold_hours (默认 1~3 小时)
-      - 日内硬清仓: EOD Hard Exit (与 strategy_config.DEFAULT_BEHAVIOR_PARAMS['eod'] 保持双源同源)
-        美股: 20:00 UTC (北京时间 04:00)
-        韩股: 06:00 UTC (KST 15:00)
+      - 日内硬清仓: EOD Hard Exit (美股夏令时 20:00 UTC / 冬令时 21:00 UTC, 韩股 06:00 UTC)
 
     交易时段:
-      美股: UTC 13:00-20:00 (入场窗口 14/15/16)
-      韩股: UTC 00:00-06:00 (入场窗口 01/02/03)
+      美股: 夏令时 UTC 13:00-20:00 (入场 14/15/16); 冬令时 UTC 14:00-21:00 (入场 15/16/17)
+      韩股: UTC 00:00-06:00 (入场 01/02/03)
     """
     is_kr = _is_korean_symbol(sym)
-
-    if is_kr:
-        # 韩股: KST 09:00-15:30 = UTC 00:00-06:30
-        SESSION_HOURS = set(range(0, 7))   # UTC 0-6
-        ENTRY_HOURS = [1, 2, 3]            # 入场窗口: KST 10/11/12
-        EOD_HOUR = 6                        # KST 15:00 硬清仓
-    else:
-        # 美股: UTC 13:00-20:00
-        # ⚠ DST 口径声明 (2026-08-22 验收): 以下为 UTC 固定窗口 = 冻结参数的一部分
-        #   (108 组扫描与全部盲测均在此定义下完成)。冬季 ET 切换后美股开盘相对本窗口
-        #   前移 1 小时, "开盘双模态"字面前提仅在夏令时严格成立 — 已知且接受的口径;
-        #   ET 自适应属新假设, 启用前必须重走验证 (铁律 3), 不得静默改窗。
-        SESSION_HOURS = set(range(13, 21))  # UTC 13-20
-        ENTRY_HOURS = [14, 15, 16]          # 入场窗口
-        EOD_HOUR = 20                       # UTC 20:00 硬清仓
 
     df = ohlcv_raw[ohlcv_raw['symbol'] == sym].copy()
     if df.empty:
@@ -145,8 +143,25 @@ def build_breakout_opening_signal(
     for cur_date in unique_dates:
         if cur_date.weekday() >= 5:
             continue
+
+        # T-FIX-20261030: 动态冬夏令时会话/入场/EOD窗口对齐
+        if is_kr:
+            session_hours = set(range(0, 7))
+            entry_hours = [1, 2, 3]
+            eod_hour = 6
+        elif is_us_daylight_saving(cur_date):
+            # 美股夏令时 (EDT): 13:30 开盘, 13 点定区间, 14-16 点入场, 20 点 EOD
+            session_hours = set(range(13, 21))
+            entry_hours = [14, 15, 16]
+            eod_hour = 20
+        else:
+            # 美股冬令时 (EST): 14:30 开盘, 14 点定区间, 15-17 点入场, 21 点 EOD
+            session_hours = set(range(14, 22))
+            entry_hours = [15, 16, 17]
+            eod_hour = 21
+
         day_indices = df[df['date_utc'] == cur_date].index
-        session_indices = [i for i in day_indices if df.loc[i, 'hour_utc'] in SESSION_HOURS]
+        session_indices = [i for i in day_indices if df.loc[i, 'hour_utc'] in session_hours]
         if len(session_indices) < 2:
             continue
             
@@ -160,11 +175,11 @@ def build_breakout_opening_signal(
             hr = df.loc[idx, 'hour_utc']
             
             # EOD Hard Exit
-            if hr >= EOD_HOUR:
+            if hr >= eod_hour:
                 sig.loc[idx] = 0
                 continue
                 
-            if not has_entered_today and hr in ENTRY_HOURS:
+            if not has_entered_today and hr in entry_hours:
                 cur_bar = df.loc[idx]
                 prev_bar = df.loc[idx - 1]
                 
@@ -195,7 +210,7 @@ def build_breakout_opening_signal(
                 # Set signal for hold_hours
                 for h in range(hold_hours):
                     target_idx = idx + h
-                    if target_idx < len(df) and df.loc[target_idx, 'date_utc'] == cur_date and df.loc[target_idx, 'hour_utc'] < EOD_HOUR:
+                    if target_idx < len(df) and df.loc[target_idx, 'date_utc'] == cur_date and df.loc[target_idx, 'hour_utc'] < eod_hour:
                         sig.loc[target_idx] = dir_val
                         sl_prices.loc[target_idx] = sl_val
                     

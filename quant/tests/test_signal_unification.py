@@ -79,3 +79,32 @@ def test_weekend_bars_no_signal():
     out['ts_dt'] = pd.to_datetime(out['ts'], format='mixed', utc=True)
     weekend = out[out['ts_dt'].dt.weekday >= 5]
     assert (weekend['signal'] == 0).all()
+
+
+def test_winter_time_dst_causality_and_bounds():
+    """冬令时 (EST) 周期下的信号与因果性检验。"""
+    rng = np.random.default_rng(123)
+    rows = []
+    ts = datetime(2026, 11, 2, 0, 0, tzinfo=timezone.utc)
+    price = 100.0
+    for _ in range(8 * 24):
+        o = price
+        drift = rng.normal(0, 0.3)
+        c = max(1.0, o + drift)
+        h = max(o, c) + abs(rng.normal(0, 0.15))
+        l = min(o, c) - abs(rng.normal(0, 0.15))
+        rows.append({'ts': ts.strftime('%Y-%m-%d %H:%M:%S'), 'symbol': 'TEST',
+                     'open': o, 'high': h, 'low': max(0.5, l), 'close': c, 'volume': 1000})
+        price = c
+        ts += timedelta(hours=1)
+    df = pd.DataFrame(rows)
+    out = build_breakout_opening_signal('TEST', df, **BREAKOUT_V20_SIGNAL)
+    assert out is not None and not out.empty
+    out['ts_dt'] = pd.to_datetime(out['ts'], format='mixed', utc=True)
+    out['hour'] = out['ts_dt'].dt.hour
+    # 冬令时下 14:00 为开盘 bar, 绝不得产生开仓信号 (入场窗口为 15, 16, 17)
+    bar_14 = out[out['hour'] == 14]
+    assert (bar_14['signal'] == 0).all(), "冬令时 14:00 为参考开盘 bar, 不得出信号"
+    # 21:00 为 EOD, 信号必须为 0
+    bar_21 = out[out['hour'] == 21]
+    assert (bar_21['signal'] == 0).all(), "冬令时 21:00 为 EOD, 信号必须为 0"

@@ -125,19 +125,8 @@ const JP_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
 ];
 
 /// T-OPS-39: 判断指定 UTC 日期是否处于美股夏令时 (EDT)
-/// 规则: 3 月第二个周日 ~ 11 月第一个周日
-pub fn is_us_daylight_saving(date: NaiveDate) -> bool {
-    let year = date.year();
-    let march_first = NaiveDate::from_ymd_opt(year, 3, 1).unwrap();
-    let days_to_first_sun = (7 - march_first.weekday().num_days_from_sunday()) % 7;
-    let second_sunday_march = march_first + chrono::Duration::days((days_to_first_sun + 7) as i64);
-
-    let nov_first = NaiveDate::from_ymd_opt(year, 11, 1).unwrap();
-    let days_to_nov_sun = (7 - nov_first.weekday().num_days_from_sunday()) % 7;
-    let first_sunday_nov = nov_first + chrono::Duration::days(days_to_nov_sun as i64);
-
-    date >= second_sunday_march && date < first_sunday_nov
-}
+/// 物理同源重定向至 signal_builder::is_us_daylight_saving
+pub use signal_builder::is_us_daylight_saving;
 
 /// T-OPS-39: 返回美股常规交易时段对应的 UTC 小时区间 (包含盘中，不含收盘后)
 /// EDT (夏令时): 13:30 ~ 20:00 UTC，对应小时 13..20 (13,14,15,16,17,18,19)

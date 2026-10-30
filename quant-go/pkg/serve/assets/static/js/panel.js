@@ -358,11 +358,32 @@ function sessOf(sym) {
   const r = poolList().find(x => x.symbol === sym);
   return (r && r.session) || 'US';
 }
-// 会话定义 = signal_builder 冻结口径: US 入场 14/15/16 时 EOD 20:00; KR 入场 1/2/3 时 EOD 06:00
+// 会话定义 = signal_builder 动态冬夏令时:
+// US 夏令时: 入场 14/15/16 时 EOD 20:00; US 冬令时: 入场 15/16/17 时 EOD 21:00; KR 入场 1/2/3 时 EOD 06:00
 const SESSIONS = {
   US: { entryHours: [14, 15, 16], entryText: '14:00-16:59', eodH: 20, eodText: '20:00' },
   KR: { entryHours: [1, 2, 3],   entryText: '01:00-03:59', eodH: 6,  eodText: '06:00' },
 };
+function isUsDaylightSavingDate(d) {
+  const y = d.getUTCFullYear();
+  const m1 = new Date(Date.UTC(y, 2, 1));
+  const sun1 = (7 - m1.getUTCDay()) % 7;
+  const start = new Date(Date.UTC(y, 2, 1 + sun1 + 7));
+  const n1 = new Date(Date.UTC(y, 10, 1));
+  const sunNov = (7 - n1.getUTCDay()) % 7;
+  const end = new Date(Date.UTC(y, 10, 1 + sunNov));
+  return d >= start && d < end;
+}
+function sessionDef(market, d) {
+  if (market === 'KR') {
+    return { entryHours: [1, 2, 3], entryText: '01:00-03:59', eodH: 6, eodText: '06:00' };
+  }
+  const dateObj = typeof d === 'string' ? new Date(d.length <= 10 ? d + 'T12:00:00Z' : d) : (d || new Date());
+  if (isUsDaylightSavingDate(dateObj)) {
+    return { entryHours: [14, 15, 16], entryText: '14:00-16:59', eodH: 20, eodText: '20:00' };
+  }
+  return { entryHours: [15, 16, 17], entryText: '15:00-17:59', eodH: 21, eodText: '21:00' };
+}
 function poolGroups() { // 池内出现的会话组 {US:[sym...], KR:[sym...]}
   const g = { US: [], KR: [] };
   poolSyms().forEach(s => g[sessOf(s)].push(s));
@@ -552,7 +573,7 @@ function renderParams() {
   const g = poolGroups();
   const wtxt = poolSyms().map(s => s + ' ' + poolWeight(s)).join(' / ');
   const sess = ['US', 'KR'].filter(k => g[k].length)
-    .map(k => k + ' entry ' + SESSIONS[k].entryText + ' UTC · 信号截止 ' + SESSIONS[k].eodText + ' UTC')
+    .map(k => { const s = sessionDef(k, new Date()); return k + ' entry ' + s.entryText + ' UTC · 信号截止 ' + s.eodText + ' UTC'; })
     .join(' · ');
 
   el.innerHTML =
@@ -906,10 +927,10 @@ function calendarView(market, now = new Date()) {
 }
 function utcTime(stamp) { return stamp ? stamp.slice(11, 16) + ' UTC' : '--'; }
 function utcMillis(stamp) { return Date.parse(stamp.replace(' ', 'T') + 'Z'); }
-function evaluationHours(market) {
+function evaluationHours(market, dateRef) {
   const cfg = parseTrustedConfig(DATA.config);
   if (!cfg || !Number.isInteger(cfg.hold_hours) || cfg.hold_hours > 24) return [];
-  const S = SESSIONS[market];
+  const S = sessionDef(market, dateRef || new Date());
   return Array.from({length: S.entryHours.at(-1) + cfg.hold_hours - S.entryHours[0]},
     (_, i) => S.entryHours[0] + 1 + i);
 }
@@ -924,7 +945,7 @@ function renderSessionPanel() {
       else if (now.getTime() < utcMillis(row.open_utc)) state = '盘前';
       else if (now.getTime() >= utcMillis(row.engine_eod_utc)) state = '已过引擎收盘时点';
       else {
-        state = !evaluationHours(k).length ? '策略参数未同步' : evaluationHours(k).includes(h) ? '信号评估时段' : '持仓管理时段';
+        state = !evaluationHours(k, now).length ? '策略参数未同步' : evaluationHours(k, now).includes(h) ? '信号评估时段' : '持仓管理时段';
         cls = 'amber';
       }
     }
@@ -932,7 +953,7 @@ function renderSessionPanel() {
       badge.textContent = k + ': ' + (!row ? '日历未同步' : row.state === 'OPEN' ? '正股交易中' : row.state === 'PRE' ? '盘前' : '正股休市'); }
     if (!groups[k].length) return;
     states.push({state, cls});
-    lines.push('<b>' + k + '</b>: ' + state + ' · 信号K线 ' + SESSIONS[k].entryText + ' UTC（固定）');
+    lines.push('<b>' + k + '</b>: ' + state + ' · 信号K线 ' + sessionDef(k, now).entryText + ' UTC（动态）');
     if (row && row.trading_day) lines.push('正股 ' + utcTime(row.open_utc) + '—' + utcTime(row.close_utc) +
       (row.reason === 'early_close' ? '（提前收盘）' : '') + ' · 引擎收盘规则 ' + utcTime(row.engine_eod_utc));
   });
@@ -1709,7 +1730,7 @@ function updateCountdown() {
     if (!groups[k].length) return;
     const row = calendarView(k, now);
     if (!row) return;
-    (row.sessions || []).forEach(day => evaluationHours(k).forEach(hour => {
+    (row.sessions || []).forEach(day => evaluationHours(k, day.date).forEach(hour => {
       const t = Date.parse(day.date + 'T00:00:00Z') + hour * 3600000;
       if (t > now.getTime() && t < utcMillis(day.engine_eod_utc)) candidates.push({t, market:k});
     }));

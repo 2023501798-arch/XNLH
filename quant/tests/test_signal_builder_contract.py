@@ -135,3 +135,39 @@ def test_py_default_hold_hours_matches_contract():
     import inspect
     sig = inspect.signature(build_breakout_opening_signal)
     assert sig.parameters["hold_hours"].default == 3
+
+
+def test_py_winter_time_dst_adaptive():
+    """T-FIX-20261030: Python 侧冬令时 (EST) 突破信号时窗自适应测试 (UTC 14 点定区间, 15-17 点入场, 21 点 EOD)。"""
+    from quant.trading.signal_builder import is_us_daylight_saving
+    import datetime
+
+    winter_date = datetime.date(2026, 11, 10)
+    assert not is_us_daylight_saving(winter_date), "11月10日必须为冬令时 (EST)"
+
+    rows = [
+        (14, 100.0, 102.0, 98.0, 101.0, 100.0),   # 14:00 开盘 bar (Range High: 102, Low: 98)
+        (15, 101.0, 106.0, 100.5, 105.0, 500.0), # 15:00 突破 bar
+        (16, 105.0, 107.0, 104.0, 106.0, 200.0), # 16:00 hold bar 1
+        (17, 106.0, 106.5, 105.0, 105.5, 150.0), # 17:00 hold bar 2
+        (21, 105.0, 105.5, 104.0, 104.5, 100.0), # 21:00 EOD bar
+    ]
+    ts = [pd.Timestamp(f"2026-11-10 {h:02d}:00:00", tz="UTC") for h, *_ in rows]
+    df = pd.DataFrame({
+        "symbol": ["SNDK"] * len(rows),
+        "ts": ts,
+        "open": [r[1] for r in rows],
+        "high": [r[2] for r in rows],
+        "low": [r[3] for r in rows],
+        "close": [r[4] for r in rows],
+        "volume": [r[5] for r in rows],
+    })
+
+    out = build_breakout_opening_signal("SNDK", df, hold_hours=3)
+    sigs = [int(v) for v in out["signal"].tolist()]
+
+    assert sigs[0] == 0, "14:00 是冬令时开盘 bar, 不得开仓"
+    assert sigs[1] == 1, "15:00 放量突破应触发信号"
+    assert sigs[2] == 1, "16:00 处于 hold 周期"
+    assert sigs[3] == 1, "17:00 处于 hold 周期"
+    assert sigs[4] == 0, "21:00 EOD 必须清 0"

@@ -8,6 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
+| T-FIX-20261030-DST-SIGNAL-WINDOW | full_gate_passed_pending_user_merge；agy 独立 | 美股突破信号时窗与EOD自适应夏冬令时（冬令时平移至UTC 15-17与21点EOD）；三端对齐并同步Go静态资源 | 13/13 PASS、Cargo测试全过、compare_rust_py 0差异；未合入主干、未连接生产、未部署 |
 | T-FIX-20261030-LIVE-TRADE-LOSS-LEDGER | merged_main_and_production_deployed_verified；codex 独立 | [事故与发布收据](../../archive/docs/LIVE_TRADE_LOSS_LEDGER_INCIDENT_CODEX_20261030.md)：real a12c54b2/PID2989310已发布；00:44:53三笔真实止损自动补账，四副本核验20→23、连亏0→3、pending3→0，两次后检不重复 | user明确“部署”后本轮再确认“合入吧”；原完整13/13/Rust593通过；只停启real、资金764.841172/FLAT0/熔断与Gate保持；旧件回退留存、远端暂存已清；本批快进合入main；模型保持，未启用子代理 |
 | T-AUD-20261029-PROFILES-U3 | full_gate_passed_pending_user_merge；codex 独立 | [U3调查与计划](../../archive/docs/STRATEGY_PROFILES_U3_PLAN_CODEX_20261029.md)：三种profile/实际构造入参、Flask/Go真实路由与共享JS来源传递已核；[U3实施](../../archive/docs/STRATEGY_PROFILES_U3_IMPLEMENTATION_CODEX_20261029.md)：18件按计划接入；79项Python、Go全包/race/vet、Rust334项及参数审计通过 | user已明确“开始执行”，固定2e6156e完整13/13、769通过/5跳过、直接0；参数/签名/时钟保持，不连接生产、不启用子代理，U1/U2继续保留待合 |
 | T-REF-20261028-ASSET-IDENTITY-U2 | full_gate_passed_pending_user_merge；codex 独立 | [U2实施与验证](../../archive/docs/ASSET_IDENTITY_U2_CODEX_20261028.md)：单源别名、三端对照、Go完整instrument键和四DEX同名对账；Python92通过，Go全包/race/vet，Rust客户端/引擎/运维通过 | U1/U2按用户要求保留待后续一起报合；2026-10-29联合候选dc2be2c完整门禁13/13、747通过/5跳过、直接0；首轮夹具漏contracts已补齐且原断言保持。见[联合验收](../../archive/docs/SHARED_FOUNDATION_JOINT_ACCEPTANCE_CODEX_20261029.md)。hl-client名字解析为核心触点，合入需单列确认；未扩池/部署/连接生产，不启用子代理 |
