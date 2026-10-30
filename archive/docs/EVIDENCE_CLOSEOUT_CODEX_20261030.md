@@ -26,3 +26,22 @@
 ## 验证与运行边界
 
 本批不变更AGENTS/CLAUDE/GEMINI或根README；不删除旧分支、回退、数据库和历史证据。不连接生产、不上传、不停启、不下单、不自行合main。归档脚本与收据原样保留，文件数量不等于新增工程任务。
+
+## 研究README完整增量（规则文件单列）
+
+仅在文件清单增加下列两行，研究纪律正文无差分；随本候选一并等用户确认合入。
+
+```diff
++| [10-29定日回放](../../archive/research/breakout-replay-20261029/REPORT.md) | 实际池、独立门禁及三笔止损，未改模型 | [复现](../../archive/research/breakout-replay-20261029/replay.py) |
++| [历史止损核查](../../archive/research/backtest-stop-review-20261030/REPORT.md) | 既有回测连亏/同轮止损/门禁空仓描述性复核，已归档 | [只读复现脚本](../../archive/research/backtest-stop-review-20261030/analyze.py) |
+```
+
+## 最终验证
+
+固定候选74d427daa41867e8dd8cf02d95a095992e04a9f2运行标准python quant/scripts/code_check.py --full，最终13/13 PASS，子进程数字退出码0，外部单调89.904秒。归集后的后续修改只有本节、看板状态与收据，没有改动受测脚本或生产源码。
+
+- [通过收据](evidence-closeout-20261030/full-gate-receipt.json)、[完整原始日志gzip](evidence-closeout-20261030/full-gate.log.gz)，解压SHA与收据一致。
+- [首轮失败收据](evidence-closeout-20261030/initial-stale-data-full-gate-receipt.json)、[首轮日志gzip](evidence-closeout-20261030/initial-stale-data-full-gate.log.gz)保留：旧scratch/fresh_data行情过期14.8天，快速静态阶段按原门禁中止，未将失败改成通过。
+- 第二轮仅改用本地已有授权alpha/账本副本及本地universe副本作受控输入，保留本地hyperliquid_1h→alpha同实体别名；[输入清单](evidence-closeout-20261030/gate-inputs.json)。不是生产四库当前状态的证明；没有联网刷新、改数据时间、修改门禁或断言。
+- [验证后源输入摘要](evidence-closeout-20261030/source-inputs-after.json)与验证前一致；门禁构建后的本地Go采用件已恢复原SHA3a8c2b45…，见直接收据。
+- [归档与文档检查](evidence-closeout-20261030/checks.json)：来源、JSON/gzip/AST、相对链接、任务编号和活跃业务无差分；研究README仅两条导航。此处不是新一轮策略评估或生产发布。

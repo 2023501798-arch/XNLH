@@ -1,0 +1,15 @@
+{
+  "archive_source_file_count": 137,
+  "original_json_gzip_ast": {
+    "json": 93,
+    "gzip": 18,
+    "python_ast": 2
+  },
+  "duplicate_task_ids": false,
+  "missing_relative_links": [],
+  "active_business_diff_empty": true,
+  "root_rules_unchanged": true,
+  "research_readme_added_lines": 2,
+  "production_operations_this_batch": false,
+  "subagents_used": false
+}

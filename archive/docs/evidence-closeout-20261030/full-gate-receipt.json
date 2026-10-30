@@ -1,0 +1,15 @@
+{
+  "tested_commit": "74d427daa41867e8dd8cf02d95a095992e04a9f2",
+  "command": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic_s": 89.904,
+  "data_dir": "/mnt/d/XNLH/scratch/evidence-closeout-data",
+  "log_sha256": "322f0031e59d207480e6eaaceb0700557b7ec4d1a015889a2114c7f22ea28dfe",
+  "go_adopted_before_sha256": "3a8c2b45aa49b8a277de50c5c0fe7ab3a9a840894e8a68d40fe6690f1848da98",
+  "go_adopted_after_sha256": "3a8c2b45aa49b8a277de50c5c0fe7ab3a9a840894e8a68d40fe6690f1848da98",
+  "go_adopted_restored": true
+}

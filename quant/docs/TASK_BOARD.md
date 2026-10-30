@@ -8,7 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-DOC-20261030-EVIDENCE-CLOSEOUT | in_progress；codex 独立 | 两项研究、共享底座发布档案与当前任务状态归集；[本批核对](../../archive/docs/EVIDENCE_CLOSEOUT_CODEX_20261030.md) | 基于origin/main@4172372；不带入M1–M3源码，不操作生产，待验证与用户合入批准 |
+| T-DOC-20261030-EVIDENCE-CLOSEOUT | full_gate_passed_pending_user_merge；codex 独立 | 两项研究、共享底座发布档案与当前任务状态归集；[本批核对](../../archive/docs/EVIDENCE_CLOSEOUT_CODEX_20261030.md) | 基于origin/main@4172372；不带入M1–M3源码，不操作生产；最终13/13、直接退出0，原始材料137件同源，待用户合入批准 |
 | T-DEP-20261029-SHARED-FOUNDATION | production_deployed_records_prepared_pending_merge；codex 独立 | [17件发布与四副本收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)从b32c1c0原样归集 | 源码已合02defae、10-29已部署；本轮仅整理独立分支记录，不重复发布或删除回退 |
 | T-FEAT-20261029-MULTI-DEX-LISTINGS | M1_M2_M3_candidate_paused_not_merged；codex 独立 | 候选codex/T-FEAT-20261029-multi-dex-execution-m3@ba8fde5包含发现/独立历史/执行准备，旧候选完整门禁通过 | 尚未合入/部署；恢复前须整合已上线止损查询与DST修复并联合验证。本轮不实施或放行 |
 | T-AUD-20261030-NIGHT-REPLAY | analysis_completed_archived_pending_merge；codex 独立 | [昨晚实际池回放](../../archive/research/breakout-replay-20261029/REPORT.md)：独立门禁ACTIVE，3笔多头16:00入场/17:00 bar止损，模拟-21.05U/实盘账户-20.92U | 授权alpha副本两层SHA通过，远端暂存清理；未改模型/合main/部署；宇宙采样和成交差异保留 |
