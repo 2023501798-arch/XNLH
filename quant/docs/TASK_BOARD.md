@@ -8,6 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
+| T-AUD-20261030-NIGHT-REPLAY | analysis_completed_archived_pending_merge；codex 独立 | [昨晚实际池回放](../../archive/research/breakout-replay-20261029/REPORT.md)：独立门禁ACTIVE，3笔多头16:00入场/17:00 bar止损，模拟-21.05U/实盘账户-20.92U | 授权alpha副本两层SHA通过，远端暂存清理；未改模型/合main/部署；宇宙采样和成交差异保留 |
 | T-AUD-20261030-BACKTEST-STOP-REVIEW | analysis_completed_archived_pending_merge；codex 独立 | [只读历史核查](../../archive/research/backtest-stop-review-20261030/REPORT.md)：固定实验截止日前76笔；最长6连亏、15固定止损/7当根、同刻双止损、两期门禁零交易；没有完全相同的同刻三笔全亏 | user要求核对回测；独立SQL/Python计数与只读SHA保持；参数相同但旧门禁/费用/1H成交粒度不等于昨晚精确重放；无后续盲测/生产/模型改动/子代理 |
 | T-FIX-20261030-LIVE-TRADE-LOSS-LEDGER | merged_main_and_production_deployed_verified；codex 独立 | [事故与发布收据](../../archive/docs/LIVE_TRADE_LOSS_LEDGER_INCIDENT_CODEX_20261030.md)：real a12c54b2/PID2989310已发布；00:44:53三笔真实止损自动补账，四副本核验20→23、连亏0→3、pending3→0，两次后检不重复 | user明确“部署”后本轮再确认“合入吧”；原完整13/13/Rust593通过；只停启real、资金764.841172/FLAT0/熔断与Gate保持；旧件回退留存、远端暂存已清；本批快进合入main；模型保持，未启用子代理 |
 | T-AUD-20261029-PROFILES-U3 | full_gate_passed_pending_user_merge；codex 独立 | [U3调查与计划](../../archive/docs/STRATEGY_PROFILES_U3_PLAN_CODEX_20261029.md)：三种profile/实际构造入参、Flask/Go真实路由与共享JS来源传递已核；[U3实施](../../archive/docs/STRATEGY_PROFILES_U3_IMPLEMENTATION_CODEX_20261029.md)：18件按计划接入；79项Python、Go全包/race/vet、Rust334项及参数审计通过 | user已明确“开始执行”，固定2e6156e完整13/13、769通过/5跳过、直接0；参数/签名/时钟保持，不连接生产、不启用子代理，U1/U2继续保留待合 |
