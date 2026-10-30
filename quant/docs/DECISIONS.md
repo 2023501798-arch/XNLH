@@ -1,9 +1,25 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-10-30（止损漏账修复real已发布并核验，本批获准合入主干，codex）
+> 最后更新: 2026-10-30（美股突破信号冬夏令时自适应已发布上线并合入主干，agy）
 
-## 2026-10-30（真实止损漏账事故发布）
+## 2026-10-30（美股突破信号冬夏令时自适应发布与真实止损漏账事故发布）
+
+### [DEC-20261030-02] 美股突破信号时窗与EOD自适应冬夏令时发布（agy）
+
+- **背景**：原信号生成与EOD清仓点硬编码美股固定夏令时时窗（UTC 14-16入场，20:00 EOD）。进入冬令时（EST）后正股开盘由UTC 13:30后移至14:30，若不平移时窗，首根开盘bar将错位，导致无法捕捉突破信号且提前1小时强制平仓。
+- **批准人与时刻**：user在报备完整SHA/前基线/回退清单后明确批准“合并执行”；接令时刻约 2026-10-30 05:26:44 UTC。
+- **决策/影响**：
+  1. 美股夏令时（EDT）：开盘 13:00 UTC，入场时窗 14..=16，EOD 20:00 UTC；
+  2. 美股冬令时（EST）：自动平移至开盘 14:00 UTC，入场时窗 15..=17，EOD 21:00 UTC；
+  3. Python 与 Rust 物理同源，前端面板 JS 动态识别冬夏令时并同步至 Go 静态资源；韩股时窗（0..=6，入场 1-3，EOD 6）保持不变。
+- **验证**：Python/Rust冬令时单测全通，前端时钟24项单测全通，Rust 335项单测全通，本地全量门禁 `code_check.py --full` 13/13 PASS，双引擎对账 0 discrepancies。
+- **部署与上线结果**：
+  - 代码提交 `22b0b02` 快进合入 `main`；
+  - 生产二进制 `/opt/xnlh/bin/xnlh-real` 备份为 `xnlh-real.bak-20261030`，经 gzip+scp 校验 sha256 替换为 `f288a940c2136f6b49a4da1a72ecf992911d0e93264bfe57401c8e2a0d403b56`；
+  - 面板静态文件 `panel.js` 与 Python 模块同步，`xnlh-real`（新 PID 2994416）与 `xnlh-dashboard` 重启成功；
+  - 首个节拍 05:30:28 UTC 正常输出 `Equity: $755.41 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%`，WS 及实时事件监听 ACTIVE。
+- **留底/回滚**：`/opt/xnlh/bin/xnlh-real.bak-20261030` 留存；回滚命令 `ssh xnlh-aliyun "cp /opt/xnlh/bin/xnlh-real.bak-20261030 /opt/xnlh/bin/xnlh-real && systemctl restart xnlh-real xnlh-dashboard"`。
 
 ### [DEC-20261030-01] 发布订单查询用途修复，由引擎自动恢复真实止损账目（codex）
 
