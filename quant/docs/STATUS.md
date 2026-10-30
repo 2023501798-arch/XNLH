@@ -5,7 +5,7 @@
 
 ## 当前已核生产锚点（2026-10-30）
 
-- real：a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9，PID2989310、active/running、NRestarts0；00:44:41 UTC启动，00:47:00再核。构建源3d5803b，部署从ee87963候选执行，代码与本次记录尚未合main。
+- real：a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9，PID2989310、active/running、NRestarts0；00:44:41 UTC启动，00:47:00再核。构建源3d5803b，部署从ee87963候选执行，user已明确批准本批代码与部署记录快进合入main；受测业务源码保持。
 - 真实事故恢复：00:44:53 UTC三笔止损自动补记；两份后检均23笔、连亏3、pending0；最新副本00:46:28 UTC权益764.841172、FLAT0仓，峰值/熔断/Gate原值保持。
 - dashboard2976648与collector2976573保持；ops a7068e7c…、app8536ae14…、panel35d4f3a5…保持。线上未认证401；未执行线上认证财务API。
 - 回退留底 /opt/xnlh/backup/deploy-live-ledger-3d5803b/，本批远端暂存已清。部署记录、SHA、真实金额和副本时效边界见[事故发布收据](../../archive/docs/LIVE_TRADE_LOSS_LEDGER_INCIDENT_CODEX_20261030.md#6-已授权生产部署与真实恢复2026-10-30)。
