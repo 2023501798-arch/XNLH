@@ -3,7 +3,16 @@
 > 更新：2026-10-30；维护者 codex。本页是带时点的事实快照，不是实时状态接口。
 > 工作见 [TASK_BOARD](TASK_BOARD.md)，职责见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
 
-## 当前已核生产锚点（2026-10-30）
+## 当前已核生产锚点（2026-10-30 05:52 UTC）
+
+- 主干业务22b0b02、发布记录4172372；常规美股参考/触发bar/EOD按日期切换冬夏时窗，见[DEC-20261030-02](DECISIONS.md)。
+- 本会话05:52:14 UTC只读SSH复核：real PID2994416、active/running、NRestarts0；磁盘与/proc/2994416/exe均为f288a940c2136f6b49a4da1a72ecf992911d0e93264bfe57401c8e2a0d403b56。
+- 线上signal_builder.py为0310b780fa620d95b69a3c912f898833247bd05fa1a9287f358242f1fd5ba8f2；panel.js为c1dcb814db9d9f870697069e895432c667d048d18a1e8958e70f78a5c1bbee22，与22b0b02 Git blob相同。
+- 05:51:53 UTC日志心跳755.41/0仓。只是日志读数；本批未取数据库副本，不将先前764.841172或连亏3当当前财务核验值。dashboard仅按4172372保留已重启记录，本次没有独立重新核对其PID。
+- 当前real回退原件按发布记录为/opt/xnlh/bin/xnlh-real.bak-20261030；更早备份按各批来源保留，不能将旧批回退当作当前完整回退。
+- [共享底座10-29执行收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)证明U1/U2/U3已发布；以下旧PID/SHA/权益均按各自时点解释。
+
+## 事故恢复时点锚点（2026-10-30 00:47 UTC，历史）
 
 - real：a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9，PID2989310、active/running、NRestarts0；00:44:41 UTC启动，00:47:00再核。构建源3d5803b，部署从ee87963候选执行，user已明确批准本批代码与部署记录快进合入main；受测业务源码保持。
 - 真实事故恢复：00:44:53 UTC三笔止损自动补记；两份后检均23笔、连亏3、pending0；最新副本00:46:28 UTC权益764.841172、FLAT0仓，峰值/熔断/Gate原值保持。

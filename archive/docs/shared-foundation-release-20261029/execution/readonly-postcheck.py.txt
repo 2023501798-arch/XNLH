@@ -1,0 +1,48 @@
+import datetime,importlib.util,json,socket,sqlite3,subprocess,sys
+from pathlib import Path
+root=Path('/opt/xnlh')
+def blocked(*a,**k):raise AssertionError('verification must not access network or database')
+socket.socket.connect=blocked;socket.getaddrinfo=blocked;sqlite3.connect=blocked
+sys.path[:0]=[str(root/'quant'),str(root)]
+from backtest.presets import get_profile,assert_real_params_hash,REAL_PARAM_HASH
+import backtest.presets as presets
+assert Path(presets.__file__).resolve()==root/'quant/backtest/presets.py'
+assert_real_params_hash()
+assert get_profile('research_default')['engine']['fee_taker']==.0005
+assert get_profile('selection_hl')['engine']['fee_taker']==.000086
+def load(name,path):
+ spec=importlib.util.spec_from_file_location(name,path)
+ m=importlib.util.module_from_spec(spec);sys.modules[name]=m;spec.loader.exec_module(m);return m
+calendar=load('verify_calendar',root/'quant/config/market_calendar.py')
+row=calendar.session_schedule('US',datetime.date(2026,11,2))
+assert row['open_utc']=='2026-11-02 14:30:00' and row['engine_eod_utc']=='2026-11-02 21:00:00'
+symbols=load('verify_symbols',root/'quant/hl/symbols.py')
+resolver=symbols.SymbolResolver(meta_path='/tmp/xnlh-shared-foundation-fbe4a2c-20261029/no-meta-present.json')
+cases=json.loads((root/'contracts/asset-identity.cases.json').read_text())['normalization']
+for case in cases:assert resolver.from_hl_symbol(case['input'])==case['canonical'],case
+start=subprocess.check_output(['systemctl','show','xnlh-market-collector','--property=ExecMainStartTimestamp','--value'],text=True).strip()
+started=datetime.datetime.strptime(start,'%a %Y-%m-%d %H:%M:%S %Z').replace(tzinfo=datetime.timezone.utc).timestamp()
+samples={}
+for name in ['market_data','trades']:
+ directory=root/'data'/name
+ paths=[p for p in directory.rglob('*.jsonl.gz') if p.is_file()] if directory.is_dir() else []
+ fresh=[p for p in paths if p.stat().st_mtime>=started]
+ latest=max(paths,key=lambda p:p.stat().st_mtime) if paths else None
+ samples[name]={'files':len(paths),'updated_after_collector_start':len(fresh),
+ 'latest_path':str(latest.relative_to(root)) if latest else None,
+ 'latest_utc':datetime.datetime.fromtimestamp(latest.stat().st_mtime,datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S') if latest else None}
+ assert fresh,'no new collector sample: '+name
+log=root/'data/logs/trading.log'
+with log.open('rb') as f:
+ f.seek(max(0,log.stat().st_size-65536));text=f.read().decode(errors='replace')
+marker='[Config] Single Source of Truth Param Hash:'
+offset=text.rfind(marker);assert offset>=0
+boot=text[offset:]
+errors=[line for line in boot.splitlines() if any(t in line for t in ['ERROR','panicked','panic:','certificate verify failed','invalid peer certificate'])]
+assert not errors,errors
+heartbeats=[line for line in boot.splitlines() if '[Heartbeat]' in line]
+assert heartbeats
+print(json.dumps({'checked_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
+ 'calendar_open':row['open_utc'],'engine_eod':row['engine_eod_utc'],'normalization_cases':len(cases),
+ 'param_hash':REAL_PARAM_HASH,'profiles_match':True,'samples':samples,'last_heartbeat':heartbeats[-1],
+ 'boot_errors':errors,'verification_database_access':False,'verification_credentials_access':False},ensure_ascii=False))

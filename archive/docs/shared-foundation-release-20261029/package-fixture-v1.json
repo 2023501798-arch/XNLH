@@ -1,0 +1,8 @@
+{
+  "result": "failed before archive construction or upload",
+  "error": "target metadata drift: quant/config/market_calendar.py",
+  "cause": "private fixture requested cloud mode 0775 on the Windows-mounted workspace; observed local metadata differs",
+  "server_access": "read-only baseline only",
+  "server_writes": false,
+  "change": "construct synthetic fixture expectations from actual local stat; retain production manifest and metadata guards"
+}

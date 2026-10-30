@@ -1,0 +1,14 @@
+{
+  "utc": "2026-10-30 03:35:12",
+  "directory": "/tmp/xnlh-oct29-gate-ap3cqdz_",
+  "files": {
+    "alpha_os.db": {
+      "size": 122396672,
+      "sha256": "e4313cfaf6c998dda9a96a6558c6a186187c5b6a770540ccdebda989b9f40193"
+    },
+    "alpha_os.db.gz": {
+      "size": 28467964,
+      "sha256": "eefa2a12577fdafc928e8b775e176a0b01052b311f08d1db31035c20381be371"
+    }
+  }
+}

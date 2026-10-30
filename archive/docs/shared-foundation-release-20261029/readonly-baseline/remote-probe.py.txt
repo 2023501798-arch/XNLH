@@ -1,0 +1,72 @@
+
+import datetime,hashlib,json,os,re,subprocess,urllib.request,urllib.error
+from pathlib import Path
+root=Path('/opt/xnlh')
+names=['contracts/manifest.json','contracts/market-calendar.rules.json','contracts/market-calendar.sessions.json',
+'contracts/asset-identity.rules.json','contracts/asset-identity.cases.json',
+'contracts/strategy-profiles.rules.json','contracts/strategy-profiles.cases.json',
+'quant/config/market_calendar.py','quant/hl/symbols.py','quant/backtest/presets.py',
+'quant/backtest/strategy_profiles_generated.py','quant/universe/rolling_engine.py',
+'quant/trading/strategy_config.py','quant/dashboard/app.py','quant/dashboard/static/js/panel.js',
+'bin/xnlh-real','bin/xnlh-ops','quant/config/market_calendar.rules.json','quant/config/market_calendar.sessions.json']
+files={}
+for name in names:
+ p=root/name
+ try:
+  if p.is_symlink():files[name]={'exists':p.exists(),'symlink':True};continue
+  if not p.exists():files[name]={'exists':False};continue
+  st=p.stat()
+  if not p.is_file():files[name]={'exists':True,'regular':False};continue
+  files[name]={'exists':True,'regular':True,'symlink':False,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),
+   'bytes':st.st_size,'mode':st.st_mode&0o777,'uid':st.st_uid,'gid':st.st_gid}
+ except OSError as e:files[name]={'error':str(e)}
+services={}
+for unit in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:
+ argv=['systemctl','show',unit,'--property=MainPID,ActiveState,SubState,NRestarts,ExecMainStartTimestamp,ExecMainStatus,Result,FragmentPath,TimeoutStopUSec,ControlGroup']
+ p=subprocess.run(argv,text=True,capture_output=True,timeout=8)
+ obj=dict(x.split('=',1) for x in p.stdout.splitlines() if '=' in x)
+ obj['show_returncode']=p.returncode
+ fragment=obj.get('FragmentPath')
+ if fragment:
+  unit_path=Path(fragment)
+  if unit_path.is_file():obj['unit_file_sha256']=hashlib.sha256(unit_path.read_bytes()).hexdigest()
+ raw=subprocess.check_output(['systemctl','show',unit,'--property=ExecStart','--value'],text=True,timeout=8).strip()
+ # systemd includes mutable PID/timestamps around argv; only bind the actual command declaration.
+ argv_match=re.search(r'argv\[\]=(.*?)(?:\s+;\s|$)',raw)
+ obj['exec_argv_sha256']=hashlib.sha256((argv_match.group(1) if argv_match else raw).encode()).hexdigest()
+ services[unit]=obj
+pid=services['xnlh-real'].get('MainPID','0')
+running={}
+if pid!='0':
+ exe=Path('/proc')/pid/'exe'
+ try:running={'pid':pid,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest()}
+ except OSError as e:running={'error':str(e)}
+log=root/'data/logs/trading.log'
+logs=[]
+if log.is_file():
+ with log.open('rb') as f:
+  f.seek(max(0,log.stat().st_size-262144))
+  lines=f.read().decode(errors='replace').splitlines()
+ for token in ['[Heartbeat]','[Gate]','[Config] Single Source','[FeedSync]']:
+  hits=[line for line in lines if token in line]
+  if hits:logs.append(hits[-1])
+ try:log_mtime=datetime.datetime.fromtimestamp(log.stat().st_mtime,datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+ except OSError:log_mtime=None
+else:log_mtime=None
+proc=subprocess.check_output(['ps','-eo','pid=,etimes=,comm=,args='],text=True,timeout=8)
+jobs=[]
+for line in proc.splitlines():
+ parts=line.strip().split(None,3)
+ if len(parts)!=4:continue
+ process_id,age,comm,args=parts
+ if comm in ['xnlh-ops'] or ('run_daily' in args and comm in ['python','python3']):
+  jobs.append({'pid':process_id,'age_seconds':age,'command':comm,'run_daily':'run_daily' in args})
+try:
+ response=urllib.request.urlopen('http://127.0.0.1:5002/static/js/panel.js',timeout=6)
+ status=response.status;response.close()
+except urllib.error.HTTPError as e:status=e.code
+except Exception as e:status=str(e)
+print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
+'files':files,'services':services,'real_running':running,'log_tail_selected':logs,'trading_log_mtime':log_mtime,
+'active_jobs':jobs,'unauthenticated_static_status':status,'database_read':False,
+'financial_baseline':'not_read_pending_batch_backup_authorization'}))

@@ -1,0 +1,44 @@
+from pathlib import Path
+import sqlite3,json,hashlib,datetime,math
+ROOT=Path('/mnt/d/XNLH');OUT=ROOT/'archive/docs/shared-foundation-release-20261029/execution/db-before'
+db=ROOT/'scratch/deploy-shared-foundation-fbe4a2c-20261029/baseline/trading_log_before.db'
+before=hashlib.sha256(db.read_bytes()).hexdigest()
+with sqlite3.connect(db.as_uri()+'?mode=ro&immutable=1',uri=True) as c:
+ c.row_factory=sqlite3.Row
+ integrity=[list(row) for row in c.execute('PRAGMA integrity_check')];assert integrity==[['ok']]
+ equity=[dict(row) for row in c.execute('SELECT * FROM equity ORDER BY ts DESC LIMIT 5')]
+ assert len(equity)==5
+ parse=lambda ts:datetime.datetime.strptime(ts,'%Y-%m-%d %H:%M:%S').replace(tzinfo=datetime.timezone.utc)
+ for row in equity:
+  parse(row['ts']);assert all(math.isfinite(row[k]) for k in ['equity','capital'])
+ intervals=[(parse(equity[i]['ts'])-parse(equity[i+1]['ts'])).total_seconds() for i in range(4)]
+ positions=[dict(row) for row in c.execute('SELECT * FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots) ORDER BY id')]
+ states=dict(c.execute('SELECT key,value FROM shadow_state'))
+ required=['peak_equity','kill_switch_stopped','kill_switch_reason','consecutive_losses',
+ 'capital','day_start_equity','daily_anchor_day','exposure_pct','breadth_gate_state']
+ assert all(k in states for k in required)
+ state={k:states[k] for k in required}
+ gate=json.loads(state['breadth_gate_state']);parse(gate['asof'])
+ prefixes=['entry_inflight_','sl_inflight_','pending_sl_cancel_','sl_cloid_','pending_fill_',
+ 'entry_time_','entry_px_','entry_sz_','entry_trade_id_','sl_pct_','sl_px_','peak_']
+ # global peak_equity is a risk baseline, not an orphan per-instrument peak.
+ keys=[key for key in states if key!='peak_equity' and any(key.startswith(p) for p in prefixes)]
+ latest=[dict(row) for row in c.execute('SELECT ts,trade_id,symbol,exit_time,exit_type FROM trades ORDER BY ts DESC LIMIT 1')]
+ counts={name:c.execute('SELECT COUNT(*) FROM '+name).fetchone()[0] for name in [
+ 'trades','account_cost_heads','account_cost_revisions','account_cost_claims','account_evidence_batches','account_evidence_events']}
+ pools=[dict(row) for row in c.execute('SELECT * FROM pool_symbols ORDER BY symbol')]
+ flat=len(positions)==1 and positions[0]['symbol']=='__FLAT__' and positions[0]['size']==0 and positions[0]['notional']==0
+ eligible=flat and equity[0]['positions']==0 and not keys and state['kill_switch_stopped']=='0'
+ record={'backup_completed_utc':json.loads((OUT/'remote-hashes.json').read_text())['completed_utc'],
+ 'source_db_sha256':before,'open_mode':'ro&immutable=1','integrity_check':integrity,
+ 'equity_latest_five':equity,'equity_intervals_seconds':intervals,'latest_full_position_batch':positions,
+ 'shadow_state':state,'breadth_gate':gate,'pending_or_orphan_keys':keys,
+ 'checked_pending_prefixes':prefixes,'latest_trade':latest,'counts':counts,'pool_symbols':pools,
+ 'ledger_flat':flat,'preflight_ledger_eligible':eligible,'exchange_live_orders_verified':False,
+ 'financial_risk_c09_changed':False}
+after=hashlib.sha256(db.read_bytes()).hexdigest();assert after==before
+record['copy_hash_unchanged_after_inspection']=True
+(OUT/'financial-baseline.json').write_text(json.dumps(record,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps({k:record[k] for k in ['backup_completed_utc','equity_latest_five','equity_intervals_seconds',
+ 'shadow_state','breadth_gate','pending_or_orphan_keys','preflight_ledger_eligible','exchange_live_orders_verified']},ensure_ascii=False,indent=2))
+assert eligible,'ledger no longer meets release guard'

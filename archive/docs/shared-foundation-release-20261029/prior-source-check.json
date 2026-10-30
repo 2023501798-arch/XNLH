@@ -1,0 +1,30 @@
+{
+  "quant/config/market_calendar.py": {
+    "remote_sha": "c4f5ba00eb2435ed83d2c17c890c82bb014aeaa6807a3fd70b6c5f9b662a86a4",
+    "prior_main_sha": "c4f5ba00eb2435ed83d2c17c890c82bb014aeaa6807a3fd70b6c5f9b662a86a4"
+  },
+  "quant/hl/symbols.py": {
+    "remote_sha": "d3b4610b321eac729ca9da38f5173c430429c2e30abb91e2a00c341e4ae5aca0",
+    "prior_main_sha": "d3b4610b321eac729ca9da38f5173c430429c2e30abb91e2a00c341e4ae5aca0"
+  },
+  "quant/backtest/presets.py": {
+    "remote_sha": "dc4e44af0b0d1603e70a898c43fc64b58b6ae3033e3901d190077183b6376661",
+    "prior_main_sha": "dc4e44af0b0d1603e70a898c43fc64b58b6ae3033e3901d190077183b6376661"
+  },
+  "quant/universe/rolling_engine.py": {
+    "remote_sha": "3c55f5646e1e67b222fe612e494f4e9f7b547fb6e18c55627748b7c95db64377",
+    "prior_main_sha": "3c55f5646e1e67b222fe612e494f4e9f7b547fb6e18c55627748b7c95db64377"
+  },
+  "quant/trading/strategy_config.py": {
+    "remote_sha": "28202e882caecc2cc8d912cc530d41ec3225f6857b12b452bab7c71e29f34373",
+    "prior_main_sha": "28202e882caecc2cc8d912cc530d41ec3225f6857b12b452bab7c71e29f34373"
+  },
+  "quant/dashboard/app.py": {
+    "remote_sha": "2f230ad2e92e9d0d7462827ebc27480794e290faac3e43c6391d6c9b5b854fa9",
+    "prior_main_sha": "2f230ad2e92e9d0d7462827ebc27480794e290faac3e43c6391d6c9b5b854fa9"
+  },
+  "quant/dashboard/static/js/panel.js": {
+    "remote_sha": "57def7d201f1b1becbde5e0700b6a29e68f1e90c1754f893a98e0b1ef6f8a952",
+    "prior_main_sha": "57def7d201f1b1becbde5e0700b6a29e68f1e90c1754f893a98e0b1ef6f8a952"
+  }
+}

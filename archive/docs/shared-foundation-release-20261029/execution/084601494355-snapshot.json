@@ -1,0 +1,23 @@
+{
+  "argv": [
+    "scp",
+    "-O",
+    "-C",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=12",
+    "-o",
+    "ServerAliveInterval=8",
+    "-o",
+    "ServerAliveCountMax=2",
+    "-o",
+    "ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p",
+    "xnlh-aliyun:/tmp/xnlh-shared-foundation-fbe4a2c-20261029/snapshots/trading_log_after.db.gz",
+    "/mnt/d/XNLH/scratch/deploy-shared-foundation-fbe4a2c-20261029/baseline/trading_log_after.db.gz"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic": 7.153035337999995,
+  "stdout": "",
+  "stderr": ""
+}

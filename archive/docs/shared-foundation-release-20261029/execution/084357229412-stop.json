@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=12",
+    "-o",
+    "ServerAliveInterval=8",
+    "-o",
+    "ServerAliveCountMax=2",
+    "-o",
+    "ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p",
+    "xnlh-aliyun",
+    "sudo -n python3 -B - stop xnlh-real"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic": 4.862320103000002,
+  "stdout": "{\"unit\": \"xnlh-real\", \"state\": {\"MainPID\": \"0\", \"Result\": \"success\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Sun 2026-10-25 05:09:37 UTC\", \"ControlGroup\": \"\", \"ActiveState\": \"inactive\", \"SubState\": \"dead\"}}\n",
+  "stderr": ""
+}

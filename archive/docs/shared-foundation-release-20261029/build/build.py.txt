@@ -1,0 +1,88 @@
+import concurrent.futures,datetime,gzip,hashlib,json,os,shutil,subprocess,tempfile,time
+from pathlib import Path
+ROOT=Path('/mnt/d/XNLH')
+SOURCE='fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776'
+OUT=ROOT/'archive/docs/shared-foundation-release-20261029/build'
+PACKET=ROOT/'scratch/deploy-shared-foundation-fbe4a2c-20261029'
+assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()==SOURCE
+assert not subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True)
+assert not subprocess.check_output(['git','diff',SOURCE],cwd=ROOT)
+OUT.mkdir(parents=True,exist_ok=False)
+PACKET.mkdir(parents=True,exist_ok=False)
+(OUT/'build.py.txt').write_text(Path(__file__).read_text())
+gate=ROOT/'archive/docs/strategy-profiles-u3-20261029/full-gate-v1/business-fingerprints.json'
+for name,digest in json.loads(gate.read_text()).items():
+ assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==digest,name
+sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()
+go_prior=sha(ROOT/'quant-go/bin/xnlh-ctl')
+commands=[
+ ('rust',['cargo','build','--offline','--locked','--release','-p','xnlh-real','-p','xnlh-ops'],ROOT/'quant-rs'),
+ ('go',['go','build','-buildvcs=false','-trimpath','-ldflags=-s -w','-o',str(PACKET/'xnlh-ctl'),'./cmd/xnlh-ctl'],ROOT/'quant-go'),
+]
+def capture(item):
+ name,argv,cwd=item;t=time.monotonic()
+ with gzip.open(OUT/(name+'.log.gz'),'wb') as log:
+  p=subprocess.Popen(argv,cwd=cwd,env=dict(os.environ,GOTOOLCHAIN='local'),stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+  h=hashlib.sha256()
+  for line in iter(p.stdout.readline,b''):
+   h.update(line);log.write(line)
+  rc=p.wait()
+ receipt={'source_commit':SOURCE,'argv':argv,'cwd':str(cwd),'proc_returncode':rc,'elapsed_monotonic_seconds':time.monotonic()-t,'raw_log_sha256':h.hexdigest()}
+ (OUT/(name+'.json')).write_text(json.dumps(receipt,indent=2)+'\n')
+ print(name,rc,receipt['elapsed_monotonic_seconds'],flush=True)
+ return rc
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+ results=list(pool.map(capture,commands))
+assert results==[0,0],results
+payload=PACKET/'payload'
+files=[
+ 'contracts/manifest.json','contracts/market-calendar.rules.json','contracts/market-calendar.sessions.json',
+ 'contracts/asset-identity.rules.json','contracts/asset-identity.cases.json',
+ 'contracts/strategy-profiles.rules.json','contracts/strategy-profiles.cases.json',
+ 'quant/config/market_calendar.py','quant/hl/symbols.py','quant/backtest/presets.py',
+ 'quant/backtest/strategy_profiles_generated.py','quant/universe/rolling_engine.py',
+ 'quant/trading/strategy_config.py','quant/dashboard/app.py','quant/dashboard/static/js/panel.js',
+]
+manifest={}
+for name in files:
+ target=payload/name;target.parent.mkdir(parents=True,exist_ok=True)
+ raw=subprocess.check_output(['git','show',SOURCE+':'+name],cwd=ROOT)
+ assert raw==(ROOT/name).read_bytes(),name
+ target.write_bytes(raw);target.chmod(0o644)
+ manifest[name]={'sha256':sha(target),'bytes':target.stat().st_size,'mode':420,'source':'git blob '+SOURCE}
+for binary in ['xnlh-real','xnlh-ops']:
+ target=payload/'bin'/binary;target.parent.mkdir(parents=True,exist_ok=True)
+ source=ROOT/'quant-rs/target/release'/binary
+ shutil.copyfile(source,target);target.chmod(0o755)
+ manifest['bin/'+binary]={'sha256':sha(target),'bytes':target.stat().st_size,'mode':493,'source':'cargo release '+SOURCE}
+ with (target.parent/(binary+'.gz')).open('wb') as f:f.write(gzip.compress(target.read_bytes(),mtime=0))
+manifest['local:xnlh-ctl']={'sha256':sha(PACKET/'xnlh-ctl'),'bytes':(PACKET/'xnlh-ctl').stat().st_size,'source':'go build '+SOURCE}
+# --help exits at Cli::parse before AppConfig::load; dry run then proves isolated initialization.
+assert not Path('/opt/xnlh/.env').exists(),'local cloud-looking dotenv must be hidden before smoke'
+smoke=PACKET/'smoke';smoke.mkdir()
+env={'PATH':os.environ['PATH'],'TMPDIR':str(smoke),'XNLH_DATA_DIR':str(smoke/'data'),
+     'XNLH_ALPHA_DB':str(smoke/'data/alpha_os.db'),'DRY_RUN':'1','XNLH_ALLOW_DEFAULT_POOL':'1'}
+smoke_commands=[
+ ['unshare','-Urnm','--',str(payload/'bin/xnlh-real'),'--once','--dry-run'],
+ ['unshare','-Urnm','--',str(payload/'bin/xnlh-ops'),'--help'],
+ ['unshare','-Urnm','--',str(PACKET/'xnlh-ctl'),'version'],
+ ['unshare','-Urnm','--',str(PACKET/'xnlh-ctl'),'calendar','--file',str(payload/'contracts/market-calendar.sessions.json'),'--date','2026-11-02','--market','US'],
+]
+smokes=[]
+for i,argv in enumerate(smoke_commands):
+ t=time.monotonic();p=subprocess.run(argv,cwd=smoke,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
+ (OUT/f'smoke-{i}.log.gz').write_bytes(gzip.compress(p.stdout))
+ smokes.append({'argv':argv,'proc_returncode':p.returncode,'elapsed_monotonic_seconds':time.monotonic()-t,'raw_log_sha256':hashlib.sha256(p.stdout).hexdigest()})
+ assert p.returncode==0,p.stdout.decode(errors='replace')
+ if i==0:
+  assert b'bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85' in p.stdout
+  assert b'DRY RUN MODE ACTIVE' in p.stdout
+(OUT/'smoke.json').write_text(json.dumps(smokes,indent=2)+'\n')
+assert go_prior==sha(ROOT/'quant-go/bin/xnlh-ctl'),'local Go tool was unexpectedly adopted'
+assert not subprocess.check_output(['git','diff',SOURCE],cwd=ROOT),'tracked sources changed during build'
+record={'source_commit':SOURCE,'business_main':'02defae029543373289d80b304c9014b42d94b31',
+ 'git_diff_source_empty_before_after':True,'gate_fingerprints_match':True,'packet':str(PACKET),
+ 'files':manifest,'adopted_go_sha256_unchanged':go_prior,'production_access':False,
+ 'finished_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}
+(OUT/'artifacts.json').write_text(json.dumps(record,indent=2)+'\n')
+print(json.dumps(record,indent=2),flush=True)

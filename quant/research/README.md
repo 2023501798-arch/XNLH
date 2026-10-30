@@ -13,6 +13,8 @@
 | `regime_profiler.py` | 市场波动率与截面离散度画像分析 | `python quant/research/regime_profiler.py` |
 | `engineering_validation_20261024.py` | Q1 工程验证的逐轮原始日志、数字退出码和统计收据（不做策略研究） | `python quant/research/engineering_validation_20261024.py --help` |
 | `release_rebuild_validation_20261024.py` | L3 禁网 release 双环境重建和逐笔/逐 bar 对照 | `python quant/research/release_rebuild_validation_20261024.py --help` |
+| [10-29定日回放](../../archive/research/breakout-replay-20261029/REPORT.md) | 实际池、独立门禁及三笔止损，未改模型 | [复现](../../archive/research/breakout-replay-20261029/replay.py) |
+| [历史止损核查](../../archive/research/backtest-stop-review-20261030/REPORT.md) | 既有回测连亏/同轮止损/门禁空仓描述性复核，已归档 | [只读复现脚本](../../archive/research/backtest-stop-review-20261030/analyze.py) |
 | `REGISTRY.md` | 因子候选与淘汰登记册 | 只读台账 |
 | `ALPHA_CANDIDATES_SPEC.md` | 独立 Alpha 候选模型规格书 (H1~H4 冻结规格) | 规格文档 |
 

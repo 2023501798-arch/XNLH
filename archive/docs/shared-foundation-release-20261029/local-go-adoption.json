@@ -1,0 +1,12 @@
+{
+  "adopted_at_utc": "2026-10-29 08:23:23",
+  "target": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl",
+  "backup": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl.bak-shared-foundation-20261029-ea914351",
+  "old_sha256": "ea914351794e03d6266299437149baf842fb95675d07442da8edb1ed0aef7a39",
+  "new_sha256": "023a23381896fbe1b880a07700cbf0e15a495fa4e48631e3a0d4bf693f4b5ec6",
+  "source_commit": "fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+  "proc_returncode": 0,
+  "stdout": "xnlh-ctl v0.2.0-beta (XNLH \u7edf\u4e00\u5916\u6d4b\u4e0e\u65e5\u5e38\u8fd0\u7ef4\u63a7\u5236\u53f0)\n",
+  "stderr": "",
+  "production_access": false
+}

@@ -1,0 +1,34 @@
+[
+  {
+    "case": "old",
+    "passed": true
+  },
+  {
+    "case": "new",
+    "passed": true
+  },
+  {
+    "case": "mixed",
+    "passed": true
+  },
+  {
+    "case": "target_drift",
+    "passed": true
+  },
+  {
+    "case": "backup_drift",
+    "passed": true
+  },
+  {
+    "case": "symlink",
+    "passed": true
+  },
+  {
+    "case": "traversal",
+    "passed": true
+  },
+  {
+    "case": "metadata_drift",
+    "passed": true
+  }
+]

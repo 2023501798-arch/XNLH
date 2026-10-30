@@ -1,0 +1,12 @@
+{
+  "unit": "xnlh-dashboard",
+  "state": {
+    "MainPID": "2976648",
+    "Result": "success",
+    "NRestarts": "0",
+    "ExecMainStartTimestamp": "Thu 2026-10-29 08:45:05 UTC",
+    "ControlGroup": "/system.slice/xnlh-dashboard.service",
+    "ActiveState": "active",
+    "SubState": "running"
+  }
+}

@@ -1,0 +1,365 @@
+{
+  "release": "shared-foundation-fbe4a2c-20261029",
+  "source_commit": "fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+  "business_main": "02defae029543373289d80b304c9014b42d94b31",
+  "root": "/opt/xnlh",
+  "remote_tmp": "/tmp/xnlh-shared-foundation-fbe4a2c-20261029",
+  "remote_backup": "/opt/xnlh/backup/shared-foundation-fbe4a2c-20261029",
+  "files": {
+    "contracts/manifest.json": {
+      "prior": {
+        "exists": false
+      },
+      "target": {
+        "sha256": "13feadf7e5bdac2ad639daec2fd766997eea9b49178b26bc71e9ab390db5a29f",
+        "bytes": 5635,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "contracts/market-calendar.rules.json": {
+      "prior": {
+        "exists": false
+      },
+      "target": {
+        "sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",
+        "bytes": 3548,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "contracts/market-calendar.sessions.json": {
+      "prior": {
+        "exists": false
+      },
+      "target": {
+        "sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3",
+        "bytes": 231158,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "contracts/asset-identity.rules.json": {
+      "prior": {
+        "exists": false
+      },
+      "target": {
+        "sha256": "3634ff77d31c209f245afdf24bace2713fbfae8a9650dc608671453df2ecfcab",
+        "bytes": 1020,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "contracts/asset-identity.cases.json": {
+      "prior": {
+        "exists": false
+      },
+      "target": {
+        "sha256": "58f82ef57d5e5c7167a76c50596af0072ecc2bcaae73fb0748e7c9b2a78c408d",
+        "bytes": 4481,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "contracts/strategy-profiles.rules.json": {
+      "prior": {
+        "exists": false
+      },
+      "target": {
+        "sha256": "2723b32349bccc2882bfb13e5bafb447ebb51eaecdb7e3e6daceef4f94fca9ab",
+        "bytes": 1507,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "contracts/strategy-profiles.cases.json": {
+      "prior": {
+        "exists": false
+      },
+      "target": {
+        "sha256": "bbc20cc371dadc61b504d71dd2ed24c68afecd7cae209733f9bdb9aa303249eb",
+        "bytes": 4628,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "quant/config/market_calendar.py": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "c4f5ba00eb2435ed83d2c17c890c82bb014aeaa6807a3fd70b6c5f9b662a86a4",
+        "bytes": 7499,
+        "mode": 509,
+        "uid": 1000,
+        "gid": 1000
+      },
+      "target": {
+        "sha256": "6ac6053d683b20a8387534323ce57fcfe071feba875da57bd4289e9ace252275",
+        "bytes": 7626,
+        "mode": 509,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "quant/hl/symbols.py": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "d3b4610b321eac729ca9da38f5173c430429c2e30abb91e2a00c341e4ae5aca0",
+        "bytes": 11807,
+        "mode": 509,
+        "uid": 1000,
+        "gid": 1000
+      },
+      "target": {
+        "sha256": "5d5cd1fa35470d180aa1991ba92438a46642a5c3b13c91d3966888359fbbc255",
+        "bytes": 14671,
+        "mode": 509,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "quant/backtest/presets.py": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "dc4e44af0b0d1603e70a898c43fc64b58b6ae3033e3901d190077183b6376661",
+        "bytes": 6651,
+        "mode": 509,
+        "uid": 1000,
+        "gid": 1000
+      },
+      "target": {
+        "sha256": "8fe9881aad67af28e456c7846460ba3fbc8c7e76046828eaa0e4eee2589f0ac0",
+        "bytes": 4808,
+        "mode": 509,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "quant/backtest/strategy_profiles_generated.py": {
+      "prior": {
+        "exists": false
+      },
+      "target": {
+        "sha256": "22aba23d58c789e7536a65b0a3d7d70dc15846322de7a03173bc9a7c4d2d08bc",
+        "bytes": 6476,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "quant/universe/rolling_engine.py": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "3c55f5646e1e67b222fe612e494f4e9f7b547fb6e18c55627748b7c95db64377",
+        "bytes": 10590,
+        "mode": 509,
+        "uid": 1000,
+        "gid": 1000
+      },
+      "target": {
+        "sha256": "8dd6a8474d0d3e01d6aeb8abdbd65c10d8b42630476dd10b6f2530bc0e8e22d6",
+        "bytes": 10416,
+        "mode": 509,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "quant/trading/strategy_config.py": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "28202e882caecc2cc8d912cc530d41ec3225f6857b12b452bab7c71e29f34373",
+        "bytes": 17572,
+        "mode": 509,
+        "uid": 1000,
+        "gid": 1000
+      },
+      "target": {
+        "sha256": "b7475f8a28a73b73992135f2fc65a7428771683d7b7b66fb238604226a80c92f",
+        "bytes": 16546,
+        "mode": 509,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "quant/dashboard/app.py": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "2f230ad2e92e9d0d7462827ebc27480794e290faac3e43c6391d6c9b5b854fa9",
+        "bytes": 90994,
+        "mode": 493,
+        "uid": 1000,
+        "gid": 1000
+      },
+      "target": {
+        "sha256": "8536ae140a2559b28a7421c489d7bd64f89bfe42ff87717602207c72adb84127",
+        "bytes": 88927,
+        "mode": 493,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "quant/dashboard/static/js/panel.js": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "57def7d201f1b1becbde5e0700b6a29e68f1e90c1754f893a98e0b1ef6f8a952",
+        "bytes": 95990,
+        "mode": 420,
+        "uid": 1000,
+        "gid": 1000
+      },
+      "target": {
+        "sha256": "35d4f3a5f04c629d93759e7c4f73dd67fe02ca0f5c0ffaccae64e8ce98d2f665",
+        "bytes": 99414,
+        "mode": 420,
+        "source": "git blob fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "bin/xnlh-real": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",
+        "bytes": 7606840,
+        "mode": 509,
+        "uid": 1000,
+        "gid": 1000
+      },
+      "target": {
+        "sha256": "aa8644abb9639f3d0d1b4b0a3b7ee7cd3c9794c743513ba81f41a852a20799e1",
+        "bytes": 7608600,
+        "mode": 509,
+        "source": "cargo release fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 1000,
+        "gid": 1000
+      }
+    },
+    "bin/xnlh-ops": {
+      "prior": {
+        "exists": true,
+        "regular": true,
+        "symlink": false,
+        "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+        "bytes": 6862776,
+        "mode": 493,
+        "uid": 0,
+        "gid": 0
+      },
+      "target": {
+        "sha256": "a7068e7c4bb78587cc84bcb6581c462a6ee9f69f9d23ed09779ff9c8b4001249",
+        "bytes": 6864440,
+        "mode": 493,
+        "source": "cargo release fbe4a2c7d80ee7e6aa02d1a295b3c28bc4167776",
+        "uid": 0,
+        "gid": 0
+      }
+    }
+  },
+  "services": {
+    "xnlh-real": {
+      "TimeoutStopUSec": "1min 30s",
+      "MainPID": "2855416",
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+      "ExecMainStatus": "0",
+      "ControlGroup": "/system.slice/xnlh-real.service",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-real.service",
+      "show_returncode": 0,
+      "unit_file_sha256": "ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee",
+      "exec_argv_sha256": "560eee971f1b9004ceb334866556a99863001f0945f519f8db423f5784da5954"
+    },
+    "xnlh-dashboard": {
+      "TimeoutStopUSec": "40s",
+      "MainPID": "2955182",
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Wed 2026-10-28 11:42:39 UTC",
+      "ExecMainStatus": "0",
+      "ControlGroup": "/system.slice/xnlh-dashboard.service",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-dashboard.service",
+      "show_returncode": 0,
+      "unit_file_sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b",
+      "exec_argv_sha256": "f79fa8c84e51a1f17cf79132ac85444a520d9946c8a614d8bdb38b8e11a9473e"
+    },
+    "xnlh-market-collector": {
+      "TimeoutStopUSec": "1min 30s",
+      "MainPID": "2955183",
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Wed 2026-10-28 11:42:39 UTC",
+      "ExecMainStatus": "0",
+      "ControlGroup": "/system.slice/xnlh-market-collector.service",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-market-collector.service",
+      "show_returncode": 0,
+      "unit_file_sha256": "7dff8ef3a465556f6a5e1da89fd7c92a91d7ec787bc859d61b3dcaeec4a41f50",
+      "exec_argv_sha256": "d58b3dd4a1b874a32934239c19eb6d2101ff80c96c6103838ce1dd3870521726"
+    }
+  },
+  "financial_baseline": "pending_separate_batch_backup_authorization",
+  "retained_legacy_calendar_files": {
+    "quant/config/market_calendar.rules.json": {
+      "exists": true,
+      "regular": true,
+      "symlink": false,
+      "sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",
+      "bytes": 3548,
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "quant/config/market_calendar.sessions.json": {
+      "exists": true,
+      "regular": true,
+      "symlink": false,
+      "sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3",
+      "bytes": 231158,
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "rollback_requires_separate_authorization": true
+}

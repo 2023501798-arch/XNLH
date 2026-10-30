@@ -1,0 +1,8 @@
+{
+  "requested_mode": "0775",
+  "actual_mode": "0o777",
+  "uid": 1000,
+  "gid": 1000,
+  "local_uid": 1000,
+  "local_gid": 1000
+}

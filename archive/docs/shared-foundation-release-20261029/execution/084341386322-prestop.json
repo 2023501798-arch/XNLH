@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=12",
+    "-o",
+    "ServerAliveInterval=8",
+    "-o",
+    "ServerAliveCountMax=2",
+    "-o",
+    "ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p",
+    "xnlh-aliyun",
+    "sudo -n python3 -B - prestop"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic": 5.293836203000001,
+  "stdout": "{\"guard\": \"passed\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2855416\", \"Result\": \"success\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Sun 2026-10-25 05:09:37 UTC\", \"ControlGroup\": \"/system.slice/xnlh-real.service\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-dashboard\": {\"MainPID\": \"2955182\", \"Result\": \"success\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-28 11:42:39 UTC\", \"ControlGroup\": \"/system.slice/xnlh-dashboard.service\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"2955183\", \"Result\": \"success\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-28 11:42:39 UTC\", \"ControlGroup\": \"/system.slice/xnlh-market-collector.service\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}}\n",
+  "stderr": ""
+}
