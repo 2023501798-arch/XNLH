@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+backup=/opt/xnlh/backup/deploy-live-ledger-3d5803b/xnlh-real
+target=/opt/xnlh/bin/xnlh-real
+stage=/opt/xnlh/bin/.xnlh-real.rollback-ledger-3d5803b
+old=aa8644abb9639f3d0d1b4b0a3b7ee7cd3c9794c743513ba81f41a852a20799e1
+new=a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9
+test "$(sha256sum "$backup" | cut -d ' ' -f1)" = "$old"
+test "$(sha256sum "$target" | cut -d ' ' -f1)" = "$new"
+pid=$(systemctl show xnlh-real -p MainPID --value)
+if test "$pid" -gt 0; then
+    test "$(sha256sum "/proc/$pid/exe" | cut -d ' ' -f1)" = "$new"
+fi
+test ! -e "$stage"
+sudo -n install -m 755 -- "$backup" "$stage"
+test "$(sha256sum "$stage" | cut -d ' ' -f1)" = "$old"
+sudo -n systemctl stop xnlh-real
+test "$(systemctl show xnlh-real -p MainPID --value)" = 0
+sudo -n mv -T -- "$stage" "$target"
+sudo -n systemctl start xnlh-real
+systemctl is-active --quiet xnlh-real
+pid=$(systemctl show xnlh-real -p MainPID --value)
+test "$pid" -gt 0
+test "$(sha256sum "/proc/$pid/exe" | cut -d ' ' -f1)" = "$old"
+test "$(sha256sum "$target" | cut -d ' ' -f1)" = "$old"

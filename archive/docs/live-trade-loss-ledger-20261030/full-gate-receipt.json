@@ -1,0 +1,30 @@
+{
+  "source_commit": "3d5803b1194e375932ca2f63971ba5382fdbf07a",
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "XNLH_DATA_DIR": "/mnt/d/XNLH/data",
+  "backends": {
+    "xnlh-real": {
+      "sha256": "a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9",
+      "size": 7609656
+    },
+    "xnlh-ops": {
+      "sha256": "cb2dc589a71a6bfc30a7076cdcdf80e1139e78717030b7cfdb914ec01e4d2f24",
+      "size": 6865528
+    },
+    "backtest-cli": {
+      "sha256": "742dd7743d2998707f760e6c635938043d8787927ef3765a885feb83a39024cf",
+      "size": 2793136
+    }
+  },
+  "adopted_go_before": "023a23381896fbe1b880a07700cbf0e15a495fa4e48631e3a0d4bf693f4b5ec6",
+  "business_diff_before": "",
+  "proc_returncode": 0,
+  "elapsed_monotonic_seconds": 237.23839285000008,
+  "adopted_go_after": "023a23381896fbe1b880a07700cbf0e15a495fa4e48631e3a0d4bf693f4b5ec6",
+  "raw_log_sha256": "e4288d0f5b3514c96acd0e75457f972e04ea32e5fd782dbeeb57d69ba49cd96f",
+  "business_diff_after": ""
+}

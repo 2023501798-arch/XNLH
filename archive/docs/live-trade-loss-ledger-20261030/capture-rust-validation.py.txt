@@ -1,0 +1,24 @@
+from pathlib import Path
+import subprocess, json, time, os, hashlib, datetime
+r=Path("/mnt/d/XNLH")
+out=r/"scratch/incident-20261030-trades"
+env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1",PYTHON_DOTENV_DISABLED="1")
+for key in ["TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_ID","XNLH_INCIDENT_READONLY_COPY"]:env.pop(key,None)
+commands=[
+["cargo","fmt","--all","--check"],
+["cargo","check","--workspace","--locked"],
+["cargo","clippy","--workspace","--locked","--","-D","warnings"],
+["cargo","test","--workspace","--locked"],
+["cargo","build","--release","--locked","--bin","xnlh-real","--bin","xnlh-ops","--bin","backtest-cli"],
+]
+rows=[]
+for i,argv in enumerate(commands):
+    log=out/f"rust-validation-{i}.log"
+    started=time.monotonic()
+    with log.open("wb") as f:
+        p=subprocess.run(argv,cwd=r/"quant-rs",env=env,stdout=f,stderr=subprocess.STDOUT)
+    row=dict(argv=argv,returncode=p.returncode,elapsed=time.monotonic()-started,log=log.name,sha256=hashlib.sha256(log.read_bytes()).hexdigest())
+    rows.append(row)
+    (out/"rust-validation.json").write_text(json.dumps(rows,indent=2))
+    print(json.dumps(row),flush=True)
+    if p.returncode:raise SystemExit(p.returncode)

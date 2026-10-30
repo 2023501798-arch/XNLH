@@ -57,4 +57,31 @@ gzip 4288784字节，SHA256 73c6374690e75f89a6ba566dc44fe6504939e2d5e7aeeb1ff782
 远端两级摘要与下载一致，integrity_check=ok，远端本批目录已删且确认CLEAN。
 原始日志、三份免签订单回报、本地副本、离线恢复复制件在ignored scratch/incident-20261030-trades，仅归档脱敏总结。
 没有连接生产写账、下单、停启服务或替换产物；本地恢复不能冒充线上已经补记。
-完整门禁与发布产物信息待本批最终验证后补记。
+## 5. 最终验证与待执行上线清单
+
+固定业务提交 3d5803b1194e375932ca2f63971ba5382fdbf07a；标准完整命令 python quant/scripts/code_check.py --full。
+13/13 PASS、真实 proc_returncode=0、236.38秒（外部单调见[直接收据](live-trade-loss-ledger-20261030/full-gate-receipt.json)）；TESTS 769 passed / 5 skipped。5项分别是3个既有种子/归档cleanup依赖和2个Node不可用的双端渲染测试，不写成覆盖通过。
+Rust整个工作区593项通过；check/clippy/fmt均通过。三个当前源码release重建通过，未把M3缓存当主干修复产物。
+[原始完整摘要](live-trade-loss-ledger-20261030/full-gate.log.gz)、[工作区验证](live-trade-loss-ledger-20261030/rust-validation.json)、[Flask离线验收](live-trade-loss-ledger-20261030/offline-dashboard-verification.json)已归档。
+受测业务指纹无变化，现用Go工具恢复到门禁前摘要；门禁源码/断言未改。
+源码按Rust评审清单集中复核，未新增契约豁免；未启用子代理，不冒充独立审阅。
+
+发布物仅计划替换 xnlh-real：
+- [发布清单](live-trade-loss-ledger-20261030/release-manifest.json)，原件7609656字节，SHA256 a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9。
+- gzip3573737字节，SHA256 a198653f6900fee9b5ab9d48f079f2c4a48723171f0145287ba1cb1a4b6d5a11，解压回环一致。
+- 本地 --help 通过，并执行了启动前参数哈希断言；新包仍在本地，未上传。
+
+同一事故授权范围内另取未覆盖初始证据的新副本；远端临时目录再度清理确认CLEAN。
+[新前基线](live-trade-loss-ledger-20261030/predeploy-baseline.json)：最新权益 2026-10-30 00:28:42 UTC，capital/equity764.841172、完整批次FLAT0仓；peak805.651642、kill0/空reason、consecutive_losses0；正常UTC跨日后day_start764.841172、anchor2026-10-30；Gate OFF/asof2026-10-29 06:00；pending仍3、trade仍20。
+00:26:36 UTC另核real active/running、PID2976505、NRestarts0，磁盘与运行摘要均 aa8644abb9639f3d0d1b4b0a3b7ee7cd3c9794c743513ba81f41a852a20799e1。
+
+待用户一并明确批准核心查询触点、快进合入及本清单执行：
+1. 合入已验收修复分支，不混入M3；执行前再断言工作树干净及业务源与上述构建一致。
+2. gzip+scp上传单个real；两层SHA和文件属性核验，同目录暂存并核验，先备份当前 aa8644ab 版本与manifest。
+3. 仅停止 xnlh-real；确认MainPID0和无残留实例，停服后复核旧摘要/资金/持仓/待核对游标，无漂移才原子替换并启动；不改unit、参数、cron，不停启面板/采集器。
+4. 验证新PID运行与磁盘摘要一致；观察既有游标自动恢复到3条exchange_sl，20→23、连亏3、pending0；核对交易时间/价/量/账本权益/风险审计、不重复、不产生手工订单。若出现新真实交易，按真实时间增量核验，不机械覆盖计数。
+5. 部署后仍用授权只读backup下载核查；日志无原entry-only错误、正常心跳；对照现有Flask只读接口（凭据未提供则不伪造认证在线核验），不手动更改生产数据库。
+6. 保留旧二进制、三份证据和回退；清理本批暂存，DECISIONS登记批准人与实际执行时刻。
+
+计划备份路径 /opt/xnlh/backup/deploy-live-ledger-3d5803b/；准备后的回滚入口为 bash /opt/xnlh/backup/deploy-live-ledger-3d5803b/rollback.sh。
+回滚脚本须先验备份旧SHA、同目录stage原子替换并只停启real；不覆盖或还原数据库。该文件尚未在服务器创建，回滚需单独授权，不能把本计划写成已部署。
