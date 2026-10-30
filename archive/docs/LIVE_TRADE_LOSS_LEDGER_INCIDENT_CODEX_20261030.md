@@ -85,3 +85,39 @@ Rust整个工作区593项通过；check/clippy/fmt均通过。三个当前源码
 
 计划备份路径 /opt/xnlh/backup/deploy-live-ledger-3d5803b/；准备后的回滚入口为 bash /opt/xnlh/backup/deploy-live-ledger-3d5803b/rollback.sh。
 回滚脚本须先验备份旧SHA、同目录stage原子替换并只停启real；不覆盖或还原数据库。该文件尚未在服务器创建，回滚需单独授权，不能把本计划写成已部署。
+
+## 6. 已授权生产部署与真实恢复（2026-10-30）
+
+用户在已报备清单后明确回复“部署”。批准人 user；原消息未提供可核实的精确秒数，不补造；本轮接令取证时刻00:39:46 UTC，实际切换见下表。
+执行的是明确批准的生产发布；没有据此自行合入main，修复与本次记录仍在同一独立分支。
+
+| 环节 | 实测 |
+|---|---|
+| 来源 | ee879633947aa8a29be9848b6d37d055dae01f3e工作树干净；与通过完整门禁/构建的3d5803b的quant-rs差分为空 |
+| 暂存 | tar/gzip及内含binary gzip/raw两层均核验；旧件备份与stage逐项复核 |
+| 停服 | 00:44:16 UTC，旧PID2976505退出，MainPID0、inactive、cgroup为空 |
+| 停服副本 | 最新权益00:43:57 UTC，764.841172/FLAT0，20笔、连亏0、pending3；仅允许正常last_query重试时间变化，执行身份/风险边界保持 |
+| 切换/启动 | 00:44:41 UTC同目录mv -T，PID2989310，active/running；磁盘与/proc/PID/exe均a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9 |
+| 首轮恢复 | 00:44:53 UTC CRWV/NBIS/AMD分别Confirmed external execution、inserted=true；独占锁、bd92ed9d参数签名、行情WS连接及360 bars同步均有日志 |
+| 首次后检 | 00:45:24 UTC副本23笔、连亏3、pending0；3条风险审计摘要逐一核验，价格/数量/真实退出时间/费用约定与离线恢复一致 |
+| 重复周期后检 | 00:46:28 UTC仍23笔、连亏3、pending0；截至00:47:02 UTC心跳正常，启动后每标的只出现一次inserted=true，无原entry-only错误 |
+| 资金与风险 | 前后capital/equity764.841172、peak805.651642、day_start764.841172、anchor2026-10-30、kill0/空reason、Gate OFF原JSON逐字段保持；无重复扣减权益 |
+| 隔离范围 | dashboard2976648、collector2976573没有停启；ops/app.py/panel.js摘要及三服务命令行签名保持；real NRestarts0 |
+| 留底与清理 | 旧二进制/manifest/rollback保留 /opt/xnlh/backup/deploy-live-ledger-3d5803b/；本批/tmp专属目录清理确认CLEAN |
+| 文件属性 | 旧real为uid/gid1000、0775，备份保留旧属性；新stage按已报备install为root:root、0755，切换后属性复核 |
+
+[切换收据](live-trade-loss-ledger-20261030/deployment/activated.json)、[最终副本核验](live-trade-loss-ledger-20261030/deployment/state-after-confirm.json)、[首轮至后检日志](live-trade-loss-ledger-20261030/deployment/post-start-trading.log.gz)与四份backup双层摘要已归档。
+四份原始DB及压缩包仅在ignored scratch留存，不提交账户数据库；下载层与远端摘要一致，所有副本integrity_check=ok。
+
+真实恢复行：
+- NBIS：2026-10-29 17:14:36 UTC，177.9→173.61，净额-7.60360455、配置手续费0.05320455。
+- AMD：2026-10-29 17:15:42 UTC，574.93→565.93，净额-4.96757022、配置手续费0.05357022。
+- CRWV：2026-10-29 17:41:12 UTC，63.975→62.287，净额-8.34139539、配置手续费0.05331539。
+以上为现行即时风险口径，真实费与资金费边界仍见第一节，不追溯替换费用政策。
+
+面板验证：线上未认证/API返回401，保留认证边界；源app.py与本地整文件摘要一致。部署后真实DB副本接入原Flask /api/trades与/api/positions均200，三笔详情/零仓正确、接口前后副本摘要不变；_get_breaker_state读取连亏3。
+没有读取生产凭据或执行线上认证API，未把本地test_client当线上浏览器验证。
+额外risk_status请求因下载副本已超过实时新鲜度窗口返回503，原样记录；没有修改时间戳或绕过新鲜度，也不据此判定线上实时库故障。
+前置核验最初在停服前因旧库尚无risk_decision_audit停下；已显式记录其不存在，部署后该表3条真实审计逐项验证，没有在旧库伪造默认表或数据。
+
+本批未手工下单、未更改Gate/风控阈值、未覆盖业务数据库、未执行回滚；实际回滚仍须另获授权。只读副本由生产SQLite backup正常生成，业务落账全部由新引擎的已有事务完成。

@@ -1,0 +1,49 @@
+{
+  "utc": "2026-10-30 00:47:00",
+  "units": {
+    "xnlh-real": {
+      "MainPID": "2989310",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Fri 2026-10-30 00:44:41 UTC",
+      "ControlGroup": "/system.slice/xnlh-real.service",
+      "ActiveState": "active",
+      "SubState": "running",
+      "cmdline_sha256": "208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "2976648",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Thu 2026-10-29 08:45:05 UTC",
+      "ControlGroup": "/system.slice/xnlh-dashboard.service",
+      "ActiveState": "active",
+      "SubState": "running",
+      "cmdline_sha256": "ada66e1222de189672b51f87fbe3515b24aa2ca90d53595cce1d0c85f957ae40"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "2976573",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Thu 2026-10-29 08:45:00 UTC",
+      "ControlGroup": "/system.slice/xnlh-market-collector.service",
+      "ActiveState": "active",
+      "SubState": "running",
+      "cmdline_sha256": "714a3f58f4c3a04ddbb8d2f67de2c08590721a667844662e8b269b81c62b7014"
+    }
+  },
+  "hashes": {
+    "/opt/xnlh/bin/xnlh-real": "a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9",
+    "/opt/xnlh/bin/xnlh-ops": "a7068e7c4bb78587cc84bcb6581c462a6ee9f69f9d23ed09779ff9c8b4001249",
+    "/opt/xnlh/quant/dashboard/app.py": "8536ae140a2559b28a7421c489d7bd64f89bfe42ff87717602207c72adb84127",
+    "/opt/xnlh/quant/dashboard/static/js/panel.js": "35d4f3a5f04c629d93759e7c4f73dd67fe02ca0f5c0ffaccae64e8ce98d2f665",
+    "running_real": "a12c54b225efcdf3fc613033df0cb83173adc4f71369a1ce5a7cb92e4c5d0cb9"
+  },
+  "binary": {
+    "mode": "0o755",
+    "uid": 0,
+    "gid": 0,
+    "size": 7609656
+  },
+  "log": {
+    "inode": 1060564,
+    "size": 11194879
+  }
+}
