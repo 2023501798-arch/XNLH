@@ -1,15 +1,23 @@
 // Real engine/SQLite regression coverage for EF-01; only the exchange boundary is mocked.
 #[derive(Clone)]
 struct EfBroker {
+    initial_equity: Option<f64>,
     inner: AuditMockBroker,
     history: Arc<std::sync::Mutex<Result<Vec<hl_client::HlFill>>>>,
+    raw_orders: Arc<std::sync::Mutex<HashMap<String, serde_json::Value>>>,
 }
 impl hl_client::Broker for EfBroker {
     async fn get_positions(&self) -> Result<Vec<HlPosition>> {
         self.inner.get_positions().await
     }
     async fn get_equity(&self) -> Result<hl_client::HlEquity> {
-        self.inner.get_equity().await
+        let mut equity=self.inner.get_equity().await?;
+        if let Some(value)=self.initial_equity {
+            equity.account_value=value;
+            equity.total_raw_usd=value;
+            equity.withdrawable=value;
+        }
+        Ok(equity)
     }
     async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
         self.inner.get_all_mids().await
@@ -38,7 +46,13 @@ impl hl_client::Broker for EfBroker {
         c: ClientOrderId,
         e: Option<hl_client::OrderQueryExpectation>,
     ) -> Result<OrderStatusQuery> {
-        self.inner.query_order_by_cloid(s, c, e).await
+        let raw = self.raw_orders.lock().unwrap().get(&c.to_hex()).cloned();
+        if let Some(raw) = raw {
+            let fills = self.get_my_trades(e.and_then(|x| x.since_ms)).await?;
+            hl_client::client::parse_order_status_and_fills(&raw, &fills, s, &c.to_hex(), e.as_ref())
+        } else {
+            self.inner.query_order_by_cloid(s, c, e).await
+        }
     }
     async fn get_my_trades(&self, _since: Option<i64>) -> Result<Vec<hl_client::HlFill>> {
         self.history
@@ -65,7 +79,9 @@ async fn ef_engine(
     let now = Utc::now();
     let conn = db::open_db(&path).unwrap();
     let b = EfBroker {
+        initial_equity: None,
         inner: AuditMockBroker::new(),
+        raw_orders: Default::default(),
         history: Arc::new(std::sync::Mutex::new(Err(anyhow::anyhow!(
             "history unknown"
         )))),
@@ -1516,4 +1532,135 @@ async fn test_reduction_full_cursor_write_failure_blocks_partial_booking() {
     assert!(e.live_exchange_sls.contains("ETH"));
     drop(e);
     let _ = std::fs::remove_file(path);
+}
+
+
+// Regression for 2026-10-29 live stops: real wire parser, durable pending cursors,
+// multi-fill execution facts, SQLite commit and a second engine instance.
+#[tokio::test]
+async fn test_live_stop_wire_recovery_three_losses_and_restart() {
+    let path = taud01_db();
+    let now = Utc.with_ymd_and_hms(2026, 10, 30, 0, 5, 0).unwrap();
+    let source = std::env::var_os("XNLH_INCIDENT_READONLY_COPY");
+    if let Some(source) = &source {
+        let source = std::path::Path::new(source).canonicalize().unwrap();
+        let allowed = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scratch/incident-20261030-trades")
+            .canonicalize().unwrap();
+        assert!(source.starts_with(allowed), "only this incident's local downloaded backup");
+        std::fs::copy(source, &path).unwrap();
+    }
+    let conn = db::open_db(&path).unwrap();
+    let protected_state = |conn: &Connection| -> Vec<(String,String)> {
+        conn.prepare("SELECT key,value FROM shadow_state WHERE key IN ('peak_equity','kill_switch_stopped','kill_switch_reason','day_start_equity','daily_anchor_day','breadth_gate_state','capital') ORDER BY key")
+            .unwrap().query_map([],|r|Ok((r.get(0)?,r.get(1)?))).unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>().unwrap()
+    };
+    let before: i64 = conn.query_row("SELECT COUNT(*) FROM trades", [], |r| r.get(0)).unwrap();
+    let entry = Utc.with_ymd_and_hms(2026, 10, 29, 16, 0, 1).unwrap();
+    let broker = EfBroker {
+        initial_equity: source.as_ref().map(|_| conn.query_row(
+            "SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1",[],|r|r.get(0)).unwrap()),
+        inner: AuditMockBroker::new(),
+        history: Arc::new(std::sync::Mutex::new(Ok(vec![]))),
+        raw_orders: Default::default(),
+    };
+    let cases = [
+        ("NBIS", 1.76, 177.9, 173.61, 589573406560_u64,
+         "0x9ca7307915f90f236ac276274aa6f097", 1793294076819_i64,
+         vec![(0.35, 849251082066008_u64), (1.41, 599472832523404_u64)]),
+        ("AMD", 0.546, 574.93, 565.93, 589573322375,
+         "0xa50068d9acaefc0f60fde16eee5285ea", 1793294142729,
+         vec![(0.546, 849391598978498)]),
+        ("CRWV", 4.91, 63.975, 62.287, 589573366404,
+         "0xddc50eba2d9a4b73d63601bd392f2067", 1793295672798,
+         vec![(4.91, 685532811428791)]),
+    ];
+    let mut wire_fills = vec![];
+    for (symbol, qty, entry_px, exit_px, oid, cloid, time, parts) in &cases {
+        broker.raw_orders.lock().unwrap().insert(cloid.to_string(), json!({
+            "status":"order","order":{"status":"filled","statusTimestamp":time,"order":{
+                "coin":format!("xyz:{symbol}"),"side":"A","limitPx":(exit_px*0.9).to_string(),
+                "sz":"0.0","origSz":qty.to_string(),"oid":oid,"timestamp":time,
+                "triggerCondition":"Triggered","isTrigger":false,"triggerPx":"0.0",
+                "children":[],"isPositionTpsl":false,"reduceOnly":true,
+                "orderType":"Stop Market","tif":"Gtc","cloid":cloid
+            }}
+        }));
+        for (part, tid) in parts {
+            wire_fills.push(hl_client::HlFill {
+                symbol:Symbol::new(*symbol), side:"sell".into(), px:*exit_px, sz:*part,
+                time_ms:*time, fee:0.0, closed_pnl:0.0, dir:"Close Long".into(),
+                oid:*oid, tid:*tid, cloid:Some(cloid.to_string()),
+            });
+        }
+        if source.is_none() {
+            save_pending_external(&conn, &PendingExternalClose {
+                symbol:Symbol::new(*symbol), entry_time:entry,
+                detected_at:Utc.timestamp_millis_opt(*time+1000).unwrap(),
+                direction:1, quantity:Quantity::new(*qty).unwrap(),
+                entry_price:Price::new(*entry_px).unwrap(),
+                stop_reference:Some(cloid.to_string()), last_query:None,
+                risk_streak_before:0, risk_row_before:0, risk_anchor_id:None,
+            }).unwrap();
+        }
+    }
+    *broker.history.lock().unwrap()=Ok(wire_fills);
+    let mut cfg=taud01_cfg();
+    cfg.dry_run=true;
+    let mut engine=RealTradingEngine::new(
+        Arc::new(broker.clone()),exit_residual_factor(),
+        crate::pool::SqliteUniversePool,conn,&cfg
+    ).await.unwrap();
+    // Initialization may perform the normal UTC day rollover.
+    let protected_before=protected_state(&engine.conn);
+    // Exercise parser rejection first, retaining every cursor and risk baseline.
+    let raw = broker.raw_orders.lock().unwrap().clone();
+    for order in broker.raw_orders.lock().unwrap().values_mut() {
+        order["order"]["order"]["reduceOnly"]=json!(false);
+    }
+    engine.reconcile_external_closes(&[],now).await.unwrap();
+    assert_eq!(engine.conn.query_row("SELECT COUNT(*) FROM trades",[],|r|r.get::<_,i64>(0)).unwrap(),before);
+    assert_eq!(load_pending_external(&engine.conn).unwrap().len(),3);
+    assert_eq!(engine.breaker.consecutive_losses,0);
+    assert!(engine.external_closes_unknown);
+    *broker.raw_orders.lock().unwrap()=raw;
+    engine.reconcile_external_closes(&[],now+chrono::Duration::seconds(31)).await.unwrap();
+    assert_eq!(engine.conn.query_row("SELECT COUNT(*) FROM trades",[],|r|r.get::<_,i64>(0)).unwrap(),before+3);
+    assert_eq!(engine.breaker.consecutive_losses,3);
+    assert!(load_pending_external(&engine.conn).unwrap().is_empty());
+    assert!(!engine.external_closes_unknown);
+    for (symbol,qty,entry_px,exit_px,_,_,time,_) in &cases {
+        let (px,net,fee,exit_time,kind):(f64,f64,f64,String,String)=engine.conn.query_row(
+            "SELECT exit_price,pnl,fee_total,exit_time,exit_type FROM trades WHERE trade_id LIKE ?1",
+            [format!("EXT_{symbol}_%")],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
+        ).unwrap();
+        let expected_fee=(entry_px+exit_px)*qty*FEE_TAKER;
+        assert!((px-exit_px).abs()<1e-9);
+        assert!((fee-expected_fee).abs()<1e-9);
+        assert!((net-((exit_px-entry_px)*qty-expected_fee)).abs()<1e-9);
+        assert_eq!(exit_time,Utc.timestamp_millis_opt(*time).unwrap().format("%Y-%m-%d %H:%M:%S").to_string());
+        assert_eq!(kind,"exchange_sl");
+        assert!(get_shadow_str(&engine.conn,&k_entry_time(symbol)).is_none());
+        println!("RECOVERED {symbol} exit={px} pnl={net:.8} fee={fee:.8} time={exit_time}");
+    }
+    assert!(broker.inner.placed_orders.lock().unwrap().is_empty(),"recovery must not place orders");
+    drop(engine);
+    let conn=db::open_db(&path).unwrap();
+    let mut restarted=RealTradingEngine::new(
+        Arc::new(broker),exit_residual_factor(),crate::pool::SqliteUniversePool,conn,&cfg
+    ).await.unwrap();
+    restarted.reconcile_external_closes(&[],now+chrono::Duration::seconds(62)).await.unwrap();
+    assert_eq!(restarted.breaker.consecutive_losses,3);
+    assert_eq!(restarted.conn.query_row("SELECT COUNT(*) FROM trades",[],|r|r.get::<_,i64>(0)).unwrap(),before+3);
+    assert_eq!(protected_state(&restarted.conn), protected_before,
+        "ledger recovery must not change monetary baselines, gate or kill-switch");
+    drop(restarted);
+    if source.is_some() {
+        // All connections are closed, including WAL checkpoints. Keep only a local
+        // recovered copy for read-only dashboard/API verification.
+        let out=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scratch/incident-20261030-trades/recovered-offline.db");
+        std::fs::copy(&path,&out).unwrap();
+        println!("RECOVERED_COPY {}",out.display());
+    }
+    std::fs::remove_file(path).unwrap();
 }

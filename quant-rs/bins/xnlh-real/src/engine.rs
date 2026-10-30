@@ -3524,6 +3524,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .map(|dt| (dt.timestamp_millis() - 60_000).max(0))
                 .ok();
             let expectation = hl_client::OrderQueryExpectation {
+                purpose: hl_client::OrderQueryPurpose::Entry,
                 direction: Some(intent.direction),
                 target_qty: Some(intent.target_qty),
                 since_ms: intent_since_ms,
@@ -4275,6 +4276,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     &p.symbol,
                     cloid,
                     Some(hl_client::OrderQueryExpectation {
+                        purpose: hl_client::OrderQueryPurpose::ReduceOnly,
                         direction: Some(-p.direction),
                         target_qty: Some(p.quantity.as_f64()),
                         since_ms: Some(p.entry_time.timestamp_millis()),

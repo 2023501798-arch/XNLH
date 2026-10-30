@@ -1,4 +1,5 @@
 use crate::config::HlConfig;
+use crate::models::OrderQueryPurpose;
 use crate::models::{
     CancelOutcome, HlEquity, HlFill, HlOpenOrder, HlPosition, OrderExecutionResult,
     OrderFillSummary, OrderIntent, OrderKind, OrderOutcome, OrderQueryExpectation,
@@ -1265,6 +1266,17 @@ impl HlClient {
     }
 
     pub async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+        if self
+            .rate_limit_cooldown_until
+            .lock()
+            .unwrap()
+            .is_some_and(|until| std::time::Instant::now() < until)
+        {
+            return Err(RateLimited {
+                source: anyhow!("frontendOpenOrders shared rate-limit cooldown active"),
+            }
+            .into());
+        }
         let master = self.config.master_address;
         let mut res = Vec::new();
         let mut errors = Vec::new();
@@ -1287,6 +1299,13 @@ impl HlClient {
             let resp = match self.post_with_retry(&payload).await {
                 Ok(r) => r,
                 Err(e) => {
+                    if is_rate_limited(&e) {
+                        // A shared account/API limit applies to the remaining DEXs too.
+                        // Never return the partial list as complete protection evidence.
+                        *self.rate_limit_cooldown_until.lock().unwrap() =
+                            Some(std::time::Instant::now() + Duration::from_secs(5));
+                        return Err(e.context("frontendOpenOrders scan stopped on rate limit"));
+                    }
                     errors.push(format!("dex={:?}: {}", dex, e));
                     continue;
                 }
@@ -2563,14 +2582,32 @@ pub fn parse_order_status_and_fills(
         }
     }
 
-    // 3. reduce_only 检查 (入场单绝不应是 reduce_only)
-    if let Some(ro) = order_obj.get("reduceOnly").and_then(|v| v.as_bool()) {
-        if ro {
+    // An entry must not reduce; an owned close must explicitly reduce.
+    // Filled stops legitimately report isTrigger=false and triggerPx=0 after triggering.
+    let purpose = expected.map(|e| e.purpose).unwrap_or_default();
+    let reduce_only = match order_obj.get("reduceOnly") {
+        Some(serde_json::Value::Bool(value)) => Some(*value),
+        None => None,
+        Some(_) => {
             return Ok(OrderStatusQuery::Unknown {
-                reason: "entry order cannot be reduceOnly".to_string(),
+                reason: "invalid reduceOnly flag".into(),
                 fills: None,
             });
         }
+    };
+    let valid_purpose = match purpose {
+        OrderQueryPurpose::Entry => reduce_only != Some(true),
+        OrderQueryPurpose::ReduceOnly => reduce_only == Some(true),
+    };
+    if !valid_purpose {
+        return Ok(OrderStatusQuery::Unknown {
+            reason: match purpose {
+                OrderQueryPurpose::Entry => "entry order cannot be reduceOnly",
+                OrderQueryPurpose::ReduceOnly => "owned close order must be reduceOnly",
+            }
+            .into(),
+            fills: None,
+        });
     }
 
     let oid = match order_obj.get("oid").and_then(|v| v.as_u64()) {
@@ -3850,6 +3887,7 @@ mod tests {
             "oid":123,"cloid":cloid,"reduceOnly":false
         }}});
         let exp_long = OrderQueryExpectation {
+            purpose: OrderQueryPurpose::Entry,
             direction: Some(1),
             target_qty: Some(10.0),
             since_ms: None,
@@ -3938,6 +3976,7 @@ mod tests {
             }
         });
         let exp = OrderQueryExpectation {
+            purpose: OrderQueryPurpose::Entry,
             direction: Some(1),
             target_qty: Some(10.0),
             since_ms: None,
@@ -3960,6 +3999,7 @@ mod tests {
     fn codex_recheck4_unknown_oid_fills_must_deduplicate() {
         let cloid = "0x11111111111111111111111111111111";
         let exp = OrderQueryExpectation {
+            purpose: OrderQueryPurpose::Entry,
             direction: Some(1),
             target_qty: Some(10.0),
             since_ms: None,
@@ -4140,6 +4180,204 @@ mod tests {
             positions_degraded: std::sync::Mutex::new(false),
             pending_dexs: std::sync::Mutex::new(vec![]),
         }
+    }
+
+    #[tokio::test]
+    async fn live_stop_open_orders_429_stops_remaining_dexs_and_obeys_cooldown() {
+        let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let captured = requests.clone();
+        let (url, handle) = run_mock_info_server(move |body| {
+            captured.lock().unwrap().push(body.clone());
+            if body.get("dex").is_some() {
+                (429, serde_json::json!({"error":"rate limited"}))
+            } else {
+                (200, serde_json::json!([]))
+            }
+        })
+        .await;
+        let mut client = create_mock_client(&url).await;
+        client.perp_dex_names = vec!["xyz".into(), "para".into(), "mkts".into(), "io".into()];
+        let error = client.get_open_orders().await.unwrap_err();
+        assert!(is_rate_limited(&error));
+        {
+            let sent = requests.lock().unwrap();
+            assert_eq!(sent.len(), 2, "must stop before the remaining DEXs");
+            assert_eq!(sent[1]["dex"], "xyz");
+        }
+        assert!(is_rate_limited(
+            &client.get_open_orders().await.unwrap_err()
+        ));
+        assert_eq!(
+            requests.lock().unwrap().len(),
+            2,
+            "cooldown must not issue another HTTP request"
+        );
+        handle.abort();
+    }
+    fn live_stop_wire_fixture(
+        buy: bool,
+    ) -> (serde_json::Value, Vec<HlFill>, OrderQueryExpectation) {
+        let cloid = "0x9ca7307915f90f236ac276274aa6f097";
+        let raw = serde_json::json!({
+            "status":"order","order":{"status":"filled","statusTimestamp":1793294076819_i64,"order":{
+                "coin":"xyz:NBIS","side":if buy {"B"} else {"A"},
+                "limitPx":"156.34","sz":"0.0","origSz":"1.76","oid":589573406560_u64,
+                "timestamp":1793294076819_i64,"triggerCondition":"Triggered","isTrigger":false,
+                "triggerPx":"0.0","reduceOnly":true,"orderType":"Stop Market","cloid":cloid
+            }}
+        });
+        let fills = vec![(0.35, 1), (1.41, 2)]
+            .into_iter()
+            .map(|(sz, tid)| HlFill {
+                symbol: Symbol::new("NBIS"),
+                side: if buy { "buy" } else { "sell" }.into(),
+                px: 173.61,
+                sz,
+                time_ms: 1793294076819,
+                fee: 0.01,
+                closed_pnl: -1.0,
+                dir: if buy { "Close Short" } else { "Close Long" }.into(),
+                oid: 589573406560,
+                tid,
+                cloid: Some(cloid.into()),
+            })
+            .collect();
+        (
+            raw,
+            fills,
+            OrderQueryExpectation {
+                purpose: OrderQueryPurpose::ReduceOnly,
+                direction: Some(if buy { 1 } else { -1 }),
+                target_qty: Some(1.76),
+                since_ms: Some(1793289601630),
+            },
+        )
+    }
+
+    #[test]
+    fn live_stop_wire_purpose_and_execution_guards() {
+        for buy in [true, false] {
+            let (raw, fills, exp) = live_stop_wire_fixture(buy);
+            let check =
+                |raw: &serde_json::Value, fills: &[HlFill], exp: Option<&OrderQueryExpectation>| {
+                    parse_order_status_and_fills(
+                        raw,
+                        fills,
+                        &Symbol::new("NBIS"),
+                        "0x9ca7307915f90f236ac276274aa6f097",
+                        exp,
+                    )
+                    .unwrap()
+                };
+            let mut duplicated = fills.clone();
+            duplicated.push(fills[0].clone());
+            match check(&raw, &duplicated, Some(&exp)) {
+                OrderStatusQuery::Filled { oid, fills } => {
+                    assert_eq!(oid, 589573406560);
+                    assert!((fills.total_sz - 1.76).abs() < 1e-9);
+                    assert!((fills.avg_px - 173.61).abs() < 1e-9, "must not use limitPx");
+                    assert_eq!(fills.fill_count, 2);
+                    assert_eq!(fills.last_fill_time_ms, Some(1793294076819));
+                }
+                other => panic!("triggered stop rejected: {other:?}"),
+            }
+            assert!(matches!(
+                check(&raw, &fills, None),
+                OrderStatusQuery::Unknown { .. }
+            ));
+            let mut entry = exp;
+            entry.purpose = OrderQueryPurpose::Entry;
+            assert!(matches!(
+                check(&raw, &fills, Some(&entry)),
+                OrderStatusQuery::Unknown { .. }
+            ));
+            for (field, value) in [
+                ("reduceOnly", serde_json::json!(false)),
+                ("reduceOnly", serde_json::json!("true")),
+                ("reduceOnly", serde_json::Value::Null),
+                ("coin", serde_json::json!("xyz:AMD")),
+                (
+                    "cloid",
+                    serde_json::json!("0x11111111111111111111111111111111"),
+                ),
+                ("side", serde_json::json!(if buy { "A" } else { "B" })),
+                ("origSz", serde_json::json!("2")),
+                ("oid", serde_json::json!(123)),
+            ] {
+                let mut bad = raw.clone();
+                bad["order"]["order"][field] = value;
+                assert!(
+                    matches!(
+                        check(&bad, &fills, Some(&exp)),
+                        OrderStatusQuery::Unknown { .. }
+                    ),
+                    "{field}"
+                );
+            }
+            let mut missing = raw.clone();
+            missing["order"]["order"]
+                .as_object_mut()
+                .unwrap()
+                .remove("reduceOnly");
+            assert!(matches!(
+                check(&missing, &fills, Some(&exp)),
+                OrderStatusQuery::Unknown { .. }
+            ));
+            assert!(matches!(
+                check(&raw, &fills[..1], Some(&exp)),
+                OrderStatusQuery::Unknown { .. }
+            ));
+            let legacy: OrderQueryExpectation =
+                serde_json::from_value(serde_json::json!({"direction":1})).unwrap();
+            assert_eq!(legacy.purpose, OrderQueryPurpose::Entry);
+        }
+    }
+
+    #[tokio::test]
+    async fn live_stop_wire_real_http_query() {
+        let (raw, fills, exp) = live_stop_wire_fixture(false);
+        let wire_fills: Vec<_> = fills
+            .iter()
+            .map(|f| {
+                serde_json::json!({
+                    "coin":"xyz:NBIS","side":"A","px":f.px.to_string(),"sz":f.sz.to_string(),
+                    "time":f.time_ms,"fee":f.fee.to_string(),"closedPnl":f.closed_pnl.to_string(),
+                    "dir":f.dir,"oid":f.oid,"tid":f.tid,"cloid":f.cloid
+                })
+            })
+            .collect();
+        let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = requests.clone();
+        let (url, handle) = run_mock_info_server(move |body| {
+            recorded.lock().unwrap().push(body.clone());
+            match body["type"].as_str().unwrap() {
+                "orderStatus" => (200, raw.clone()),
+                "userFillsByTime" => (200, serde_json::json!(wire_fills)),
+                other => panic!("unexpected HTTP request {other}"),
+            }
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let result = client
+            .query_order_by_cloid(
+                &Symbol::new("NBIS"),
+                ClientOrderId::from_hex("0x9ca7307915f90f236ac276274aa6f097").unwrap(),
+                Some(exp),
+            )
+            .await
+            .unwrap();
+        match result {
+            OrderStatusQuery::Filled { fills, .. } => {
+                assert!((fills.avg_px - 173.61).abs() < 1e-9);
+                assert!((fills.total_sz - 1.76).abs() < 1e-9);
+            }
+            other => panic!("HTTP stop recovery failed: {other:?}"),
+        }
+        let sent = requests.lock().unwrap();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(sent[0]["type"], "orderStatus");
+        assert_eq!(sent[1]["startTime"], 1793289601630_i64);
+        handle.abort();
     }
 
     #[tokio::test]

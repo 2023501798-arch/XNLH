@@ -164,9 +164,19 @@ pub struct OrderFillSummary {
     pub fill_count: usize,
 }
 
+/// The query purpose is explicit: an owned protective close is not an entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum OrderQueryPurpose {
+    #[default]
+    Entry,
+    ReduceOnly,
+}
+
 /// 订单查询预期约束 (带入真实 HTTP 链路验证)
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct OrderQueryExpectation {
+    #[serde(default)]
+    pub purpose: OrderQueryPurpose,
     pub direction: Option<i32>,
     pub target_qty: Option<f64>,
     pub since_ms: Option<i64>,
