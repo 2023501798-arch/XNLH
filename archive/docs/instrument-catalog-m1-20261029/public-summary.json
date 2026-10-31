@@ -1,0 +1,108 @@
+{
+  "catalog_id": "5a3ba6ab-54a4-43c9-96ef-f26a642d7b9d",
+  "revision": 3,
+  "observed_utc": "2026-10-29 09:30:53",
+  "age_seconds": 0.0,
+  "registry_status": "ok",
+  "healthy": true,
+  "by_dex": {
+    "abcd": {
+      "status": "ok",
+      "instruments": 1,
+      "active": 0,
+      "delisted": 1,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "cash": {
+      "status": "ok",
+      "instruments": 17,
+      "active": 0,
+      "delisted": 17,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "flx": {
+      "status": "ok",
+      "instruments": 16,
+      "active": 0,
+      "delisted": 16,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "hyna": {
+      "status": "ok",
+      "instruments": 25,
+      "active": 0,
+      "delisted": 25,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "io": {
+      "status": "ok",
+      "instruments": 16,
+      "active": 12,
+      "delisted": 4,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "km": {
+      "status": "ok",
+      "instruments": 23,
+      "active": 0,
+      "delisted": 23,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "main": {
+      "status": "ok",
+      "instruments": 235,
+      "active": 179,
+      "delisted": 56,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "mkts": {
+      "status": "ok",
+      "instruments": 24,
+      "active": 5,
+      "delisted": 19,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "para": {
+      "status": "ok",
+      "instruments": 39,
+      "active": 33,
+      "delisted": 6,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "vntl": {
+      "status": "ok",
+      "instruments": 15,
+      "active": 0,
+      "delisted": 15,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    },
+    "xyz": {
+      "status": "ok",
+      "instruments": 140,
+      "active": 119,
+      "delisted": 21,
+      "unobserved": 0,
+      "last_success_utc": "2026-10-29 09:30:53"
+    }
+  },
+  "instruments": 551,
+  "events": 551,
+  "priority_coverage": {
+    "io": "ok",
+    "mkts": "ok",
+    "para": "ok",
+    "xyz": "ok"
+  },
+  "selection_enabled": false,
+  "execution_enabled": false
+}

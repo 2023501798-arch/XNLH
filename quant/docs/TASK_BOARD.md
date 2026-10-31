@@ -8,10 +8,10 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-DOC-20261031-OBS-CLOSEOUT | completed_awaiting_merge；agy 独立 | 观察项实战核验归档：T-OBS-16（真实成交/SL/保本换挂闭环）与 T-OBS-19/24（429限频防御性降级与自愈）经 10-30 实战核验正式结项，看板明面待办清零 | 纯文档归档；依据 10-30 真实交易（8笔成交、4笔保本上链换挂）及 19:16-19:25 429 降级自愈事实；无代码改动、不操作生产 |
+| T-FEAT-20261031-MULTI-DEX-REBASE | in_progress_rebase_testing；agy 独立 | 多 DEX 接入（M1 标的目录与上新差分 + M2 独立历史与离线候选 + M3 执行装配与报价隔离）基于最新主干基线整合，与冬夏令时自适应、真实止损查询修复联合验证并开展影响分析 | 重新验证 Python/Rust/Go 全链路单测与 13/13 完整门禁；默认关闭新供应商实盘开仓；出具选股、交易、风控及可见性影响范围报告 |
+| T-DOC-20261031-OBS-CLOSEOUT | merged_main；agy 独立 | 观察项实战核验归档：T-OBS-16（真实成交/SL/保本换挂闭环）与 T-OBS-19/24（429限频防御性降级与自愈）经 10-30 实战核验正式结项，看板明面待办清零 | 纯文档归档；依据 10-30 真实交易（8笔成交、4笔保本上链换挂）及 19:16-19:25 429 降级自愈事实；已快进合入 main |
 | T-DOC-20261030-EVIDENCE-CLOSEOUT | merged_main；codex 独立 | 两项研究、共享底座发布档案与当前任务状态归集；[本批核对](../../archive/docs/EVIDENCE_CLOSEOUT_CODEX_20261030.md) | 基于origin/main@4172372；不带入M1–M3源码，不操作生产；最终13/13、直接退出0，原始材料137件同源；user本轮明确“合入”，获准快进合main |
 | T-DEP-20261029-SHARED-FOUNDATION | production_deployed_records_merged_main；codex 独立 | [17件发布与四副本收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)从b32c1c0原样归集 | 源码已合02defae、10-29已部署；本轮仅整理独立分支记录，不重复发布或删除回退 |
-| T-FEAT-20261029-MULTI-DEX-LISTINGS | M1_M2_M3_candidate_paused_not_merged；codex 独立 | 候选codex/T-FEAT-20261029-multi-dex-execution-m3@ba8fde5包含发现/独立历史/执行准备，旧候选完整门禁通过 | 尚未合入/部署；恢复前须整合已上线止损查询与DST修复并联合验证。本轮不实施或放行 |
 | T-AUD-20261030-NIGHT-REPLAY | analysis_completed_archived_merged_main；codex 独立 | [昨晚实际池回放](../../archive/research/breakout-replay-20261029/REPORT.md)：独立门禁ACTIVE，3笔多头16:00入场/17:00 bar止损，模拟-21.05U/实盘账户-20.92U | 授权alpha副本两层SHA通过，远端暂存清理；记录与复现脚本本批获准合main；未改模型/部署；宇宙采样和成交差异保留 |
 | T-AUD-20261030-BACKTEST-STOP-REVIEW | analysis_completed_archived_merged_main；codex 独立 | [只读历史核查](../../archive/research/backtest-stop-review-20261030/REPORT.md)：固定实验截止日前76笔；最长6连亏、15固定止损/7当根、同刻双止损、两期门禁零交易；没有完全相同的同刻三笔全亏 | user要求核对回测；独立SQL/Python计数与只读SHA保持；参数相同但旧门禁/费用/1H成交粒度不等于昨晚精确重放；无后续盲测/生产/模型改动/子代理 |
 | T-FIX-20261030-DST-SIGNAL-WINDOW | merged_main_and_production_deployed_verified；agy 独立 | 美股突破信号时窗与EOD自适应夏冬令时（冬令时平移至UTC 15-17与21点EOD）；三端对齐并同步Go静态资源；real f288a940/PID2994416与dashboard已发布上线并核验 | user明确“合并执行”；22b0b02快进合入main；旧二进制备份留存、新二进制sha256/PID/节拍验证通过；13/13 PASS、Cargo测试全过、compare_rust_py 0差异 |

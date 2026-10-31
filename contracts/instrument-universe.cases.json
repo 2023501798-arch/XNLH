@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "identities": [
+    {
+      "dex": "xyz",
+      "native_coin": "xyz:ACME",
+      "asset_id": 110000
+    },
+    {
+      "dex": "para",
+      "native_coin": "para:ACME",
+      "asset_id": 130000
+    },
+    {
+      "dex": "mkts",
+      "native_coin": "mkts:ACME",
+      "asset_id": 140000
+    },
+    {
+      "dex": "io",
+      "native_coin": "io:ACME",
+      "asset_id": 150000
+    },
+    {
+      "dex": "future",
+      "native_coin": "future:ACME",
+      "asset_id": 160000
+    }
+  ]
+}

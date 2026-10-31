@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "go",
+    "test",
+    "-count=1",
+    "-v",
+    "./pkg/ops",
+    "-run",
+    "TestCollectManifest|TestPackManifestTarGz"
+  ],
+  "cwd": "/mnt/d/XNLH/quant-go",
+  "proc_returncode": 0,
+  "elapsed_monotonic": 2.6147856270000602,
+  "raw_log_sha256": "89f0f72460bbaa315c662f5a008d003dfe568c3e97713f66fd47161f0c6461e4"
+}

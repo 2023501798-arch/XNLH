@@ -1,0 +1,32 @@
+import os,subprocess,gzip,json,time,hashlib
+from pathlib import Path
+from datetime import datetime,timezone
+root=Path('/mnt/d/XNLH')
+out=root/'archive/docs/multi-dex-execution-m3-20261029/targeted-v2'
+out.mkdir(parents=True,exist_ok=False)
+(out/'capture.py.txt').write_text(Path(__file__).read_text())
+env=os.environ.copy()
+for key in ['TELEGRAM_BOT_TOKEN','TELEGRAM_CHAT_ID']:env.pop(key,None)
+env['PYTHONDONTWRITEBYTECODE']='1'
+commands=[
+ ('rust-check',root/'quant-rs',['cargo','check','--workspace']),
+ ('rust-clippy',root/'quant-rs',['cargo','clippy','--workspace','--','-D','warnings']),
+ ('rust-format',root/'quant-rs',['cargo','fmt','--check']),
+ ('rust-tests',root/'quant-rs',['cargo','test','--workspace']),
+ ('go-ops',root/'quant-go',['go','test','-count=1','./pkg/ops']),
+]
+results=[]
+for name,cwd,argv in commands:
+ started=time.monotonic()
+ p=subprocess.run(argv,cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+ data=p.stdout
+ with gzip.open(out/(name+'.log.gz'),'wb') as f:f.write(data)
+ result=dict(name=name,cwd=str(cwd),argv=argv,returncode=p.returncode,
+  seconds=round(time.monotonic()-started,3),raw_sha256=hashlib.sha256(data).hexdigest())
+ results.append(result)
+ print(json.dumps(result),flush=True)
+ if p.returncode:
+  print(data.decode(errors='replace')[-10000:],flush=True)
+  break
+(out/'receipt.json').write_text(json.dumps({'finished_utc':datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'commands':results},indent=2)+'\n')
+raise SystemExit(results[-1]['returncode'])

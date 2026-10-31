@@ -82,6 +82,9 @@ _HL_GLOB = [p for p in _source_files('hl') if not p.endswith('/rotation_driver.p
 #   被 glob 一并带上云端后形成悬空 import。此处排除, 云端副本已归档。
 FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [(p, 'quant/hl/') for p in _HL_GLOB] + [
     ('contracts/manifest.json', 'contracts/'),
+    ('contracts/instrument-execution.rules.json', 'contracts/'),
+    ('contracts/instrument-universe.rules.json', 'contracts/'),
+    ('contracts/instrument-universe.cases.json', 'contracts/'),
     ('contracts/strategy-profiles.rules.json', 'contracts/'),
     ('contracts/strategy-profiles.cases.json', 'contracts/'),
     ('contracts/asset-identity.rules.json', 'contracts/'),
@@ -117,6 +120,7 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/universe/asset_score_v2.py', 'quant/universe/'),
     ('quant/universe/rolling_backtest.py', 'quant/universe/'),
     ('quant/universe/rolling_engine.py', 'quant/universe/'),
+    ('quant/universe/catalog_pipeline.py', 'quant/universe/'),
     ('quant/universe/run_daily.py',      'quant/universe/'),
     ('quant/universe/data_refresh.py',   'quant/universe/'),
     ('quant/universe/db.py',             'quant/universe/'),
@@ -148,6 +152,7 @@ FULL_EXTRA_FILES = [
     ('quant/backtest/engine.py',           'quant/backtest/'),
     ('quant/backtest/presets.py',          'quant/backtest/'),
     ('quant/backtest/portfolio_engine.py', 'quant/backtest/'),
+    ('quant/universe/catalog_pipeline.py', 'quant/universe/'),
     ('quant/universe/run_daily.py',        'quant/universe/'),
     ('quant/universe/data_refresh.py',     'quant/universe/'),
     ('quant/universe/registry.py',         'quant/universe/'),

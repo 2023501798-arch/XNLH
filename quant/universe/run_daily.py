@@ -587,4 +587,9 @@ def main():
 
 
 if __name__ == '__main__':
+    # Dispatch explicit offline commands before the production lock/global DB initialization.
+    if len(sys.argv) > 1 and sys.argv[1] in (
+            'catalog-prepare', 'catalog-readiness', 'catalog-evaluate'):
+        from quant.universe.catalog_pipeline import run_cli
+        raise SystemExit(run_cli(sys.argv[1:]))
     main()

@@ -92,7 +92,8 @@ def build_breakout_opening_signal(
     hold_hours: int = 3,
     wick_threshold: float = 0.38,
     body_threshold: float = 0.55,
-    enable_sweep: bool = False
+    enable_sweep: bool = False,
+    *, session: Optional[str] = None
 ) -> Optional[pd.DataFrame]:
     """
     全系统标准开盘突破信号生成函数 (纯 Mode B 真突破, 实盘与回测 100% 物理同源共享)
@@ -112,7 +113,11 @@ def build_breakout_opening_signal(
       美股: 夏令时 UTC 13:00-20:00 (入场 14/15/16); 冬令时 UTC 14:00-21:00 (入场 15/16/17)
       韩股: UTC 00:00-06:00 (入场 01/02/03)
     """
-    is_kr = _is_korean_symbol(sym)
+    # An explicitly reviewed offline contract may bind to the existing fixed UTC session.
+    # No default classification or window/threshold is changed.
+    if session is not None and session not in ('US', 'KR'):
+        raise ValueError('explicit signal session must be US or KR')
+    is_kr = _is_korean_symbol(sym) if session is None else session == 'KR'
 
     df = ohlcv_raw[ohlcv_raw['symbol'] == sym].copy()
     if df.empty:
