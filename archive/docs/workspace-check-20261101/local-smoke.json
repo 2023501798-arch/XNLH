@@ -1,0 +1,344 @@
+{
+  "scope": "local metadata checks only; no production/database-content access",
+  "source_main": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
+  "local_root_branch": "agy/T-FEAT-20261031-multi-dex-rebase@5139141 (not main)",
+  "database_metadata_unchanged": true,
+  "cases": [
+    {
+      "case": "non_login_default_environment",
+      "argv": [
+        "--config",
+        "/missing/account-settings",
+        "workspace",
+        "check",
+        "--root",
+        "/mnt/d/XNLH",
+        "--json"
+      ],
+      "process_returncode": 1,
+      "elapsed_seconds": 0.283,
+      "report": {
+        "scope": "local_workspace",
+        "checked_at_utc": "2026-11-01 10:09:49",
+        "root": "/mnt/d/XNLH",
+        "ready": false,
+        "financial_checked": false,
+        "build_verified": false,
+        "items": [
+          {
+            "id": "tool.go",
+            "name": "go 工具",
+            "status": "OK",
+            "path": "/usr/bin/go",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "tool.cargo",
+            "name": "cargo 工具",
+            "status": "OK",
+            "path": "/usr/local/bin/cargo",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "tool.rustc",
+            "name": "rustc 工具",
+            "status": "OK",
+            "path": "/usr/local/bin/rustc",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "python.runtime",
+            "name": "Python 解释器",
+            "status": "OK",
+            "path": "/usr/bin/python3",
+            "detail": "Python 3.12.3；隔离模式读取依赖元数据，不导入项目"
+          },
+          {
+            "id": "python.dependencies",
+            "name": "Python 依赖",
+            "status": "FAIL",
+            "path": "/mnt/d/XNLH/quant/requirements.txt",
+            "detail": "Flask 需要 3.1.3，实际 []；ccxt 需要 4.5.51，实际 []；duckdb 需要 1.5.2，实际 []；eth-account 需要 0.13.7，实际 []；gunicorn 需要 26.2.0，实际 []；hyperliquid-python-sdk 需要 0.24.0，实际 []；numpy 需要 2.2.6，实际 []；pandas 需要 2.3.3，实际 []；psutil 需要 7.2.2，实际 []；pytest 需要 9.0.3，实际 []；pytest-xdist 需要 3.8.0，实际 []；python-dotenv 需要 1.2.2，实际 []；requests 需要 2.33.1，实际 []；scipy 需要 1.17.1，实际 []",
+            "action": "'python3' -m pip install -r '/mnt/d/XNLH/quant/requirements.txt'（人工确认后执行）"
+          },
+          {
+            "id": "data.trading",
+            "name": "交易库文件",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/data/trading_log.db",
+            "detail": "非空普通文件可见（只查元数据，未核内容/时效）"
+          },
+          {
+            "id": "data.alpha",
+            "name": "引擎行情库文件",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/data/alpha_os.db",
+            "detail": "非空普通文件可见（只查元数据，未核内容/时效）"
+          },
+          {
+            "id": "data.history",
+            "name": "选股历史库文件",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/data/hyperliquid_1h.db",
+            "detail": "非空普通文件可见（只查元数据，未核内容/时效）"
+          },
+          {
+            "id": "data.universe",
+            "name": "选股宇宙库文件",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant/universe/universe.db",
+            "detail": "非空普通文件可见（只查元数据，未核内容/时效）"
+          },
+          {
+            "id": "artifact.ops",
+            "name": "Rust ops 产物",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant-rs/target/release/xnlh-ops",
+            "detail": "可执行产物存在（未核对构建源码版本）"
+          },
+          {
+            "id": "artifact.backtest",
+            "name": "Rust 回测产物",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant-rs/target/release/backtest-cli",
+            "detail": "可执行产物存在（未核对构建源码版本）"
+          },
+          {
+            "id": "artifact.real",
+            "name": "Rust real 产物",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant-rs/target/release/xnlh-real",
+            "detail": "可执行产物存在（未核对构建源码版本）"
+          }
+        ]
+      }
+    },
+    {
+      "case": "existing_local_workspace",
+      "argv": [
+        "--config",
+        "/missing/account-settings",
+        "workspace",
+        "check",
+        "--root",
+        "/mnt/d/XNLH",
+        "--json",
+        "--python",
+        "/home/man_shan_ji/xnlh-venv/bin/python"
+      ],
+      "process_returncode": 0,
+      "elapsed_seconds": 0.271,
+      "report": {
+        "scope": "local_workspace",
+        "checked_at_utc": "2026-11-01 10:09:50",
+        "root": "/mnt/d/XNLH",
+        "ready": true,
+        "financial_checked": false,
+        "build_verified": false,
+        "items": [
+          {
+            "id": "tool.go",
+            "name": "go 工具",
+            "status": "OK",
+            "path": "/usr/bin/go",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "tool.cargo",
+            "name": "cargo 工具",
+            "status": "OK",
+            "path": "/usr/local/bin/cargo",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "tool.rustc",
+            "name": "rustc 工具",
+            "status": "OK",
+            "path": "/usr/local/bin/rustc",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "python.runtime",
+            "name": "Python 解释器",
+            "status": "OK",
+            "path": "/home/man_shan_ji/xnlh-venv/bin/python",
+            "detail": "Python 3.12.3；隔离模式读取依赖元数据，不导入项目"
+          },
+          {
+            "id": "python.dependencies",
+            "name": "Python 依赖",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant/requirements.txt",
+            "detail": "14 项固定版本元数据吻合（未执行导入/测试）"
+          },
+          {
+            "id": "data.trading",
+            "name": "交易库文件",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/data/trading_log.db",
+            "detail": "非空普通文件可见（只查元数据，未核内容/时效）"
+          },
+          {
+            "id": "data.alpha",
+            "name": "引擎行情库文件",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/data/alpha_os.db",
+            "detail": "非空普通文件可见（只查元数据，未核内容/时效）"
+          },
+          {
+            "id": "data.history",
+            "name": "选股历史库文件",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/data/hyperliquid_1h.db",
+            "detail": "非空普通文件可见（只查元数据，未核内容/时效）"
+          },
+          {
+            "id": "data.universe",
+            "name": "选股宇宙库文件",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant/universe/universe.db",
+            "detail": "非空普通文件可见（只查元数据，未核内容/时效）"
+          },
+          {
+            "id": "artifact.ops",
+            "name": "Rust ops 产物",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant-rs/target/release/xnlh-ops",
+            "detail": "可执行产物存在（未核对构建源码版本）"
+          },
+          {
+            "id": "artifact.backtest",
+            "name": "Rust 回测产物",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant-rs/target/release/backtest-cli",
+            "detail": "可执行产物存在（未核对构建源码版本）"
+          },
+          {
+            "id": "artifact.real",
+            "name": "Rust real 产物",
+            "status": "OK",
+            "path": "/mnt/d/XNLH/quant-rs/target/release/xnlh-real",
+            "detail": "可执行产物存在（未核对构建源码版本）"
+          }
+        ]
+      }
+    },
+    {
+      "case": "new_isolated_worktree",
+      "argv": [
+        "--config",
+        "/missing/account-settings",
+        "workspace",
+        "check",
+        "--root",
+        "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check",
+        "--json",
+        "--python",
+        "/home/man_shan_ji/xnlh-venv/bin/python"
+      ],
+      "process_returncode": 1,
+      "elapsed_seconds": 0.245,
+      "report": {
+        "scope": "local_workspace",
+        "checked_at_utc": "2026-11-01 10:09:50",
+        "root": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check",
+        "ready": false,
+        "financial_checked": false,
+        "build_verified": false,
+        "items": [
+          {
+            "id": "tool.go",
+            "name": "go 工具",
+            "status": "OK",
+            "path": "/usr/bin/go",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "tool.cargo",
+            "name": "cargo 工具",
+            "status": "OK",
+            "path": "/usr/local/bin/cargo",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "tool.rustc",
+            "name": "rustc 工具",
+            "status": "OK",
+            "path": "/usr/local/bin/rustc",
+            "detail": "已找到可执行文件（未运行或下载工具链）"
+          },
+          {
+            "id": "python.runtime",
+            "name": "Python 解释器",
+            "status": "OK",
+            "path": "/home/man_shan_ji/xnlh-venv/bin/python",
+            "detail": "Python 3.12.3；隔离模式读取依赖元数据，不导入项目"
+          },
+          {
+            "id": "python.dependencies",
+            "name": "Python 依赖",
+            "status": "OK",
+            "path": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant/requirements.txt",
+            "detail": "14 项固定版本元数据吻合（未执行导入/测试）"
+          },
+          {
+            "id": "data.trading",
+            "name": "交易库文件",
+            "status": "FAIL",
+            "path": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/data/trading_log.db",
+            "detail": "文件不可用：stat /mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/data/trading_log.db: no such file or directory",
+            "action": "显式选择已有离线数据目录（--data-dir）；宇宙库沿当前工作区 quant/universe/universe.db；工具不会建库或建立软链"
+          },
+          {
+            "id": "data.alpha",
+            "name": "引擎行情库文件",
+            "status": "FAIL",
+            "path": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/data/alpha_os.db",
+            "detail": "文件不可用：stat /mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/data/alpha_os.db: no such file or directory",
+            "action": "显式选择已有离线数据目录（--data-dir）；宇宙库沿当前工作区 quant/universe/universe.db；工具不会建库或建立软链"
+          },
+          {
+            "id": "data.history",
+            "name": "选股历史库文件",
+            "status": "FAIL",
+            "path": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/data/hyperliquid_1h.db",
+            "detail": "文件不可用：stat /mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/data/hyperliquid_1h.db: no such file or directory",
+            "action": "显式选择已有离线数据目录（--data-dir）；宇宙库沿当前工作区 quant/universe/universe.db；工具不会建库或建立软链"
+          },
+          {
+            "id": "data.universe",
+            "name": "选股宇宙库文件",
+            "status": "FAIL",
+            "path": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant/universe/universe.db",
+            "detail": "文件不可用：stat /mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant/universe/universe.db: no such file or directory",
+            "action": "显式选择已有离线数据目录（--data-dir）；宇宙库沿当前工作区 quant/universe/universe.db；工具不会建库或建立软链"
+          },
+          {
+            "id": "artifact.ops",
+            "name": "Rust ops 产物",
+            "status": "FAIL",
+            "path": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant-rs/target/release/xnlh-ops",
+            "detail": "文件不可用：stat /mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant-rs/target/release/xnlh-ops: no such file or directory",
+            "action": "核对 --target-dir/CARGO_TARGET_DIR 与 cargo 配置；在 quant-rs 中按需要构建对应 release 产物"
+          },
+          {
+            "id": "artifact.backtest",
+            "name": "Rust 回测产物",
+            "status": "FAIL",
+            "path": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant-rs/target/release/backtest-cli",
+            "detail": "文件不可用：stat /mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant-rs/target/release/backtest-cli: no such file or directory",
+            "action": "核对 --target-dir/CARGO_TARGET_DIR 与 cargo 配置；在 quant-rs 中按需要构建对应 release 产物"
+          },
+          {
+            "id": "artifact.real",
+            "name": "Rust real 产物",
+            "status": "WARN",
+            "path": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant-rs/target/release/xnlh-real",
+            "detail": "文件不可用：stat /mnt/d/XNLH-wt/codex-T-OPS-20261101-workspace-check/quant-rs/target/release/xnlh-real: no such file or directory；不阻断本地门禁输入准备，发布前另行构建核验",
+            "action": "核对 --target-dir/CARGO_TARGET_DIR 与 cargo 配置；在 quant-rs 中按需要构建对应 release 产物"
+          }
+        ]
+      }
+    }
+  ]
+}
