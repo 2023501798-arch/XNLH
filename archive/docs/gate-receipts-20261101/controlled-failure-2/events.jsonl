@@ -1,0 +1,7 @@
+{"seq": 1, "name": "SYNTAX", "status": "PASS", "detail": "196 files", "elapsed_s": 1.2339229409999959}
+{"seq": 2, "name": "F821", "status": "PASS", "detail": "all clean", "elapsed_s": 0.13771439199999946}
+{"seq": 3, "name": "DOCS_AUDIT", "status": "PASS", "detail": "README/依赖清单/环境模板 100% 同源无过时残留", "elapsed_s": 0.24950225999999986}
+{"seq": 4, "name": "PARAM_AUDIT", "status": "PASS", "detail": "🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。", "elapsed_s": 2.6324768260000013}
+{"seq": 5, "name": "RUST_CONTRACT", "status": "PASS", "detail": "汇总: 实盘域 ERROR 0 / WARN 35   ｜   回测域记录 137 处（豁免）", "elapsed_s": 1.3804458919999973}
+{"seq": 6, "name": "DATA", "status": "FAIL", "detail": "alpha_os.db 不存在或为空壳 (0 字节)", "elapsed_s": 0.005081073999996022}
+{"seq": 7, "name": "PARITY_CONTRACT", "status": "PASS", "detail": "2 passed, 20 deselected in 3.00s", "elapsed_s": 3.655572443000004}

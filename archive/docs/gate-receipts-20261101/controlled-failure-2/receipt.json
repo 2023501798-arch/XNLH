@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "status": "failed",
+  "collector_pid": 272,
+  "root": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts",
+  "started_utc": "2026-11-01 11:30:20",
+  "source_before": {
+    "commit": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
+    "dirty": true,
+    "worktree_listing_sha256": "eb07a4b6a7920cbcb954807fc7dc72ca2094a0631c5ee69666376156171f2088"
+  },
+  "requested_args": [
+    "--fast"
+  ],
+  "mode": "fast",
+  "interpreter": {
+    "path": "/home/man_shan_ji/xnlh-venv/bin/python",
+    "resolved": "/usr/bin/python3.12",
+    "version": "3.12.3",
+    "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+  },
+  "data_environment": {
+    "XNLH_DATA_DIR": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/scratch/receipt-missing-data"
+  },
+  "producer_sha256": {
+    "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/quant/scripts/code_check.py": "e33a25476e88193d88694b5e9255e320e70eec6bb4408510c5ce456b5c0035c8",
+    "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/quant/scripts/gate_receipt.py": "9e018848093fd752e3e3cff751a830a07330a7fc1a464d72a403844091719335"
+  },
+  "finished_utc": "2026-11-01 11:30:32",
+  "elapsed_s": 14.149823076999994,
+  "actual_child_argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-u",
+    "-B",
+    "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/quant/scripts/code_check.py",
+    "--_gate-events",
+    "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/scratch/code-check/20261101T113020625524-e4iy2ie1/events.jsonl"
+  ],
+  "proc_returncode": 1,
+  "parent_returncode": 1,
+  "interrupted_signal": null,
+  "capture_error": null,
+  "event_errors": [],
+  "console_available": true,
+  "source_after": {
+    "commit": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
+    "dirty": true,
+    "worktree_listing_sha256": "eb07a4b6a7920cbcb954807fc7dc72ca2094a0631c5ee69666376156171f2088"
+  },
+  "log": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/scratch/code-check/20261101T113020625524-e4iy2ie1/output.log",
+  "log_sha256": "d6e285aaec345c550a0525db900670969f8615747ba17a3ce44f90a0ee1fcb59",
+  "events_sha256": "6aa0610860bddf7de1731e71157dc6abf1d16c94159d8cdc9fcc6652ac7f1c4b",
+  "checks": [
+    {
+      "seq": 1,
+      "name": "SYNTAX",
+      "status": "PASS",
+      "detail": "196 files",
+      "elapsed_s": 1.2339229409999959
+    },
+    {
+      "seq": 2,
+      "name": "F821",
+      "status": "PASS",
+      "detail": "all clean",
+      "elapsed_s": 0.13771439199999946
+    },
+    {
+      "seq": 3,
+      "name": "DOCS_AUDIT",
+      "status": "PASS",
+      "detail": "README/依赖清单/环境模板 100% 同源无过时残留",
+      "elapsed_s": 0.24950225999999986
+    },
+    {
+      "seq": 4,
+      "name": "PARAM_AUDIT",
+      "status": "PASS",
+      "detail": "🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。",
+      "elapsed_s": 2.6324768260000013
+    },
+    {
+      "seq": 5,
+      "name": "RUST_CONTRACT",
+      "status": "PASS",
+      "detail": "汇总: 实盘域 ERROR 0 / WARN 35   ｜   回测域记录 137 处（豁免）",
+      "elapsed_s": 1.3804458919999973
+    },
+    {
+      "seq": 6,
+      "name": "DATA",
+      "status": "FAIL",
+      "detail": "alpha_os.db 不存在或为空壳 (0 字节)",
+      "elapsed_s": 0.005081073999996022
+    },
+    {
+      "seq": 7,
+      "name": "PARITY_CONTRACT",
+      "status": "PASS",
+      "detail": "2 passed, 20 deselected in 3.00s",
+      "elapsed_s": 3.655572443000004
+    }
+  ],
+  "missing_checks": [
+    "BLIND",
+    "TESTS",
+    "INTEGRATION",
+    "RUST_PARITY",
+    "OPS_PARITY",
+    "GO"
+  ],
+  "failed_checks": [
+    "DATA"
+  ],
+  "skipped_checks": [],
+  "child_elapsed_s": 9.459858195000002,
+  "elapsed_scope": "collector start through metadata finalization; excludes final receipt serialization",
+  "full_gate_passed": false
+}

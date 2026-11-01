@@ -18,6 +18,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
+| T-OPS-20261101-GATE-RECEIPTS | targeted_verified_pending_full_gate；codex 独立 | 门禁自动保存日志、版本、逐项结果、耗时与直接退出码 | 基于origin/main@9b38e65；[用法与验证](../../archive/docs/GATE_RECEIPTS_CODEX_20261101.md)；44项定向回归/F821、20原定义AST保持及真实受控失败记录通过；完整发布门禁未跑，尚未合main；不带入前两项候选，不连接生产 |
 | T-OPS-20261101-RUNTIME-OVERVIEW | targeted_verified_pending_full_gate；codex 独立 | Go运行总览：服务、巡检引用行情、L2/逐笔采样、选股日志与任务登记分列 | 基于origin/main@9b38e65；[用法与验证](../../archive/docs/RUNTIME_OVERVIEW_CODEX_20261101.md)；Go定向/全包race/vet、真实探针fixture及4场景二进制离线输出通过；不读库、不改面板、不连接生产；完整门禁未跑，尚未合main |
 | T-OPS-20261101-WORKSPACE-CHECK | targeted_verified_pending_full_gate；codex 独立 | Go workspace check：纯本地工作区环境/依赖/数据路径/产物准备检查 | 基于origin/main@9b38e65；[使用与验证](../../archive/docs/WORKSPACE_CHECK_CODEX_20261101.md)；Go定向/全包race/vet及真实本地检查通过，完整发布门禁未跑；不读.env/库内容、不联网/安装/建链；与文档整理候选分开，尚未合main |
 | T-DOC-20261101-ENTRY-NAVIGATION | docs_checked_pending_user_merge；codex 独立 | 首页直达入口、任务板当前队列、版本分层与历史折叠 | 原9段任务/11段状态正文与48个任务编号保留；470条导航核对、20篇台账/规则原文及版本祖先检查通过；不连接生产；README完整差分见归档，待用户批准合入 |

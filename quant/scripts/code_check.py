@@ -16,6 +16,7 @@ Code Check — 一键代码检验门禁 (分级加速版)
     - OPS_PARITY (verify_ops_parity.py Ops 双端长周期对账)
     - GO (构建核验 bin/xnlh-ctl)
 """
+import argparse
 import ast
 import hashlib
 import os
@@ -32,12 +33,27 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 QUANT = os.path.join(ROOT, 'quant')
 RESULTS = []
 _RECORD_LOCK = threading.Lock()
+_RECEIPT_EVENTS = None
+
+if __package__:
+    from .gate_receipt import append_event, capture_gate
+else:
+    # Direct CLI and spec_from_file_location imports share the adjacent helper
+    # without changing sys.path or relying on the caller working directory.
+    import importlib.util
+    _receipt_spec = importlib.util.spec_from_file_location("xnlh_gate_receipt", Path(__file__).with_name("gate_receipt.py"))
+    _receipt_module = importlib.util.module_from_spec(_receipt_spec)
+    _receipt_spec.loader.exec_module(_receipt_module)
+    append_event = _receipt_module.append_event
+    capture_gate = _receipt_module.capture_gate
 
 
 def record(name, ok, detail='', elapsed=None):
     with _RECORD_LOCK:
         RESULTS.append((name, ok, detail, elapsed))
         status_str = 'PASS' if ok is True else ('SKIP' if ok == 'SKIP' else 'FAIL')
+        if _RECEIPT_EVENTS is not None:
+            append_event(_RECEIPT_EVENTS, name, status_str, detail, elapsed, len(RESULTS))
         t_str = f" ({max(0.0, elapsed):5.2f}s)" if elapsed is not None else ""
         print(f"  [{status_str}] {name:<16}{t_str}" + (f" — {detail}" if detail else ''), flush=True)
 
@@ -599,9 +615,11 @@ def check_docs_audit():
     record('DOCS_AUDIT', ok, '; '.join(problems) if problems else 'README/依赖清单/环境模板 100% 同源无过时残留', elapsed=time.monotonic() - t0)
 
 
-if __name__ == '__main__':
-    full_mode = '--full' in sys.argv
-    skip_blind = '--skip-blind' in sys.argv
+def run_checks(argv=None):
+    argv = list(argv) if argv is not None else sys.argv[1:]
+    RESULTS.clear()
+    full_mode = '--full' in argv
+    skip_blind = '--skip-blind' in argv
     mode_desc = "全量发布门禁 (13/13 完整验证)" if full_mode else "日常快速门禁 (≤25s 极速回归, --full 可切全量)"
 
     t_start = time.monotonic()
@@ -622,7 +640,7 @@ if __name__ == '__main__':
     if phase1_failed:
         print('=' * 75)
         print(f"  🚨 快速静态门禁发现失败项: {phase1_failed}，已阻断后续重型测试。")
-        sys.exit(1)
+        return 1
 
     # ── Phase 2: 重型任务并发执行 (充分利用 16 核并发, 消除单进程死等) ──
     from concurrent.futures import ThreadPoolExecutor
@@ -665,4 +683,34 @@ if __name__ == '__main__':
     if not full_mode and not failed:
         print("  💡 提示: 日常快速门禁已全通。提 PR 或合入 main 前请跑 python quant/scripts/code_check.py --full")
     print('=' * 75)
-    sys.exit(1 if failed else 0)
+    return 1 if failed else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='XNLH Code Check；自动保存本次日志和结果')
+    parser.add_argument('--full', action='store_true', help='运行原十三项完整门禁')
+    parser.add_argument('--fast', action='store_true', help='运行日常快速门禁（默认）')
+    parser.add_argument('--skip-blind', action='store_true', help='沿用原跳过盲测选项；不能视为完整13/13')
+    parser.add_argument('--report-dir', help='报告基目录，须在当前工作区 scratch 内')
+    parser.add_argument('--_gate-events', help=argparse.SUPPRESS)
+    requested_args = list(argv) if argv is not None else sys.argv[1:]
+    options = parser.parse_args(requested_args)
+    gate_args = (['--full'] if options.full else []) + (['--skip-blind'] if options.skip_blind else [])
+    if options._gate_events:
+        global _RECEIPT_EVENTS
+        events = Path(options._gate_events).resolve()
+        try:
+            import json
+            start = json.loads((events.parent / 'started.json').read_text(encoding='utf-8'))
+            if (not events.is_relative_to(Path(ROOT) / 'scratch') or not events.is_file()
+                    or start['collector_pid'] != os.getppid()):
+                raise ValueError('不是当前捕获进程创建的事件文件')
+        except (OSError, ValueError, KeyError, TypeError):
+            parser.error('内部事件入口无效，请使用普通门禁命令')
+        _RECEIPT_EVENTS = events
+        return run_checks(gate_args)
+    return capture_gate(Path(__file__), gate_args, Path(ROOT), report_base=options.report_dir, requested_args=requested_args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
