@@ -3,12 +3,28 @@
 > **归档法定定位**：
 > 本目录（`archive/`）为 XNLH 平台**唯一法定归档根目录**。
 > 全仓所有历史退役代码、重大架构契约原案、系统演进台账与量化实证底稿在此统一定点封存。
-> 历史分散的外部临时备份（`backup/`、`data/archive/`、`data/backup/`、`quant/data/backup/`、`archive/data_backup/` 等）已全部物理清退与收拢，杜绝死数据堆积与多头分散。
+> 历史整理记录曾记载：分散的外部临时备份（`backup/`、`data/archive/`、`data/backup/`、`quant/data/backup/`、`archive/data_backup/` 等）已全部物理清退与收拢。该句是既有整理记录，本次未重新盘点这些目录或生产现场。
 >
 > **设计改动历史保护原则**：
 > 本目录文档虽不在日常上下文及活跃工作区中频繁加载，但作为**不可替代的系统设计改动历史、架构决策依据与数学实证底稿**永久保留，严禁随意作为无用废稿清理。
 
 ---
+
+## 先从这里查
+
+归档不是没有价值，而是把不必每天加载的设计、调查、验收和研究材料分层保留。入口按问题分工：
+
+| 你想查什么 | 入口 |
+|---|---|
+| 这一阶段形成了什么能力、模块边界在哪 | [阶段知识总览](docs/SYSTEM_KNOWLEDGE_20261101.md) |
+| 全部归档文档按模块查找 | [主题与全文目录](docs/INDEX.md) |
+| Agent 按路径、材料类型和摘要定位原件 | [机器可读目录](docs/ARCHIVE_CATALOG_20261101.json) |
+| 现在做什么、哪些已经合入或仍是候选 | [任务面板](../quant/docs/TASK_BOARD.md) |
+| 为什么这样设计、原批准依据是什么 | [决定文档](../quant/docs/DECISIONS.md) |
+| 某个时点的生产版本与运行事实 | [状态快照](../quant/docs/STATUS.md) |
+
+目录覆盖归档文档；报告同目录的日志、JSON 收据、源码指纹和研究输入一起保留。旧待合/待部署按写作时点理解，后续决定和执行记录见阶段总览，不回写历史原文。
+本次基于 main@9b38e65；只改导航、补知识摘要，不搬目录、不删除原材料、不核验新的生产事实。下面保留原专题导览和维护纪律。
 
 ## 一、核心架构契约与设计原案 (`archive/docs/`)
 
@@ -41,7 +57,7 @@
 | [`TASK_BOARD_20260923.md`](docs/TASK_BOARD_20260923.md) | - | 2026-09-23 阶段性任务看板快照 | 割接中期任务推进快照。 |
 | [`TASK_BOARD_20261006.md`](docs/TASK_BOARD_20261006.md) | - | 2026-10-06 阶段性任务看板快照 | Rust 引擎深化与研究闭环阶段快照。 |
 | [`ROADMAP.md`](docs/ROADMAP.md) | `ROA-001` | 长期演进规划与早期需求池底稿 | 早期架构设计规划与技术演进蓝图。 |
-| [`INDEX.md`](docs/INDEX.md) | `IDX-001` | 早期全局文档索引表与治理去向记录 | 记录 2026-09-20/21/26 前三轮文档合并与清理的历史映射去向。 |
+| [`INDEX.md`](docs/INDEX.md) | `IDX-001` | 归档主题与全文目录 | 分类覆盖全部归档 Markdown；旧索引全文作为历史原文保留，继续追溯前三轮文档治理去向。 |
 
 ---
 
@@ -79,7 +95,7 @@
 | [`archive/legacy/run_real.py`](legacy/run_real.py) | **已退役实盘入口** | Python 旧实盘引擎入口，线上服务已由 Rust `xnlh-real` 完全替代。<br>受门禁 `code_check.py` (T-OPS-18) 强校验保护：必须保留归档副本以证明退役，同时全仓禁止 import，严禁复活。 |
 | [`archive/legacy/trading/`](legacy/trading/README.md) | **已退役交易模块** | 早期 Python 实盘时代的 12 个执行层、订单流与仓位管理代码（`T-OPS-28`）。线上实盘已彻底由纯 Rust 接管，打包封存保留。 |
 | [`archive/legacy_dca/`](legacy_dca/README.md) | **已停用独立子系统** | 早期针对 OKX 平台的合约定投系统（包含定投引擎、回测对比与简易看板，2026-08 停用）。 |
-| [`archive/legacy_options/`](legacy_options/README.md) & [`archive/legacy_options_rs/`](legacy_options_rs/) | **已封存研发原型** | 欧式期权量化子系统 Python 原型与 Rust 核心实现（因缺乏真实历史数据源未完成验收，封存归档）。 |
+| [`archive/legacy_options/`](legacy_options/README.md) | **已封存研发原型** | 欧式期权量化子系统 Python 原型（因缺乏真实历史数据源未完成验收，封存归档）。旧表曾列 legacy_options_rs/，本基点未跟踪该目录，不再给出失效链接；其历史位置由 Git 追溯。 |
 
 ---
 

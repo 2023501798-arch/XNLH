@@ -1,6 +1,6 @@
 # XNLH 任务面板
 
-> 更新：2026-11-01；维护者 codex（决定文档整理；其余状态按原记录）。本页显示当前工作，不作为实时生产监控。
+> 更新：2026-11-01；维护者 codex（决定与归档知识整理；其余状态按原记录）。本页显示当前工作，不作为实时生产监控。
 > 运行与版本见 [STATUS](STATUS.md)，职责与入口见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
 > 操作权限与验证要求仍以 [AGENTS](../../AGENTS.md) 为准。
 
@@ -8,6 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
+| T-DOC-20261101-ARCHIVE-KNOWLEDGE | docs_checked_pending_user_merge；codex 独立 | [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)、[全部归档主题目录](../../archive/docs/INDEX.md)与机器目录 | 205篇原归档+1篇知识总览，共206篇按8主题登记；349条导航链接/原索引全文/原材料不变/目录摘要核对通过；不搬目录、不改业务、不连接生产；待用户批准合入 |
 | T-DOC-20261101-DECISIONS-SUMMARY | docs_checked_pending_user_merge；codex 独立 | DECISIONS单文档主题汇总、118条原始编号索引与同号区分 | 基于origin/main@9b38e65；12主题/118主干记录/4候选决定单列，原文SHA保持、链接与差分检查通过；仅文档，不跑代码门禁、不操作生产，待用户批准合入 |
 | T-DOC-20261031-OBS-CLOSEOUT | merged_main_9b38e65；agy 独立 | 观察项实战核验归档：T-OBS-16（真实成交/SL/保本换挂闭环）与 T-OBS-19/24（429限频防御性降级与自愈）经 10-30 实战核验正式结项，看板明面待办清零 | 纯文档归档；9b38e65已为本分支主干基点，本轮校准旧“待合”状态；交易与429结论按原取证窗口，本轮未重新核查逐笔数据或操作生产 |
 | T-DOC-20261030-EVIDENCE-CLOSEOUT | merged_main；codex 独立 | 两项研究、共享底座发布档案与当前任务状态归集；[本批核对](../../archive/docs/EVIDENCE_CLOSEOUT_CODEX_20261030.md) | 基于origin/main@4172372；不带入M1–M3源码，不操作生产；最终13/13、直接退出0，原始材料137件同源；user本轮明确“合入”，获准快进合main |
