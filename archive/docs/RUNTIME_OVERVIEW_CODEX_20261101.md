@@ -35,3 +35,7 @@ go run ./cmd/xnlh-ctl overview --input ../archive/docs/runtime-overview-20261101
 [四种实际命令输出](runtime-overview-20261101/demo.txt)与[退出码核对](runtime-overview-20261101/verification.json)来自已编译二进制，输入明确为合成离线样本：normal退出0、failure/stale/incomplete退出1。不是云端实况或交易数据。
 
 本批未连接生产，未核实真实云端 Python/SSH 运行结果，未修改原 check/doctor 判定、面板、Rust/风控、cron/unit或依赖锁。完整发布门禁尚未运行；未提PR、未合main、未替换现用CLI或部署。需要合入时按原要求补齐完整门禁；第三项门禁结果自动保存尚未实施。
+
+## 后续归集（2026-11-01）
+
+上述独立验证保留原时点；现已归集到 `codex/T-CLOSE-20261101-maintenance`。联合验证与最终交付边界见[收尾记录](MAINTENANCE_CLOSEOUT_CODEX_20261101.md)，不据旧“未带入/未跑”文字推断新候选状态。

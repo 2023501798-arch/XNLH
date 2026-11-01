@@ -4,11 +4,11 @@
   "curator": "codex",
   "catalog_date": "2026-11-01",
   "source_main_commit": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
-  "delivery_status": "documentation_candidate_pending_user_merge",
+  "delivery_status": "maintenance_candidate_pending_user_merge",
   "original_archive_files": 1272,
   "original_markdown_documents": 205,
-  "archive_files_after_this_batch": 1275,
-  "markdown_documents": 206,
+  "archive_files_after_this_batch": 1301,
+  "markdown_documents": 210,
   "hash_semantics": "SHA256 of document bytes in this candidate; catalog JSON does not hash itself",
   "filename_date_semantics": "date extracted from path, not verification or acceptance date",
   "material_role_semantics": "retrieval label, not acceptance or deployment status",
@@ -41,12 +41,12 @@
     {
       "id": "operations",
       "title": "面板、运维与数据采集",
-      "documents": 26
+      "documents": 28
     },
     {
       "id": "release",
       "title": "发布、环境与工程验证",
-      "documents": 37
+      "documents": 39
     },
     {
       "id": "legacy",
@@ -56,7 +56,7 @@
   ],
   "files_by_top_level": {
     "archive/README.md": 1,
-    "archive/docs": 1142,
+    "archive/docs": 1168,
     "archive/legacy": 3,
     "archive/legacy_dca": 16,
     "archive/legacy_options": 25,
@@ -445,6 +445,15 @@
       "sha256": "68449c0850400e1f573dcc46391e762b0a233d6305e817ffa60b76eae99a0104"
     },
     {
+      "path": "archive/docs/GATE_RECEIPTS_CODEX_20261101.md",
+      "title": "门禁结果自动保存（codex，2026-11-01）",
+      "topic": "release",
+      "material_role": "实现与验证",
+      "filename_date": "2026-11-01",
+      "bytes": 4139,
+      "sha256": "0e53ccc57cc265001b68c2d8248b8f56e325bef835e1b4455b67e448b6e27506"
+    },
+    {
       "path": "archive/docs/GATE_SHM_EQUIVALENCE_FIX_CODEX_20261026.md",
       "title": "门禁镜像等价性修复（codex；2026-10-26）",
       "topic": "release",
@@ -495,8 +504,8 @@
       "topic": "system",
       "material_role": "目录导航",
       "filename_date": null,
-      "bytes": 54362,
-      "sha256": "00b70186584913d64c831b06d2b24b6036198c5d000147badc1ef406a7f29579"
+      "bytes": 55101,
+      "sha256": "62739fc03fff51feded867cf37800c4f74af0c89d7b767c3af95d9b73e65cdcc"
     },
     {
       "path": "archive/docs/L3_CLEAN_BUILD_VERIFICATION_20261014.md",
@@ -515,6 +524,15 @@
       "filename_date": "2026-10-30",
       "bytes": 13523,
       "sha256": "ea90238754263de210998b849f6c998ee854936fd5657ed21e49c09fc1546240"
+    },
+    {
+      "path": "archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md",
+      "title": "维护成果归集与收尾（codex；2026-11-01）",
+      "topic": "release",
+      "material_role": "实现与验证",
+      "filename_date": "2026-11-01",
+      "bytes": 2335,
+      "sha256": "1ef6a9323e205675049beaaa4b59f35746eab2c36cbd2c2090b796dec156b329"
     },
     {
       "path": "archive/docs/MARKET_CALENDAR_FIX_CODEX_20261028.md",
@@ -733,6 +751,15 @@
       "sha256": "aabfca9cda9e3b0795d56b66ee86982213f1867e0d525177c05efac18c1611a1"
     },
     {
+      "path": "archive/docs/RUNTIME_OVERVIEW_CODEX_20261101.md",
+      "title": "Go 简明运行总览（codex，2026-11-01）",
+      "topic": "operations",
+      "material_role": "实现与验证",
+      "filename_date": "2026-11-01",
+      "bytes": 4383,
+      "sha256": "112a07d34bcb9d347caa956ca721031c7536fc0306e673cc777564af4f24295c"
+    },
+    {
       "path": "archive/docs/RUST_ENGINE_CONTRACT.md",
       "title": "XNLH Rust 实盘引擎 · 架构设计契约",
       "topic": "execution",
@@ -918,8 +945,8 @@
       "topic": "system",
       "material_role": "阶段知识导航",
       "filename_date": "2026-11-01",
-      "bytes": 14353,
-      "sha256": "d801982df1a5b41d1d8a92301149a08467429bd70ff6a00752bd558f76bfdc1a"
+      "bytes": 14550,
+      "sha256": "0bea27f432960ef050d5b1f811e2bb8ad61268e257839fc8fbb4c392ca410946"
     },
     {
       "path": "archive/docs/SYSTEM_MANUAL.md",
@@ -1541,6 +1568,15 @@
       "filename_date": "2026-10-14",
       "bytes": 28120,
       "sha256": "27654db6b6a3ef0b3bf9d8d67c1931a8521b2c06df65f07d3430dca491e97a95"
+    },
+    {
+      "path": "archive/docs/WORKSPACE_CHECK_CODEX_20261101.md",
+      "title": "本地开发准备检查（codex，2026-11-01）",
+      "topic": "operations",
+      "material_role": "实现与验证",
+      "filename_date": "2026-11-01",
+      "bytes": 3852,
+      "sha256": "4d1bd8f8d1a35ce9f866cdfe39e0b6169e6668425bf62e0d2df882ac1aedf0fd"
     },
     {
       "path": "archive/docs/system-boundaries-20261027/STATUS.before.md",

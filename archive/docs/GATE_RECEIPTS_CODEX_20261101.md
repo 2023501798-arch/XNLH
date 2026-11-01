@@ -33,3 +33,7 @@ full_gate_passed 只在 full 模式、正常退出0、十三项名称完整且�
 ## 交付边界
 
 完整发布门禁未运行，候选未提PR/合main；以后含代码合入仍按 AGENTS 补齐13/13。未连接生产、未部署、未改 Python/Rust 策略风控、数据库或现役工具。原 engineering_validation_20261024.py 与旧研究收据语义未改；本批没有搬迁模块或改规则文件。
+
+## 后续归集（2026-11-01）
+
+上述独立验证保留原时点；现已归集到 `codex/T-CLOSE-20261101-maintenance`。联合验证与最终交付边界见[收尾记录](MAINTENANCE_CLOSEOUT_CODEX_20261101.md)，不据旧“未带入/未跑”文字推断新候选状态。

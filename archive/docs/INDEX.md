@@ -23,11 +23,11 @@
 | [账户证据与成本](#archive-accounting) | 26 |
 | [共同底座与市场时钟](#archive-foundation) | 16 |
 | [研究、回测与选股](#archive-research) | 41 |
-| [面板、运维与数据采集](#archive-operations) | 26 |
-| [发布、环境与工程验证](#archive-release) | 37 |
+| [面板、运维与数据采集](#archive-operations) | 28 |
+| [发布、环境与工程验证](#archive-release) | 39 |
 | [冻结实现与历史原型](#archive-legacy) | 5 |
 
-合计 **206 篇 Markdown**。原有 1272 件已跟踪归档文件、205 篇 Markdown；本批新增知识总览、JSON 目录与首页审阅差分，整理后共 1275 件归档文件。
+合计 **210 篇 Markdown**。原有 1272 件已跟踪归档文件、205 篇 Markdown；归集后的本候选共 1301 件归档文件，包含导航、工具报告与验证附件。
 
 原始附件分布在各报告同目录及 archive/research、archive/scripts 等位置；[机器可读目录](ARCHIVE_CATALOG_20261101.json)记录文档内容摘要与盘点范围。它不是全部附件逐件的审计证明。
 
@@ -236,6 +236,8 @@
 | [2026-10-20 告警发送与状态重载核查（codex）](T_FIX_20261020_ALERT_DELIVERY_CODEX.md)<br><code>archive/docs/T_FIX_20261020_ALERT_DELIVERY_CODEX.md</code> | 实现与修复 | 2026-10-20 |
 | [T-OPS-32 第二批：Go 配置与同步路径计划](T_OPS_32_GO_CONFIG_PLAN_CODEX_20261020.md)<br><code>archive/docs/T_OPS_32_GO_CONFIG_PLAN_CODEX_20261020.md</code> | 计划或政策备选 | 2026-10-20 |
 | [T-OPS-32 Go 配置与同步落点修复](T_OPS_32_GO_CONFIG_SYNC_FIX_CODEX_20261020.md)<br><code>archive/docs/T_OPS_32_GO_CONFIG_SYNC_FIX_CODEX_20261020.md</code> | 实现与修复 | 2026-10-20 |
+| [Go 简明运行总览（codex，2026-11-01）](RUNTIME_OVERVIEW_CODEX_20261101.md)<br><code>archive/docs/RUNTIME_OVERVIEW_CODEX_20261101.md</code> | 实现与验证 | 2026-11-01 |
+| [本地开发准备检查（codex，2026-11-01）](WORKSPACE_CHECK_CODEX_20261101.md)<br><code>archive/docs/WORKSPACE_CHECK_CODEX_20261101.md</code> | 实现与验证 | 2026-11-01 |
 
 <a id="archive-release"></a>
 
@@ -280,6 +282,8 @@
 | [服务器迁移手册（✅ 2026-08-29 已执行完成）](../reports/MIGRATION_MANUAL_20260829.md)<br><code>archive/reports/MIGRATION_MANUAL_20260829.md</code> | 历史报告 | 2026-08-29 |
 | [XNLH 生产基线清单快照 (Production Baseline Snapshot)](../reports/PRODUCTION_BASELINE_SNAPSHOT_20260912.md)<br><code>archive/reports/PRODUCTION_BASELINE_SNAPSHOT_20260912.md</code> | 历史报告 | 2026-09-12 |
 | [WSL 切换手册 — 主力 agent 执行环境迁入 (2026-08-24)](../reports/WSL_SWITCHOVER_20260824.md)<br><code>archive/reports/WSL_SWITCHOVER_20260824.md</code> | 历史报告 | 2026-08-24 |
+| [门禁结果自动保存（codex，2026-11-01）](GATE_RECEIPTS_CODEX_20261101.md)<br><code>archive/docs/GATE_RECEIPTS_CODEX_20261101.md</code> | 实现与验证 | 2026-11-01 |
+| [维护成果归集与收尾（codex；2026-11-01）](MAINTENANCE_CLOSEOUT_CODEX_20261101.md)<br><code>archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md</code> | 实现与验证 | 2026-11-01 |
 
 <a id="archive-legacy"></a>
 

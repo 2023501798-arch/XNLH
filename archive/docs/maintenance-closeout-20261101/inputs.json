@@ -1,0 +1,24 @@
+{
+  "source_kind": "local_offline_copy",
+  "production_access": false,
+  "sources": [
+    {
+      "source": "/mnt/d/XNLH/data/alpha_os.db",
+      "snapshot": "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/scratch/closeout-input/alpha_os.db",
+      "bytes": 137342976,
+      "snapshot_sha256": "849d1156dcb4046779e1d7be6802f9f095a5218ef296acf4a2e0b25090d13322"
+    },
+    {
+      "source": "/mnt/d/XNLH/data/hyperliquid_1h.db",
+      "snapshot": "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/scratch/closeout-input/hyperliquid_1h.db",
+      "bytes": 137342976,
+      "snapshot_sha256": "849d1156dcb4046779e1d7be6802f9f095a5218ef296acf4a2e0b25090d13322"
+    },
+    {
+      "source": "/mnt/d/XNLH/quant/universe/universe.db",
+      "snapshot": "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant/universe/universe.db",
+      "bytes": 4673536,
+      "snapshot_sha256": "ca9f3688bb373751b7fb475284559497b6fb98e48906ca0ed5ecb309136d0c0b"
+    }
+  ]
+}
