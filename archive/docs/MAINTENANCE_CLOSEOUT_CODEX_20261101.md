@@ -36,3 +36,13 @@
 ## 交付边界
 
 最终候选等待用户主干合入批准；本轮不连接生产，不读取生产数据库/凭据，不替换本地现用CLI，不修改交易、风控或策略参数。旧分支历史保留；联合验证与证据留存完成后注销重复工作树，保留一个交付工作树。
+
+## 获批合入与本地采用（2026-11-01）
+
+user明确“合入 部署”后，已将3a52faf快进合入origin/main；主仓切回main并仅执行ff-only同步。agy多DEX候选5139141仍保留在原本地/远程分支，未并入本批。
+
+本批改动仅用于本机维护：Go CLI在本地重新构建，与原门禁二进制逐字节相同，新摘要`577c80950d185a400c584573c5468054f70c24675cae2b3d72557e2dd4956687`；旧`3350da151148…`原件保存在`quant-go/bin/xnlh-ctl.bak-3350da151148`。同目录stage校验后原子替换现用CLI；version/help、本地workspace检查及离线overview均退出0。新门禁帮助与收据接线已随main源码生效，未重复运行全量门禁。
+
+云端没有本批需要替换的业务文件，因此不上传、不停启、不读数据库。用新CLI真实调用`overview --remote --json --timeout=25s`：2026-11-01 12:07:46 UTC三服务active/running，巡检完成于12:05:01，盘口/逐笔样本12:07:36更新，UTC巡检和选股登记存在。整体ATTENTION/退出1仅因当前`universe.log`为空，补充stat确认0字节、mtime为2026-10-31 00:00:01 UTC；它不能证明最近选股成功或失败，未扩大读取轮转档案或数据库。
+
+[本批采用收据](maintenance-closeout-20261101/activation/receipt.json) · [原件/新件与本地验收](maintenance-closeout-20261101/activation/local.json) · [云端只读总览](maintenance-closeout-20261101/activation/remote-overview.json) · [空日志核对](maintenance-closeout-20261101/activation/remote-log-check.json)。本节和状态校准在独立记录分支，尚未合main；主干功能已经合入、现用工具已经替换。

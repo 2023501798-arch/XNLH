@@ -1,0 +1,61 @@
+{
+  "source_commit": "3a52fafb62c680c521c8778fb6abe13a902610df",
+  "approved_by": "user",
+  "authorization": "合入 部署",
+  "installed_utc": "2026-11-01 12:07:01",
+  "scope": "local Go CLI and merged gate scripts; no production file replacement",
+  "target": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl",
+  "old_sha256": "3350da1511484db1443962071d8724bf0097483a6552c2b7c9ce3886a701eaa7",
+  "new_sha256": "577c80950d185a400c584573c5468054f70c24675cae2b3d72557e2dd4956687",
+  "backup": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl.bak-3350da151148",
+  "source_diff_empty": true,
+  "same_hash_as_full_gate_binary": true,
+  "cloud_writes": false,
+  "service_restarts": false,
+  "database_reads": false,
+  "commands": [
+    {
+      "argv": [
+        "version"
+      ],
+      "returncode": 0,
+      "stdout": "xnlh-ctl v0.2.0-beta (XNLH 统一外测与日常运维控制台)\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "help"
+      ],
+      "returncode": 0,
+      "stdout": "XNLH 统一外测与极速运维控制台 (xnlh-ctl)\n\n使用方式:\n  xnlh-ctl [全局选项] <子命令> [选项]\n\n全局选项:\n  --output, -o <FMT>  指定输出格式: table (默认), json, compact, raw\n  --json              快速切换至 JSON 格式输出 (--output json 简写)\n  --quiet, -q         静默模式: 仅输出核心结果，屏蔽过程诊断\n  --verbose           详细调试模式: 输出网络与子命令执行明细\n  --timeout <DUR>     网络/命令超时 (如 5s, 15s)\n  --config, -c <PATH> 指定配置文件或 .env 路径\n  --no-color          禁用终端 ANSI 颜色转义\n\n核心子命令:\n  workspace check     本地开发准备检查（不读账户配置、不联网、不改工作区）\n    --root <PATH>     指定工作区；--python / --data-dir / --target-dir 选择本地输入\n  overview            简明运行总览 --remote 或 --input <采集JSON>（不读库）\n  calendar            只读日历查询 --file <sessions.json> --date YYYY-MM-DD [--market US|KR]\n  check               本地数据库/副本与服务状态核查\n    --remote, --cloud 只查云端服务/资源/日志（不读库）\n    --snapshot <PATH> 核查已获批下载的本地副本（不自动获取生产库）\n    --strict          存在 CRIT 致命项时以退出码 1 退出\n  breadth             面包度见顶拐点门禁即时核验 (< 10ms, 替代 check_breadth.py)\n    --remote, --cloud 直接读取云端生产库最新状态\n  account             全 DEX 链上资产与持仓审计 (零私钥, 自适应代理)\n    --account <ADDR>  指定/覆盖 Master 钱包公钥地址 (0x...)\n  probe               单标的机动秒级穿透探针 (查本地键值 + 链上仓位/挂单)\n    --symbol <SYM>    指定标的代码 (如: KORU, NBIS, BTC) (必选)\n  trades              最近平仓成交快照 (快速查看最近平仓，< 10ms)\n    --limit <N>       查询条数 (默认 15)\n  compare             实盘 vs 回测逐笔同源对账 (毫秒级，替代 compare_trades.py)\n    --limit <N>       核对最近 N 笔平仓成交 (默认 15)\n    --days <N>        回测时间跨度天数 (默认 7)\n    --live-db <PATH>  指定本地实盘库 (默认 data/trading_log.db)\n    --alpha-db <PATH> 指定回测行情库 (默认 data/alpha_os.db)\n    --max-delay <SEC> 入场时间对齐最大容差秒数 (默认 120)\n    --max-slip <F>    进出场价格滑点容差 (默认 0.02, 即 2%)\n    --sync            对账前先自动通过事务快照拉取云端生产库\n  deploy              极速并发代码发布与断链保护工具 (替代 deploy.py)\n    --dry-run         仅打印发布计划与 MD5 预估，不上传执行\n    --binary          同步发布本地编译好的 Rust 二进制并进行自动留底\n    --no-restart-real 割接过渡模式：仅重启 dashboard 等周边，不重启实盘引擎\n    --no-restart      跳过所有服务重启\n  sync                云端生产数据库安全拉取与快照镜像 (消除假对账)\n    --db <TYPE>       指定同步库: trading, alpha, universe, all (默认 trading)\n    --backup          同步替换前备份本地既有数据库\n  logs                生产多服务远程日志穿透与高亮流式跟踪\n    --service <NAME>  目标服务: real (默认), breadth, heartbeat, doctor, signals, preflight, universe, dash\n    --lines <N>       输出最后 N 行日志 (默认 50)\n    --follow, -f      持续流式跟踪输出 (Ctrl+C 退出)\n  halt                远程拉停云端实盘撮合引擎 (带 --confirm 护栏)\n  trip                零私钥注入断路器硬熔断 (带 --confirm 护栏)\n  untrip              复位云端断路器状态 (带 --confirm 护栏)\n  status              查看云端服务/日志（不查询生产财务）\n    --snapshot <PATH> 只核查指定本地副本，不发起 SSH\n  diff                本地数据库 vs 指定本地副本的状态差分\n    --snapshot <PATH> 必填；不会自动创建或下载远端备份\n    --strict          若存在数据漂移或本地落后以退出码 1 退出\n  doctor              本地输入/API/云端服务诊断（远端不读库）\n    --snapshot <PATH> 替换本地数据库检查输入\n  reconcile           链上真实事实 vs 本地 SQLite 账本逐笔只读对账\n  db                  数据库多维只读诊断 (freshness / tables / stats / integrity)\n  config              统一配置查看与诊断\n    show              查看当前生效配置 (敏感信息自动脱敏)\n    check             检查配置文件、数据库与私钥连通性\n  serve               启动单文件轻量无依赖监控面板 (替代 Python Flask app.py)\n    --host <HOST>     监听地址 (默认 127.0.0.1 安全回环)\n    --port <PORT>     监听端口 (默认 8080)\n    --no-auth         禁用 Basic Auth 登录认证 (仅限内网/回环)\n  version             查看版本信息\n  help                查看帮助信息\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "workspace",
+        "check",
+        "--root",
+        "/mnt/d/XNLH",
+        "--python",
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "--json"
+      ],
+      "returncode": 0,
+      "stdout": "{\"scope\":\"local_workspace\",\"checked_at_utc\":\"2026-11-01 12:07:01\",\"root\":\"/mnt/d/XNLH\",\"ready\":true,\"financial_checked\":false,\"build_verified\":false,\"items\":[{\"id\":\"tool.go\",\"name\":\"go 工具\",\"status\":\"OK\",\"path\":\"/usr/bin/go\",\"detail\":\"已找到可执行文件（未运行或下载工具链）\"},{\"id\":\"tool.cargo\",\"name\":\"cargo 工具\",\"status\":\"OK\",\"path\":\"/usr/local/bin/cargo\",\"detail\":\"已找到可执行文件（未运行或下载工具链）\"},{\"id\":\"tool.rustc\",\"name\":\"rustc 工具\",\"status\":\"OK\",\"path\":\"/usr/local/bin/rustc\",\"detail\":\"已找到可执行文件（未运行或下载工具链）\"},{\"id\":\"python.runtime\",\"name\":\"Python 解释器\",\"status\":\"OK\",\"path\":\"/home/man_shan_ji/xnlh-venv/bin/python\",\"detail\":\"Python 3.12.3；隔离模式读取依赖元数据，不导入项目\"},{\"id\":\"python.dependencies\",\"name\":\"Python 依赖\",\"status\":\"OK\",\"path\":\"/mnt/d/XNLH/quant/requirements.txt\",\"detail\":\"14 项固定版本元数据吻合（未执行导入/测试）\"},{\"id\":\"data.trading\",\"name\":\"交易库文件\",\"status\":\"OK\",\"path\":\"/mnt/d/XNLH/data/trading_log.db\",\"detail\":\"非空普通文件可见（只查元数据，未核内容/时效）\"},{\"id\":\"data.alpha\",\"name\":\"引擎行情库文件\",\"status\":\"OK\",\"path\":\"/mnt/d/XNLH/data/alpha_os.db\",\"detail\":\"非空普通文件可见（只查元数据，未核内容/时效）\"},{\"id\":\"data.history\",\"name\":\"选股历史库文件\",\"status\":\"OK\",\"path\":\"/mnt/d/XNLH/data/hyperliquid_1h.db\",\"detail\":\"非空普通文件可见（只查元数据，未核内容/时效）\"},{\"id\":\"data.universe\",\"name\":\"选股宇宙库文件\",\"status\":\"OK\",\"path\":\"/mnt/d/XNLH/quant/universe/universe.db\",\"detail\":\"非空普通文件可见（只查元数据，未核内容/时效）\"},{\"id\":\"artifact.ops\",\"name\":\"Rust ops 产物\",\"status\":\"OK\",\"path\":\"/mnt/d/XNLH/quant-rs/target/release/xnlh-ops\",\"detail\":\"可执行产物存在（未核对构建源码版本）\"},{\"id\":\"artifact.backtest\",\"name\":\"Rust 回测产物\",\"status\":\"OK\",\"path\":\"/mnt/d/XNLH/quant-rs/target/release/backtest-cli\",\"detail\":\"可执行产物存在（未核对构建源码版本）\"},{\"id\":\"artifact.real\",\"name\":\"Rust real 产物\",\"status\":\"OK\",\"path\":\"/mnt/d/XNLH/quant-rs/target/release/xnlh-real\",\"detail\":\"可执行产物存在（未核对构建源码版本）\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "overview",
+        "--input",
+        "/mnt/d/XNLH/archive/docs/runtime-overview-20261101/normal-input.json",
+        "--at",
+        "2026-11-01 12:00:00",
+        "--json"
+      ],
+      "returncode": 0,
+      "stdout": "{\"origin\":\"offline_input\",\"scope\":\"services_logs_file_metadata\",\"observed_at_utc\":\"2026-11-01 12:00:00\",\"evaluated_at_utc\":\"2026-11-01 12:00:00\",\"data_root\":\"/fixture/data\",\"overall\":\"OK\",\"financial_checked\":false,\"checks\":[{\"id\":\"service.xnlh-real\",\"name\":\"xnlh-real\",\"level\":\"OK\",\"detail\":\"active/running · PID 100\",\"source\":\"systemctl show\"},{\"id\":\"service.xnlh-dashboard\",\"name\":\"xnlh-dashboard\",\"level\":\"OK\",\"detail\":\"active/running · PID 101\",\"source\":\"systemctl show\"},{\"id\":\"service.xnlh-market-collector\",\"name\":\"xnlh-market-collector\",\"level\":\"OK\",\"detail\":\"active/running · PID 102\",\"source\":\"systemctl show\"},{\"id\":\"heartbeat\",\"name\":\"定时巡检\",\"level\":\"OK\",\"detail\":\"最近一轮巡检已完成\",\"source\":\"logs/heartbeat.log\",\"at_utc\":\"2026-11-01 11:59:00\"},{\"id\":\"candles\",\"name\":\"引擎行情（巡检记录）\",\"level\":\"OK\",\"detail\":\"最近巡检通过 · 2个监控标的\",\"source\":\"logs/heartbeat.log / 监控池 + 完成终态\",\"at_utc\":\"2026-11-01 11:59:00\"},{\"id\":\"samples.l2\",\"name\":\"盘口样本文件\",\"level\":\"OK\",\"detail\":\"最近3分钟有非空分片更新\",\"source\":\"采样目录 / *.jsonl.gz 元数据\",\"at_utc\":\"2026-11-01 11:59:00\"},{\"id\":\"samples.trades\",\"name\":\"逐笔样本文件\",\"level\":\"OK\",\"detail\":\"最近3分钟有非空分片更新\",\"source\":\"采样目录 / *.jsonl.gz 元数据\",\"at_utc\":\"2026-11-01 11:59:00\"},{\"id\":\"selection\",\"name\":\"选股最近运行\",\"level\":\"RECORDED\",\"detail\":\"最近一轮运行已结束\",\"source\":\"logs/universe.log / 最新运行块\",\"at_utc\":\"2026-11-01 11:00:00\"},{\"id\":\"job.heartbeat\",\"name\":\"巡检任务登记\",\"level\":\"RECORDED\",\"detail\":\"UTC */5 * * * *\",\"source\":\"服务用户 crontab\"},{\"id\":\"job.selection\",\"name\":\"选股任务登记\",\"level\":\"RECORDED\",\"detail\":\"UTC 15 12 * * 2\",\"source\":\"服务用户 crontab\"}]}\n",
+      "stderr": ""
+    }
+  ]
+}
