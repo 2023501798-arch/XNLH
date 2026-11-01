@@ -1,0 +1,56 @@
+=== normal (synthetic offline fixture) ===
+XNLH 运行总览（离线输入） · 2026-11-01 12:00:00 UTC · OK
+[OK] xnlh-real：active/running · PID 100
+[OK] xnlh-dashboard：active/running · PID 101
+[OK] xnlh-market-collector：active/running · PID 102
+[OK] 定时巡检：最近一轮巡检已完成
+[OK] 引擎行情（巡检记录）：最近巡检通过 · 2个监控标的
+[OK] 盘口样本文件：最近3分钟有非空分片更新
+[OK] 逐笔样本文件：最近3分钟有非空分片更新
+[RECORDED] 选股最近运行：最近一轮运行已结束
+[RECORDED] 巡检任务登记：UTC */5 * * * *
+[RECORDED] 选股任务登记：UTC 15 12 * * 2
+范围：服务、已有日志与文件元数据；账户财务未核查。
+
+=== failure (synthetic offline fixture) ===
+XNLH 运行总览（离线输入） · 2026-11-01 12:00:00 UTC · CRITICAL
+[OK] xnlh-real：active/running · PID 100
+[OK] xnlh-dashboard：active/running · PID 101
+[OK] xnlh-market-collector：active/running · PID 102
+[CRIT] 定时巡检：巡检失败：行情K线陈旧
+[CRIT] 引擎行情（巡检记录）：巡检失败：行情K线陈旧
+[OK] 盘口样本文件：最近3分钟有非空分片更新
+[OK] 逐笔样本文件：最近3分钟有非空分片更新
+[RECORDED] 选股最近运行：最近一轮运行已结束
+[RECORDED] 巡检任务登记：UTC */5 * * * *
+[RECORDED] 选股任务登记：UTC 15 12 * * 2
+范围：服务、已有日志与文件元数据；账户财务未核查。
+
+=== stale (synthetic offline fixture) ===
+XNLH 运行总览（离线输入） · 2026-11-01 12:00:00 UTC · ATTENTION
+[WARN] 采集时点：采集记录已超过15分钟，请重新获取
+[OK] xnlh-real：active/running · PID 100
+[OK] xnlh-dashboard：active/running · PID 101
+[OK] xnlh-market-collector：active/running · PID 102
+[WARN] 定时巡检：巡检记录过期或新一轮尚未完成
+[WARN] 引擎行情（巡检记录）：行情检查引用的巡检记录已过期或未完成
+[WARN] 盘口样本文件：盘口样本超过3分钟未更新
+[IDLE] 逐笔样本文件：暂无近期逐笔样本，不代表采集器已停止
+[RECORDED] 选股最近运行：最近一轮运行已结束
+[RECORDED] 巡检任务登记：UTC */5 * * * *
+[RECORDED] 选股任务登记：UTC 15 12 * * 2
+范围：服务、已有日志与文件元数据；账户财务未核查。
+
+=== incomplete (synthetic offline fixture) ===
+XNLH 运行总览（离线输入） · 2026-11-01 12:00:00 UTC · ATTENTION
+[OK] xnlh-real：active/running · PID 100
+[OK] xnlh-dashboard：active/running · PID 101
+[UNKNOWN] xnlh-market-collector：未取得完整服务状态
+[OK] 定时巡检：最近一轮巡检已完成
+[OK] 引擎行情（巡检记录）：最近巡检通过 · 2个监控标的
+[OK] 盘口样本文件：最近3分钟有非空分片更新
+[OK] 逐笔样本文件：最近3分钟有非空分片更新
+[WARN] 选股最近运行：最新运行尚未见完成终态
+[UNKNOWN] 巡检任务登记：未取得对应任务登记
+[UNKNOWN] 选股任务登记：未取得对应任务登记
+范围：服务、已有日志与文件元数据；账户财务未核查。

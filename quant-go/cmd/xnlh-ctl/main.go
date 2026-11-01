@@ -60,6 +60,8 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "calendar":
 		return runCalendarCmd(subArgs, stdout, stderr)
+	case "overview":
+		return runOverviewCmd(subArgs, gFlags, stdout, stderr)
 	}
 
 	// 4. 加载集中配置
@@ -196,6 +198,7 @@ func printUsage(w io.Writer) {
   --no-color          禁用终端 ANSI 颜色转义
 
 核心子命令:
+  overview            简明运行总览 --remote 或 --input <采集JSON>（不读库）
   calendar            只读日历查询 --file <sessions.json> --date YYYY-MM-DD [--market US|KR]
   check               本地数据库/副本与服务状态核查
     --remote, --cloud 只查云端服务/资源/日志（不读库）
