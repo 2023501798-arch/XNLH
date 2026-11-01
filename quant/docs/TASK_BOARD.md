@@ -9,19 +9,19 @@
 
 | 工作 | 进度 | 成果入口 |
 |---|---|---|
-| 文档、决定与归档导航 | 已归集，待联合验收 · codex | [首页](../../README.md#工作入口) · [归档总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md) |
-| 本地环境检查 | 已归集，待联合验收 · codex | [workspace check](../../archive/docs/WORKSPACE_CHECK_CODEX_20261101.md) |
-| 独立运行概览 | 已归集，待联合验收 · codex | [overview](../../archive/docs/RUNTIME_OVERVIEW_CODEX_20261101.md) |
-| 门禁自动收据 | 已归集，待联合验收 · codex | [使用说明](../../archive/docs/GATE_RECEIPTS_CODEX_20261101.md) |
+| 文档、决定与归档导航 | 联合验收通过，待用户合入 · codex | [首页](../../README.md#工作入口) · [归档总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md) |
+| 本地环境检查 | 联合验收通过，待用户合入 · codex | [workspace check](../../archive/docs/WORKSPACE_CHECK_CODEX_20261101.md) |
+| 独立运行概览 | 联合验收通过，待用户合入 · codex | [overview](../../archive/docs/RUNTIME_OVERVIEW_CODEX_20261101.md) |
+| 门禁自动收据 | 联合验收通过，待用户合入 · codex | [使用说明](../../archive/docs/GATE_RECEIPTS_CODEX_20261101.md) |
 
 <details>
 <summary>展开本批任务编号与验收边界</summary>
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-OPS-20261101-GATE-RECEIPTS | targeted_verified_pending_full_gate；codex 独立 | 门禁自动保存日志、版本、逐项结果、耗时与直接退出码 | 基于origin/main@9b38e65；[用法与验证](../../archive/docs/GATE_RECEIPTS_CODEX_20261101.md)；44项定向回归/F821、20原定义AST保持及真实受控失败记录通过；完整发布门禁未跑，尚未合main；现已与前两项归集验证，不连接生产 |
-| T-OPS-20261101-RUNTIME-OVERVIEW | targeted_verified_pending_full_gate；codex 独立 | Go运行总览：服务、巡检引用行情、L2/逐笔采样、选股日志与任务登记分列 | 基于origin/main@9b38e65；[用法与验证](../../archive/docs/RUNTIME_OVERVIEW_CODEX_20261101.md)；Go定向/全包race/vet、真实探针fixture及4场景二进制离线输出通过；不读库、不改面板、不连接生产；完整门禁未跑，尚未合main |
-| T-OPS-20261101-WORKSPACE-CHECK | targeted_verified_pending_full_gate；codex 独立 | Go workspace check：纯本地工作区环境/依赖/数据路径/产物准备检查 | 基于origin/main@9b38e65；[使用与验证](../../archive/docs/WORKSPACE_CHECK_CODEX_20261101.md)；Go定向/全包race/vet及真实本地检查通过，完整发布门禁未跑；不读.env/库内容、不联网/安装/建链；已归集到本批候选，尚未合main |
+| T-OPS-20261101-GATE-RECEIPTS | combined_full_gate_passed_pending_user_merge；codex 独立 | 门禁自动保存日志、版本、逐项结果、耗时与直接退出码 | 基于origin/main@9b38e65；[用法与验证](../../archive/docs/GATE_RECEIPTS_CODEX_20261101.md)；44项定向回归/F821、20原定义AST保持及真实受控失败记录通过；独立阶段未跑完整门禁；本轮联合13/13见收尾记录，尚未合main；现已与前两项归集验证，不连接生产 |
+| T-OPS-20261101-RUNTIME-OVERVIEW | combined_full_gate_passed_pending_user_merge；codex 独立 | Go运行总览：服务、巡检引用行情、L2/逐笔采样、选股日志与任务登记分列 | 基于origin/main@9b38e65；[用法与验证](../../archive/docs/RUNTIME_OVERVIEW_CODEX_20261101.md)；Go定向/全包race/vet、真实探针fixture及4场景二进制离线输出通过；不读库、不改面板、不连接生产；独立阶段未跑完整门禁；本轮联合13/13见收尾记录，尚未合main |
+| T-OPS-20261101-WORKSPACE-CHECK | combined_full_gate_passed_pending_user_merge；codex 独立 | Go workspace check：纯本地工作区环境/依赖/数据路径/产物准备检查 | 基于origin/main@9b38e65；[使用与验证](../../archive/docs/WORKSPACE_CHECK_CODEX_20261101.md)；Go定向/全包race/vet及真实本地检查通过，独立阶段未跑完整门禁；本轮联合13/13见收尾记录；不读.env/库内容、不联网/安装/建链；已归集到本批候选，尚未合main |
 | T-DOC-20261101-ENTRY-NAVIGATION | docs_checked_pending_user_merge；codex 独立 | 首页直达入口、任务板当前队列、版本分层与历史折叠 | 原9段任务/11段状态正文与48个任务编号保留；470条导航核对、20篇台账/规则原文及版本祖先检查通过；不连接生产；README完整差分见归档，待用户批准合入 |
 | T-DOC-20261101-ARCHIVE-KNOWLEDGE | docs_checked_pending_user_merge；codex 独立 | [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)、[全部归档主题目录](../../archive/docs/INDEX.md)与机器目录 | 205篇原归档与本批新增材料按8主题登记；数量以最新机器目录为准；349条导航链接/原索引全文/原材料不变/目录摘要核对通过；不搬目录、不改业务、不连接生产；待用户批准合入 |
 | T-DOC-20261101-DECISIONS-SUMMARY | docs_checked_pending_user_merge；codex 独立 | DECISIONS单文档主题汇总、118条原始编号索引与同号区分 | 基于origin/main@9b38e65；12主题/118主干记录/4候选决定单列，原文SHA保持、链接与差分检查通过；仅文档，不跑代码门禁、不操作生产，待用户批准合入 |

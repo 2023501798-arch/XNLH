@@ -22,9 +22,16 @@
 
 ## 联合验证
 
-归集后Python收据/镜像/等价/旧研究收据44项回归通过；Go全包race与vet通过。完整发布门禁正在准备，尚无通过结论。
+受测固定候选 `c0c441d`，开始与结束工作树均无源码修改。
 
-输入只取本地离线库的私有副本：行情最新2026-10-25 17:00:00 UTC；未请求新生产数据库。Rust对账工具从本候选源码用锁文件离线重建，独立target不覆盖agy缓存产物。记录输入摘要与实际构建结果后再运行完整门禁。
+- Python收据/镜像/等价/旧研究收据44项定向回归通过；Go全包race与vet通过。
+- 完整门禁13/13 PASS，子进程直接退出0，`full_gate_passed=true`；门禁内112.88秒，记录器总耗时以最终JSON为准。TESTS 787 passed / 7 skipped，跳过部分不冒充已验证。
+- 第一轮因命令经过Windows外层时错误展开路径，DATA找不到输入，真实退出1并阻断后续阶段；改为明确WSL绝对路径后第二轮通过。两轮未覆盖，均保留原始输出与收据。
+- 门禁原20个检查/帮助定义的AST与基点保持；486条新增导航逐项核对，README约束行、118条决定原正文与旧INDEX全文保留；目录摘要逐件核对。
+
+输入只取本地离线库的私有副本：行情最新2026-10-25 17:00:00 UTC，本次DATA检查时为6.8天前；这是该次验证输入，不承诺以后的新鲜度。未请求新生产数据库。Rust两件对账工具从本候选源码用锁文件离线重建，独立target不覆盖agy产物；不是独立干净宿主环境的可复现构建认证。
+
+[输入摘要](maintenance-closeout-20261101/inputs.json) · [构建来源](maintenance-closeout-20261101/build.json) · [第一轮失败收据](maintenance-closeout-20261101/attempt-1/receipt.json) · [通过轮收据](maintenance-closeout-20261101/attempt-2/receipt.json) · [通过轮原始输出](maintenance-closeout-20261101/attempt-2/output.log) · [归集核对](maintenance-closeout-20261101/verification.json)。收据原字段中的临时绝对路径保留原时点，归档文件为逐字节副本，不要求原路径永久存在。
 
 ## 交付边界
 

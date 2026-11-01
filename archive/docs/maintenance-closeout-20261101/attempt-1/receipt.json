@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "status": "failed",
+  "collector_pid": 417,
+  "root": "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary",
+  "started_utc": "2026-11-01 11:54:40",
+  "source_before": {
+    "commit": "c0c441d048f2df352b93149bcd650c6ebab1b7d9",
+    "dirty": false,
+    "worktree_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "requested_args": [
+    "--full",
+    "--report-dir",
+    "scratch/code-check/closeout-final"
+  ],
+  "mode": "full",
+  "interpreter": {
+    "path": "/home/man_shan_ji/xnlh-venv/bin/python",
+    "resolved": "/usr/bin/python3.12",
+    "version": "3.12.3",
+    "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+  },
+  "data_environment": {
+    "XNLH_DATA_DIR": "D:XNLH/scratch/closeout-input",
+    "BASELINE_DATA_DIR": "D:XNLH/scratch/closeout-input/baseline"
+  },
+  "producer_sha256": {
+    "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant/scripts/code_check.py": "e33a25476e88193d88694b5e9255e320e70eec6bb4408510c5ce456b5c0035c8",
+    "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant/scripts/gate_receipt.py": "9e018848093fd752e3e3cff751a830a07330a7fc1a464d72a403844091719335"
+  },
+  "finished_utc": "2026-11-01 11:54:51",
+  "elapsed_s": 13.471421888999998,
+  "actual_child_argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-u",
+    "-B",
+    "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant/scripts/code_check.py",
+    "--full",
+    "--_gate-events",
+    "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/scratch/code-check/closeout-final/20261101T115440652316-82l6af21/events.jsonl"
+  ],
+  "proc_returncode": 1,
+  "parent_returncode": 1,
+  "interrupted_signal": null,
+  "capture_error": null,
+  "event_errors": [],
+  "console_available": true,
+  "source_after": {
+    "commit": "c0c441d048f2df352b93149bcd650c6ebab1b7d9",
+    "dirty": false,
+    "worktree_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "log": "/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/scratch/code-check/closeout-final/20261101T115440652316-82l6af21/output.log",
+  "log_sha256": "f1542a2b688309aff84c261e231a07e5bf300519b0a1c5e6bfefb05fe048967b",
+  "events_sha256": "7d2a0b96a192f9ed20a483d74547882626ed446c95353c83af972f7d38d714f6",
+  "checks": [
+    {
+      "seq": 1,
+      "name": "SYNTAX",
+      "status": "PASS",
+      "detail": "196 files",
+      "elapsed_s": 1.0786922929999605
+    },
+    {
+      "seq": 2,
+      "name": "F821",
+      "status": "PASS",
+      "detail": "all clean",
+      "elapsed_s": 0.23602818699998807
+    },
+    {
+      "seq": 3,
+      "name": "DOCS_AUDIT",
+      "status": "PASS",
+      "detail": "README/依赖清单/环境模板 100% 同源无过时残留",
+      "elapsed_s": 0.2189941739999881
+    },
+    {
+      "seq": 4,
+      "name": "PARAM_AUDIT",
+      "status": "PASS",
+      "detail": "🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。",
+      "elapsed_s": 3.0209417870000266
+    },
+    {
+      "seq": 5,
+      "name": "RUST_CONTRACT",
+      "status": "PASS",
+      "detail": "汇总: 实盘域 ERROR 0 / WARN 35   ｜   回测域记录 137 处（豁免）",
+      "elapsed_s": 1.313311917999954
+    },
+    {
+      "seq": 6,
+      "name": "DATA",
+      "status": "FAIL",
+      "detail": "alpha_os.db 不存在或为空壳 (0 字节)",
+      "elapsed_s": 0.006298974000003454
+    },
+    {
+      "seq": 7,
+      "name": "PARITY_CONTRACT",
+      "status": "PASS",
+      "detail": "2 passed, 20 deselected in 2.74s",
+      "elapsed_s": 3.3500501419999864
+    }
+  ],
+  "missing_checks": [
+    "BLIND",
+    "TESTS",
+    "INTEGRATION",
+    "RUST_PARITY",
+    "OPS_PARITY",
+    "GO"
+  ],
+  "failed_checks": [
+    "DATA"
+  ],
+  "skipped_checks": [],
+  "child_elapsed_s": 9.369068121000055,
+  "elapsed_scope": "collector start through metadata finalization; excludes final receipt serialization",
+  "full_gate_passed": false
+}

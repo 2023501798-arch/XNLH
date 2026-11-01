@@ -7,7 +7,7 @@
   "delivery_status": "maintenance_candidate_pending_user_merge",
   "original_archive_files": 1272,
   "original_markdown_documents": 205,
-  "archive_files_after_this_batch": 1301,
+  "archive_files_after_this_batch": 1311,
   "markdown_documents": 210,
   "hash_semantics": "SHA256 of document bytes in this candidate; catalog JSON does not hash itself",
   "filename_date_semantics": "date extracted from path, not verification or acceptance date",
@@ -56,7 +56,7 @@
   ],
   "files_by_top_level": {
     "archive/README.md": 1,
-    "archive/docs": 1168,
+    "archive/docs": 1178,
     "archive/legacy": 3,
     "archive/legacy_dca": 16,
     "archive/legacy_options": 25,
@@ -505,7 +505,7 @@
       "material_role": "目录导航",
       "filename_date": null,
       "bytes": 55101,
-      "sha256": "62739fc03fff51feded867cf37800c4f74af0c89d7b767c3af95d9b73e65cdcc"
+      "sha256": "2e70cc157358be1372a300305a253892d3dde7fb3ec24a03c30ce88e759a6b04"
     },
     {
       "path": "archive/docs/L3_CLEAN_BUILD_VERIFICATION_20261014.md",
@@ -531,8 +531,8 @@
       "topic": "release",
       "material_role": "实现与验证",
       "filename_date": "2026-11-01",
-      "bytes": 2335,
-      "sha256": "1ef6a9323e205675049beaaa4b59f35746eab2c36cbd2c2090b796dec156b329"
+      "bytes": 3598,
+      "sha256": "af3fbbcc9403a726119509162e52a804eb876a0fa28f06a573d5018fcd01bb61"
     },
     {
       "path": "archive/docs/MARKET_CALENDAR_FIX_CODEX_20261028.md",
