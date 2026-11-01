@@ -1,6 +1,6 @@
 # XNLH 任务面板
 
-> 更新：2026-10-31；维护者 agy。本页显示当前工作，不作为实时生产监控。
+> 更新：2026-11-01；维护者 codex。本页显示当前工作，不作为实时生产监控。
 > 运行与版本见 [STATUS](STATUS.md)，职责与入口见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
 > 操作权限与验证要求仍以 [AGENTS](../../AGENTS.md) 为准。
 
@@ -8,6 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
+| T-OPS-20261101-WORKSPACE-CHECK | targeted_verified_pending_full_gate；codex 独立 | Go workspace check：纯本地工作区环境/依赖/数据路径/产物准备检查 | 基于origin/main@9b38e65；[使用与验证](../../archive/docs/WORKSPACE_CHECK_CODEX_20261101.md)；Go定向/全包race/vet及真实本地检查通过，完整发布门禁未跑；不读.env/库内容、不联网/安装/建链；与文档整理候选分开，尚未合main |
 | T-DOC-20261031-OBS-CLOSEOUT | completed_awaiting_merge；agy 独立 | 观察项实战核验归档：T-OBS-16（真实成交/SL/保本换挂闭环）与 T-OBS-19/24（429限频防御性降级与自愈）经 10-30 实战核验正式结项，看板明面待办清零 | 纯文档归档；依据 10-30 真实交易（8笔成交、4笔保本上链换挂）及 19:16-19:25 429 降级自愈事实；无代码改动、不操作生产 |
 | T-DOC-20261030-EVIDENCE-CLOSEOUT | merged_main；codex 独立 | 两项研究、共享底座发布档案与当前任务状态归集；[本批核对](../../archive/docs/EVIDENCE_CLOSEOUT_CODEX_20261030.md) | 基于origin/main@4172372；不带入M1–M3源码，不操作生产；最终13/13、直接退出0，原始材料137件同源；user本轮明确“合入”，获准快进合main |
 | T-DEP-20261029-SHARED-FOUNDATION | production_deployed_records_merged_main；codex 独立 | [17件发布与四副本收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)从b32c1c0原样归集 | 源码已合02defae、10-29已部署；本轮仅整理独立分支记录，不重复发布或删除回退 |
