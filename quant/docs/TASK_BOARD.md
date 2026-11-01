@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-FIX-20261101-FRONTEND-PERFORMANCE · codex · in_progress：修复请求重入、启动阻塞、重复渲染、行情连接与缓存、字体/动效加载；基于 main@3a52faf，保留布局/壁纸与真实失败语义，不合入、不部署、不启用子代理。
+
 以下成果已归集到一个候选分支 `codex/T-CLOSE-20261101-maintenance`，本轮收尾不再拆成四批合入。联合验收结果见[收尾记录](../../archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md)。
 
 | 工作 | 进度 | 成果入口 |

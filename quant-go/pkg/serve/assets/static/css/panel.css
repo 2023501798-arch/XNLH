@@ -861,3 +861,9 @@ body::before {
   .trade-card:last-child { border-bottom: none; }
   .tc-top, .tc-bottom { display:flex; flex-wrap:wrap; gap:8px 14px; justify-content:space-between; margin-bottom:4px; }
 }
+
+/* Preserve the wallpaper while honoring the operating system motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  #snow-canvas { display: none; }
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

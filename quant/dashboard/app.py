@@ -11,6 +11,7 @@ from flask import Flask, render_template, jsonify, request, Response
 import pandas as pd
 import numpy as np
 import math
+import threading
 
 # Add project root to sys.path so trading modules are importable
 # 注意: 此处 _project_root 实际指向 quant/ (trading.* 的父包), 不是仓库根。
@@ -124,16 +125,26 @@ INITIAL_CAPITAL = 1000.0
 
 # ===== 性能优化: 内存缓存层 (TTL 缓存) =====
 _CACHE_STORE = {}
+_CACHE_LOCKS = {}
+_CACHE_LOCKS_GUARD = threading.Lock()
+
 
 def get_cached(key, ttl_seconds, fetcher_func):
-    """内存级微缓存: 在 TTL 秒内复用计算结果, 彻底消除高频重复数据库 I/O。"""
-    now = time.time()
-    item = _CACHE_STORE.get(key)
-    if item is not None and (now - item['ts']) < ttl_seconds:
-        return item['data']
-    data = fetcher_func()
-    _CACHE_STORE[key] = {'ts': now, 'data': data}
-    return data
+    """Coalesce cold requests per key; unrelated keys never wait for DB work."""
+    with _CACHE_LOCKS_GUARD:
+        lock = _CACHE_LOCKS.setdefault(key, threading.Lock())
+    # Bound thread occupation when a producer stalls. Never duplicate its work.
+    if not lock.acquire(timeout=8):
+        raise TimeoutError(f'dashboard cache producer timed out: {key}')
+    try:
+        item = _CACHE_STORE.get(key)
+        if item is not None and 0 <= time.monotonic() - item['ts'] < ttl_seconds:
+            return item['data']
+        data = fetcher_func()
+        _CACHE_STORE[key] = {'ts': time.monotonic(), 'data': data}
+        return data
+    finally:
+        lock.release()
 
 
 def _open_readonly_db(db_path, timeout=5):
@@ -462,6 +473,8 @@ def api_overview():
 @app.route('/api/fast_poll')
 def api_fast_poll():
     """高性能聚合轮询接口: 将 2s 级 4 个独立请求合并为 1 个, 骤降 75% 网络请求数。"""
+    include_signals = request.args.get("signals") != "0"
+
     def _fetch_all():
         pm = {}
         try:
@@ -475,16 +488,17 @@ def api_fast_poll():
             print(f"[fast_poll] factors error: {e}")
         signals = []
         signals_valid = False
-        try:
-            signals, signals_valid = _get_signals_data()
-        except Exception as e:
-            print(f"[fast_poll] signals error: {e}")
+        if include_signals:
+            try:
+                signals, signals_valid = _get_signals_data()
+            except Exception as e:
+                print(f"[fast_poll] signals error: {e}")
         radar = []
         try:
             radar = _get_market_radar_data()
         except Exception as e:
             print(f"[fast_poll] radar error: {e}")
-        return {
+        result = {
             'position_monitor': pm,
             'factors': factors,
             'signals': signals,
@@ -492,7 +506,11 @@ def api_fast_poll():
             'market_radar': radar,
             'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
         }
-    return jsonify(get_cached('fast_poll', 1.5, _fetch_all))
+        if not include_signals:
+            result.pop('signals')
+            result.pop('signals_valid')
+        return result
+    return jsonify(get_cached('fast_poll' if include_signals else 'fast_poll_compact', 1.5, _fetch_all))
 
 
 @app.route('/api/stream')
@@ -912,6 +930,7 @@ def _get_position_monitor_data():
     if valid_positions:
         dynamic_equity = current_equity - snapshot_pnl + total_pnl
 
+    display_symbols = set(pool_symbols()) | set(details)
     return {
         'valid': True,
         'asof': latest['ts'],
@@ -923,7 +942,8 @@ def _get_position_monitor_data():
         'ledger_equity': current_equity,
         'valuation_source': '账本权益 + 行情估值调整（非最终收益）',
         'details': details,
-        'prices': prices,
+        'prices': {symbol: quote for symbol, quote in prices.items()
+                   if symbol in display_symbols},
         'price_age_s': int(quote_now - cache_time)
                        if type(cache_time) in (int, float) and math.isfinite(cache_time)
                        and 0 < cache_time <= quote_now else None,

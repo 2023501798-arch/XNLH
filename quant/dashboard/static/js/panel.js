@@ -68,20 +68,63 @@ function getAssetDisplayName(sym) {
   return ASSET_NAMES[clean] || ASSET_NAMES[sym] || '';
 }
 
-// API fetch helper
-// v6.4 复审: 8s 超时 + 同端点防重入 — 后端 hang 不再占满浏览器连接池冻结全面板
+// Pending requests share a promise. Queue time does not spend the active 8s timeout.
 const _inflight = {};
-async function api(url) {
-  if (_inflight[url]) return null;
-  _inflight[url] = true;
-  try {
-    const opts = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout)
-      ? { signal: AbortSignal.timeout(8000) } : {};
-    const r = await fetch(url, opts);
-    if (!r.ok) return null;
-    return await r.json();
-  } catch { return null; }
-  finally { delete _inflight[url]; }
+const _apiStatus = {};
+const _requestQueue = [];
+let _activeRequests = 0;
+function drainRequests() {
+  while (_activeRequests < 4 && _requestQueue.length) {
+    _activeRequests++;
+    _requestQueue.shift()();
+  }
+}
+function api(url) {
+  if (_inflight[url]) return _inflight[url];
+  const task = new Promise(resolve => {
+    _requestQueue.push(async () => {
+      let timer = null;
+      try {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            if (controller) controller.abort();
+            reject(new Error('request timeout'));
+          }, 8000);
+        });
+        const request = (async () => {
+          const response = await fetch(url, controller ? {signal: controller.signal} : {});
+          _apiStatus[url] = response.status || (response.ok ? 200 : 500);
+          if (!response.ok) return null;
+          return await response.json();
+        })();
+        resolve(await Promise.race([request, timeout]));
+      } catch {
+        _apiStatus[url] = 0;
+        resolve(null);
+      } finally {
+        clearTimeout(timer);
+        delete _inflight[url];
+        _activeRequests--;
+        drainRequests();
+      }
+    });
+  });
+  _inflight[url] = task;
+  drainRequests();
+  return task;
+}
+
+// Keep DOM nodes, selection and scroll position when the displayed data is unchanged.
+function setHTMLIfChanged(node, html) {
+  if (node && node._panelHTML !== html) {
+    node.innerHTML = html;
+    node._panelHTML = html;
+  }
+}
+function auditTabVisible(name) {
+  const tab = document.getElementById('audit-tab-' + name);
+  return !tab || typeof getComputedStyle !== 'function' || getComputedStyle(tab).display !== 'none';
 }
 
 // v6.4 复审: HTML 转义 helper — innerHTML 注入面统一收口的第一步
@@ -169,6 +212,8 @@ async function fetchFactors() {
 
 async function fetchSignals() {
   const d = await api('/api/signals');
+  const count = document.getElementById('siglog-count');
+  if (count) count.textContent = Array.isArray(d) ? d.length + ' 条' : '读取失败';
   if (d && Array.isArray(d)) {
     DATA.signals = d;
     DATA.signalsValid = true;
@@ -204,6 +249,9 @@ async function fetchRisk() {
 async function fetchPool() {
   const d = await api('/api/pool');
   DATA.pool = (d && !d.error && Array.isArray(d.pool) && d.pool.length) ? d : null;
+  const count = document.getElementById('audit-pool-count');
+  if (count) count.textContent = DATA.pool ? DATA.pool.pool.length : '--';
+  freshLivePriceKeys();
 }
 
 let _hlWebDataSubscribed = false;
@@ -250,6 +298,7 @@ async function fetchConfig() {
 }
 
 function renderPool() {
+  if (document.hidden || !auditTabVisible('pool')) return;
   const d = DATA.pool;
   if (!d) {
     document.getElementById('pool-body').innerHTML = '<tr><td colspan=8>交易池未知 / 未同步</td></tr>';
@@ -576,10 +625,10 @@ function renderParams() {
     .map(k => { const s = sessionDef(k, new Date()); return k + ' entry ' + s.entryText + ' UTC · 信号截止 ' + s.eodText + ' UTC'; })
     .join(' · ');
 
-  el.innerHTML =
+  setHTMLIfChanged(el,
     mode + '<br>' + line2 + '<br>' +
     'leverage ' + levTxt + ' · ' + (wtxt || '--') + ' · ' + (sess || '--') +
-    versionLine;
+    versionLine);
 
   const hashEl = document.getElementById('param-hash-line');
   if (hashEl) {
@@ -645,12 +694,14 @@ async function fetchFreshness() {
 
 async function fetchPriceHistory() {
   const d = await api('/api/price_history');
-  if (d) DATA.priceHistory = d;
+  if (d && !Array.isArray(d) && !d.error) { DATA.priceHistory = d; return true; }
+  return false;
 }
 
 async function fetchDataCenter() {
   const d = await api('/api/data_center');
-  if (d && Array.isArray(d)) DATA.dataCenter = d;
+  if (d && Array.isArray(d)) { DATA.dataCenter = d; return true; }
+  return false;
 }
 
 async function fetchSystemStatus() {
@@ -702,11 +753,13 @@ function buildSparkSVG(sym, data, c) {
     </svg>`;
 }
 
+const _sparkCache = new Map();
 function renderMarkets() {
   const el = document.getElementById('markets-signals-body');
   if (!el) return;
   const symbols = poolSyms();
   const symsKey = symbols.join(',');
+  for (const key of _sparkCache.keys()) if (!symbols.includes(key)) _sparkCache.delete(key);
 
   const tbody = document.getElementById('matrix-tbody');
   const cardsWrap = document.getElementById('matrix-cards');
@@ -805,7 +858,11 @@ function renderMarkets() {
 
     // Sparkline
     const data = DATA.priceHistory[sym];
-    const sparkHTML = buildSparkSVG(sym, data, poolColor(sym));
+    const sparkRevision = JSON.stringify([data || [], poolColor(sym)]);
+    if (!_sparkCache.has(sym) || _sparkCache.get(sym).revision !== sparkRevision) {
+      _sparkCache.set(sym, {revision: sparkRevision, html: buildSparkSVG(sym, data, poolColor(sym))});
+    }
+    const sparkHTML = _sparkCache.get(sym).html;
 
     // Factor / Signal
     const factor = (DATA.factors || []).find(f => f.symbol === sym) || {};
@@ -847,9 +904,9 @@ function renderMarkets() {
         if (volCell.innerHTML !== volHTML) volCell.innerHTML = volHTML;
       }
       const sparkCell = row.querySelector('.mkt-col-spark');
-      if (sparkCell && sparkCell.dataset.lastLen !== String((data || []).length)) {
+      if (sparkCell && sparkCell.dataset.revision !== sparkRevision) {
         sparkCell.innerHTML = sparkHTML;
-        sparkCell.dataset.lastLen = String((data || []).length);
+        sparkCell.dataset.revision = sparkRevision;
       }
       const sigCell = row.querySelector('.mkt-col-sig');
       if (sigCell) {
@@ -890,9 +947,9 @@ function renderMarkets() {
       if (surgeBox && surgeBox.innerHTML !== surgeHTML) surgeBox.innerHTML = surgeHTML;
 
       const cardSparkBox = card.querySelector('.mkt-card-spark-box');
-      if (cardSparkBox && cardSparkBox.dataset.lastLen !== String((data || []).length)) {
+      if (cardSparkBox && cardSparkBox.dataset.revision !== sparkRevision) {
         cardSparkBox.innerHTML = sparkHTML;
-        cardSparkBox.dataset.lastLen = String((data || []).length);
+        cardSparkBox.dataset.revision = sparkRevision;
       }
       const pillEl = card.querySelector('.matrix-signal-pill');
       if (pillEl) {
@@ -1005,10 +1062,14 @@ let eqChartH = 48;
 let eqChartMn = 0;
 let eqChartRange = 1;
 
+let _equityChartRevision = null;
 function renderEquityChart() {
   const svg = document.getElementById('eq-chart');
   const data = DATA.equityHistory;
-  if (!data || data.length < 2) return;
+  if (!svg || !data || data.length < 2) return;
+  const revision = JSON.stringify([data, svg.clientWidth, svg.clientHeight, DATA.baseCapital, DATA.equity < DATA.baseCapital]);
+  if (revision === _equityChartRevision) return;
+  _equityChartRevision = revision;
   eqChartW = svg.clientWidth || 280;
   eqChartH = svg.clientHeight || 48;
   const pad = 3;
@@ -1295,13 +1356,13 @@ function renderTrades() {
     html += '<tr><td colspan="9">' + emptyHTML('成交记录读取失败') + '</td></tr>';
     cards += emptyHTML('成交记录读取失败');
   }
-  document.getElementById('trades-body').innerHTML = html || `<tr><td colspan="9" style="text-align:center;border:none">${emptyHTML('暂无交易记录 — 系统待命')}</td></tr>`;
+  setHTMLIfChanged(document.getElementById('trades-body'), html || `<tr><td colspan="9" style="text-align:center;border:none">${emptyHTML('暂无交易记录 — 系统待命')}</td></tr>`);
   const cardsEl = document.getElementById('trades-cards');
-  if (cardsEl) cardsEl.innerHTML = cards || emptyHTML('暂无交易记录 — 系统待命');
+  if (cardsEl) setHTMLIfChanged(cardsEl, cards || emptyHTML('暂无交易记录 — 系统待命'));
 }
 function renderPositions() {
   if (!DATA.positionValid) {
-    document.getElementById('pos-body').innerHTML = emptyHTML('持仓状态未知 / 账本不可用');
+    setHTMLIfChanged(document.getElementById('pos-body'), emptyHTML('持仓状态未知 / 账本不可用'));
     return;
   }
   const symbols = [...new Set([...poolSyms(), ...Object.keys(DATA.positions || {})])];
@@ -1368,7 +1429,7 @@ function renderPositions() {
   });
   html += '</div>';
   const el = document.getElementById('pos-body');
-  if (el) el.innerHTML = html;
+  if (el) setHTMLIfChanged(el, html);
 }
 
 // =====================
@@ -1386,7 +1447,7 @@ function renderRisk() {
   if (!el) return;
 
   if (d.valid !== true) {
-    el.innerHTML = '<div class="risk-status-pill suspended">⚠ 风险状态未确认 — ' + esc(d.error || '正在读取数据') + '</div>';
+    setHTMLIfChanged(el, '<div class="risk-status-pill suspended">⚠ 风险状态未确认 — ' + esc(d.error || '正在读取数据') + '</div>');
     return;
   }
 
@@ -1405,7 +1466,7 @@ function renderRisk() {
   const dlLoss = Math.max(0, dlVal);
   const dlFill = Math.min((dlLoss / dlMax) * 100, 100);
 
-  el.innerHTML = `
+  setHTMLIfChanged(el, `
     <div class="risk-grid">
       <div class="risk-row">
         <span class="risk-label">最大回撤 (DD)</span>
@@ -1432,7 +1493,7 @@ function renderRisk() {
         ${d.is_stopped ? '⛔ 触发熔断 — ' + esc(d.stop_reason) : '● 熔断未触发 — 开仓仍受风控与 Gate 约束'}
       </div>
     </div>
-  `;
+  `);
 }
 
 // =====================
@@ -1448,11 +1509,12 @@ const signalMoreButton = document.getElementById('signal-more');
 if (signalMoreButton) signalMoreButton.addEventListener('click', showMoreSignals);
 
 function renderSignals() {
+  if (document.hidden || !auditTabVisible('siglog')) return;
   const container = document.getElementById('siglog');
   if (!container) return;
   if (signalMoreButton) signalMoreButton.hidden = true;
   if ((DATA.signalsStatus === 'error' || DATA.signalsValid === false) && (!DATA.signals || DATA.signals.length === 0)) {
-    container.innerHTML = emptyHTML('读取失败');
+    setHTMLIfChanged(container, emptyHTML('读取失败'));
     const count = document.getElementById('siglog-count');
     if (count) count.textContent = '0 条';
     return;
@@ -1522,7 +1584,7 @@ function renderSignals() {
   }).join('');
 
   prevLatestSigKey = latestKey;
-  container.innerHTML = html || emptyHTML('暂无信号记录');
+  setHTMLIfChanged(container, html || emptyHTML('暂无信号记录'));
   const count = document.getElementById('siglog-count');
   const badTimes = allSigs.filter(s => s.time_valid === false).length;
   if (count) count.textContent = sigs.length + ' / ' + allSigs.length + ' 条' +
@@ -1537,6 +1599,7 @@ function renderSignals() {
 // RENDER: Data Freshness
 // =====================
 function renderFreshness() {
+  if (document.hidden || !auditTabVisible('system')) return;
   let html = '';
   const now = Date.now();
   // P2: 后端时间戳可能无 'Z'/偏移后缀 — JS 会按本地时区解析导致延迟差 8h, 统一补 Z
@@ -1572,13 +1635,14 @@ function renderFreshness() {
       <span class="fresh-dot ${cls}"></span>
     </div>`;
   });
-  document.getElementById('fresh-body').innerHTML = html || emptyHTML('行情新鲜度未知 / 未同步');
+  setHTMLIfChanged(document.getElementById('fresh-body'), html || emptyHTML('行情新鲜度未知 / 未同步'));
 }
 
 // =====================
 // RENDER: Data Center
 // =====================
 function renderDataCenter() {
+  if (document.hidden || !auditTabVisible('system')) return;
   let html = '';
   // v6.5: 量程自适应 — 基准 = max(50MB, 当前最大库), 库长大时条形不会恒饱和
   const sizes = (DATA.dataCenter || []).map(db => db.size_mb || 0);
@@ -1601,7 +1665,7 @@ function renderDataCenter() {
       </div>
     </div>`;
   });
-  document.getElementById('dc-body').innerHTML = html || emptyHTML('暂无数据库信息');
+  setHTMLIfChanged(document.getElementById('dc-body'), html || emptyHTML('暂无数据库信息'));
   const dcCnt = document.getElementById('sys-count');
   if (dcCnt) dcCnt.textContent = (DATA.dataCenter || []).length + ' databases';
 }
@@ -1610,6 +1674,7 @@ function renderDataCenter() {
 // RENDER: System Info (v6: 服务 + 资源并入 SYSTEM 面板, 原来散在 topbar sys-mini)
 // =====================
 function renderSystemInfo() {
+  if (document.hidden || !auditTabVisible('system')) return;
   const sys = DATA.system;
   const el = document.getElementById('sysinfo-body');
   if (!sys || !el) return;
@@ -1643,7 +1708,7 @@ function renderSystemInfo() {
       <span class="fresh-dot ${sys.disk_pct > 85 ? 'stale' : 'ok'}"></span>
     </div>`;
   }
-  el.innerHTML = html || emptyHTML('系统信息待接入');
+  setHTMLIfChanged(el, html || emptyHTML('系统信息待接入'));
 }
 
 let CURRENT_TAB = 'desk';
@@ -1705,7 +1770,7 @@ function tickUpdatedAgo() {
   if (!lastOkTs) { el.innerHTML = '<span class="updot"></span>--'; return; }
   const sec = Math.floor((Date.now() - lastOkTs) / 1000);
   const txt = sec < 60 ? sec + 's' : Math.floor(sec / 60) + 'm' + (sec % 60 ? ' ' + (sec % 60) + 's' : '');
-  el.innerHTML = '<span class="updot"></span>' + txt;
+  setHTMLIfChanged(el, '<span class="updot"></span>' + txt);
   el.classList.toggle('warn', sec >= 60 && sec < 300);
   el.classList.toggle('stale', sec >= 300);
 }
@@ -1784,14 +1849,30 @@ let _liveWsObj = null;
 let _hlPingInterval = null;
 let _hlReconnectTimer = null;
 let _livePriceThrottle = null;
+let _liveWsEpoch = 0;
+let _liveWsFailures = 0;
+let _liveWsScope = '';
+
+function livePriceScope() {
+  return new Set([...poolSyms(), ...Object.keys(DATA.positions || {})]);
+}
+function boundedPrices(prices) {
+  const scope = livePriceScope();
+  return Object.fromEntries(Object.entries(prices || {}).filter(([key]) => scope.has(key)));
+}
 
 function freshLivePriceKeys() {
-  const now = Date.now();
-  return Object.keys(LIVE_WS_PRICES).filter(k => {
-    const quote = LIVE_WS_PRICES[k];
-    return now - quote.recv_time >= 0 && now - quote.recv_time <= 20000 &&
-      Number.isFinite(quote.last) && quote.last > 0;
-  });
+  const now = Date.now(), scope = livePriceScope();
+  for (const key of Object.keys(LIVE_WS_PRICES)) {
+    const q = LIVE_WS_PRICES[key];
+    if (!scope.has(key) || now - q.recv_time < 0 || now - q.recv_time > 20000 ||
+        !Number.isFinite(q.last) || q.last <= 0) {
+      delete LIVE_WS_PRICES[key];
+      if (DATA.prices[key] && DATA.prices[key].source === 'live_ws') delete DATA.prices[key];
+    }
+  }
+  DATA.prices = boundedPrices(DATA.prices);
+  return Object.keys(LIVE_WS_PRICES);
 }
 
 function triggerLivePriceUpdate() {
@@ -1812,7 +1893,7 @@ function triggerLivePriceUpdate() {
         DATA.positions[k].current_price = newPx;
       }
     }
-    if (anyChanged) {
+    if (anyChanged && !document.hidden) {
       renderMarkets();
       renderPositions();
       renderEquity();
@@ -1821,81 +1902,106 @@ function triggerLivePriceUpdate() {
 }
 
 function startLiveWS() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const venue = (DATA.config && DATA.config.exchange) || 'hyperliquid';
+  const scopeKey = venue + ':' + [...livePriceScope()].sort().join(',');
+  if (_liveWsObj && (venue !== _liveWsScope.split(':')[0] || (venue === 'binance' && scopeKey !== _liveWsScope))) {
+    const previous = _liveWsObj;
+    _liveWsObj = null;
+    if (previous.close) previous.close();
+  }
+  if (_hlReconnectTimer) return;
   if (_liveWsStarted && _liveWsObj && (_liveWsObj.readyState === WebSocket.OPEN || _liveWsObj.readyState === WebSocket.CONNECTING)) {
     return;
   }
   const syms = poolSyms();
 
+  _liveWsObj = null;
+  _hlWebDataSubscribed = false;
   _liveWsStarted = true;
+  _liveWsScope = scopeKey;
+  const epoch = ++_liveWsEpoch;
+  let socket = null, retired = false;
+  const isOwner = () => !retired && epoch === _liveWsEpoch && socket === _liveWsObj;
   if (_hlPingInterval) { clearInterval(_hlPingInterval); _hlPingInterval = null; }
   if (_hlReconnectTimer) { clearTimeout(_hlReconnectTimer); _hlReconnectTimer = null; }
 
-  function scheduleReconnect(delayMs) {
+  function scheduleReconnect() {
+    if (!isOwner()) return;
+    retired = true;
     const wsEl = document.getElementById('svc-ws');
     if (wsEl) wsEl.className = 'svc-dot off';
     if (_hlPingInterval) { clearInterval(_hlPingInterval); _hlPingInterval = null; }
     _liveWsStarted = false;
     _hlWebDataSubscribed = false;
     _liveWsObj = null;
+    if (socket && socket.readyState < 2 && socket.close) socket.close();
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (_hlReconnectTimer) clearTimeout(_hlReconnectTimer);
     _hlReconnectTimer = setTimeout(() => {
+      _hlReconnectTimer = null;
       startLiveWS();
-    }, delayMs || 3000);
+    }, Math.min(30000, 3000 * 2 ** Math.min(_liveWsFailures++, 4)) + Math.floor(Math.random() * 1000));
   }
 
   if (venue === 'binance') {
     const streams = (syms || []).map(s => s.toLowerCase() + 'usdt@aggTrade').join('/');
     try {
-      _liveWsObj = new WebSocket('wss://fstream.binance.com/stream?streams=' + streams);
+      socket = _liveWsObj = new WebSocket('wss://fstream.binance.com/stream?streams=' + streams);
     } catch (e) {
-      scheduleReconnect(5000);
+      scheduleReconnect();
       return;
     }
-    _liveWsObj.onopen = function () {
+    socket.onopen = function () {
+      if (!isOwner()) return;
       const wsEl = document.getElementById('svc-ws');
       if (wsEl) wsEl.className = 'svc-dot on';
     };
-    _liveWsObj.onmessage = function (ev) {
+    socket.onmessage = function (ev) {
+      if (!isOwner()) return;
       try {
         const d = JSON.parse(ev.data).data;
         if (d && d.s && d.p) {
           const px = parseFloat(d.p);
+          if (!livePriceScope().has(d.s.replace('USDT', ''))) return;
+          _liveWsFailures = 0;
           LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: px, venue: 'binance', event_time: Number(d.E || d.T), recv_time: Date.now() };
           triggerLivePriceUpdate();
         }
       } catch (e) { /* 单条坏消息忽略 */ }
     };
-    _liveWsObj.onerror = function () { scheduleReconnect(3000); };
-    _liveWsObj.onclose = function () { scheduleReconnect(3000); };
+    socket.onerror = function () { scheduleReconnect(); };
+    socket.onclose = function () { scheduleReconnect(); };
   } else {
     // Hyperliquid WebSocket (Mainnet / Testnet)
     try {
-      _liveWsObj = new WebSocket('wss://api.hyperliquid.xyz/ws');
+      socket = _liveWsObj = new WebSocket('wss://api.hyperliquid.xyz/ws');
     } catch (e) {
-      scheduleReconnect(5000);
+      scheduleReconnect();
       return;
     }
-    _liveWsObj.onopen = function () {
+    socket.onopen = function () {
+      if (!isOwner()) return;
       const wsEl = document.getElementById('svc-ws');
       if (wsEl) wsEl.className = 'svc-dot on';
       try {
-        _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
-        _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
+        socket.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
+        socket.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
         if (DATA.config && isValidAccountAddress(DATA.config.account_address)) {
-          _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'webData2', user: DATA.config.account_address.trim() } }));
+          socket.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'webData2', user: DATA.config.account_address.trim() } }));
           _hlWebDataSubscribed = true;
         }
       } catch (e) {}
       // Hyperliquid 应用层心跳保活: 每 20s 发送 {"method": "ping"}，防止 CloudFront 网关 50s 空闲超时掐断连接
       if (_hlPingInterval) clearInterval(_hlPingInterval);
       _hlPingInterval = setInterval(() => {
-        if (_liveWsObj && _liveWsObj.readyState === WebSocket.OPEN) {
-          try { _liveWsObj.send(JSON.stringify({ method: 'ping' })); } catch (e) {}
+        if (isOwner() && socket.readyState === WebSocket.OPEN) {
+          try { socket.send(JSON.stringify({ method: 'ping' })); } catch (e) {}
         }
       }, 20000);
     };
-    _liveWsObj.onmessage = function (ev) {
+    socket.onmessage = function (ev) {
+      if (!isOwner()) return;
       try {
         const d = JSON.parse(ev.data);
         if (d && d.channel === 'pong') {
@@ -1916,26 +2022,29 @@ function startLiveWS() {
         if (d && d.channel === 'allMids' && d.data && d.data.mids) {
           const now = Date.now();
           const mids = d.data.mids;
+          const scope = livePriceScope();
           let gotAny = false;
           for (const k in mids) {
-            const clean = k.replace('xyz:', '');
+            const wire = k.replace(/^xyz:/, '');
+            const clean = wire === 'SMSN' && scope.has('SAMSUNG') ? 'SAMSUNG' : wire === 'SAMSUNG' && scope.has('SMSN') ? 'SMSN' : wire;
+            if (!scope.has(clean)) continue;
             const px = parseFloat(mids[k]);
             if (Number.isFinite(px) && px > 0) {
               const item = { last: px, venue: 'hyperliquid', event_time: now, recv_time: now };
               LIVE_WS_PRICES[clean] = item;
-              if (clean === 'SMSN') LIVE_WS_PRICES['SAMSUNG'] = item;
-              else if (clean === 'SAMSUNG') LIVE_WS_PRICES['SMSN'] = item;
               gotAny = true;
             }
           }
           if (gotAny) {
+            _liveWsFailures = 0;
+            freshLivePriceKeys();
             triggerLivePriceUpdate();
           }
         }
       } catch (e) {}
     };
-    _liveWsObj.onerror = function () { scheduleReconnect(3000); };
-    _liveWsObj.onclose = function () { scheduleReconnect(3000); };
+    socket.onerror = function () { scheduleReconnect(); };
+    socket.onclose = function () { scheduleReconnect(); };
   }
 }
 // P6 修复 (2026-08-22 回炉): 页面加载首轮只记录基线, 不把存量持仓当新开仓弹 Toast
@@ -2121,8 +2230,20 @@ function checkPositionAlert() {
 // POLLING ARCHITECTURE (高性能聚合轮询 + 视图按需渲染)
 // =====================
 // 2s — fast data: equity, prices, positions, factors, signals, markets, session
-async function pollFast() {
-  const d = await api('/api/fast_poll');
+const _pollTasks = {};
+function runPoll(name, action) {
+  if (_pollTasks[name]) return _pollTasks[name];
+  const task = Promise.resolve().then(action).finally(() => { delete _pollTasks[name]; });
+  _pollTasks[name] = task;
+  return task;
+}
+function pollFast() { return runPoll('fast', pollFastOnce); }
+function pollMedium() { return runPoll('medium', pollMediumOnce); }
+function pollSlow() { return runPoll('slow', pollSlowOnce); }
+async function pollFastOnce() {
+  if (document.hidden) return false;
+  const fastUrl = auditTabVisible('siglog') ? '/api/fast_poll' : '/api/fast_poll?signals=0';
+  const d = await api(fastUrl);
   if (d && !d.error) {
     if (d.position_monitor) {
       const pm = d.position_monitor;
@@ -2130,8 +2251,8 @@ async function pollFast() {
       if (DATA.positionValid) {
       DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
       DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
-      DATA.prices = pm.prices || {};
       DATA.positions = pm.details || {};
+      DATA.prices = boundedPrices(pm.prices);
       DATA.price_age_s = pm.price_age_s;
       for (const k of freshLivePriceKeys()) {
         if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
@@ -2166,15 +2287,15 @@ async function pollFast() {
     renderEquity();
     renderPositions();
     renderTrades();
-    renderFactorGauges();
     renderMarkets();
     renderSignals();
     renderSessionPanel();
     checkPositionAlert();
 
     if (DATA.positionValid) markUpdated();
-  } else {
-    // 兼容回退: 若聚合接口异常则回退到独立接口
+    return true;
+  } else if ([404, 410, 501].includes(_apiStatus[fastUrl])) {
+    // Only an absent aggregate endpoint justifies legacy fan-out. Errors/429/timeouts back off.
     const okFast = await Promise.all([
       fetchPositionMonitor(),
       fetchFactors(),
@@ -2184,17 +2305,23 @@ async function pollFast() {
     renderEquity();
     renderPositions();
     renderTrades();
-    renderFactorGauges();
     renderSignals();
     renderMarkets();
     renderSessionPanel();
     checkPositionAlert();
     if (DATA.positionValid && okFast[0]) markUpdated();
+    return Boolean(okFast[0]);
   }
+  acceptPositionMonitor(null);
+  DATA.factors = [];
+  marketRadarData = [];
+  renderEquity(); renderPositions(); renderTrades(); renderMarkets();
+  return false;
 }
 
 // 10s — medium data: trades, equity history
-async function pollMedium() {
+async function pollMediumOnce() {
+  if (document.hidden) return false;
   await Promise.all([
     fetchTrades(),
     fetchEquityHistory(),
@@ -2204,20 +2331,34 @@ async function pollMedium() {
   renderEquityChart();
   renderStats();
   updateTodayPnl();
+  renderSignals();
+  return true;
 }
 
 // 30s — slow data: risk, freshness, decisions, price history, data center, system
-async function pollSlow() {
+let _lastPriceHistory = 0;
+let _lastDataCenter = 0;
+async function refreshPriceHistory() {
+  if (Date.now() - _lastPriceHistory < 300000) return;
+  if (await fetchPriceHistory()) _lastPriceHistory = Date.now();
+}
+async function refreshDataCenter() {
+  if (!auditTabVisible('system') || Date.now() - _lastDataCenter < 300000) return;
+  if (await fetchDataCenter()) _lastDataCenter = Date.now();
+}
+async function pollSlowOnce() {
+  if (document.hidden) return false;
   await Promise.all([
     fetchRisk(),
     fetchFreshness(),
-    fetchPriceHistory(),
-    fetchDataCenter(),
+    refreshPriceHistory(),
+    refreshDataCenter(),
     fetchSystemStatus(),
     fetchPool(),
     fetchConfig(),
   ]);
   renderPool();
+  startLiveWS();
   renderParams();
   renderMarkets();
   renderRisk();
@@ -2225,50 +2366,61 @@ async function pollSlow() {
   renderDataCenter();
   renderSystemInfo();
   updateTopbar();
+  return true;
 }
 
 // =====================
 // INIT
 // =====================
 async function init() {
-  // First load — fetch everything, then render
+  // Each group paints as soon as its response arrives; metadata cannot hide a ready account.
+  const paint = async (fetcher, render) => { await fetcher(); render(); };
   await Promise.all([
-    fetchPositionMonitor(),
-    fetchEquityHistory(),
-    fetchFactors(),
-    fetchSignals(),
-    fetchTrades(),
-    fetchStats(),
-    fetchRisk(),
-    fetchFreshness(),
-    fetchPriceHistory(),
-    fetchDataCenter(),
-    fetchSystemStatus(),
-    fetchMarketRadar(),
-    fetchPool(),
-    fetchConfig(),
+    paint(fetchPositionMonitor, () => {renderEquity(); renderPositions(); renderTrades(); renderEquityChart(); updateTopbar(); if (DATA.positionValid) markUpdated();}),
+    paint(fetchRisk, renderRisk),
+    paint(fetchTrades, renderTrades),
+    paint(fetchStats, () => {renderStats(); updateTodayPnl();}),
+    paint(fetchPool, () => {renderPool(); renderParams(); renderMarkets(); renderPositions(); startLiveWS();}),
+    paint(fetchFactors, renderMarkets),
+    paint(fetchSystemStatus, () => {renderSystemInfo(); updateTopbar(); renderSessionPanel();}),
+    paint(fetchConfig, renderParams),
+    paint(fetchEquityHistory, renderEquityChart),
+    paint(fetchSignals, renderSignals),
+    paint(fetchMarketRadar, renderMarkets),
+    paint(refreshPriceHistory, renderMarkets),
+    paint(fetchFreshness, () => {renderFreshness(); updateTopbar();}),
+    paint(refreshDataCenter, renderDataCenter),
   ]);
-
-  renderStats();
-  renderEquity();
-  renderPositions();
-  renderTrades();
-  renderRisk();
-  renderSignals();
-  renderFreshness();
-  renderDataCenter();
-  renderSystemInfo();
-  renderFactorGauges();
-  renderMarkets();
-  renderSessionPanel();
-  renderPool();
-  renderParams();
-  updateTodayPnl();
-  updateTopbar();
-  if (DATA.positionValid) markUpdated();
-  // Slight delay for SVG sizing
-  setTimeout(() => { renderEquityChart(); }, 50);
 }
+
+const _pollTimers = {};
+const _pollFailures = {};
+let _pollingReady = false;
+const _pollGroups = {fast: [pollFast, 2000], medium: [pollMedium, 10000], slow: [pollSlow, 30000]};
+function schedulePoll(name, delay) {
+  clearTimeout(_pollTimers[name]);
+  if (document.hidden || !_pollingReady) return;
+  _pollTimers[name] = setTimeout(async () => {
+    if (document.hidden) return;
+    let ok = false;
+    try { ok = (await _pollGroups[name][0]()) !== false; }
+    catch (error) { console.error('panel refresh failed:', name, error); }
+    _pollFailures[name] = ok ? 0 : Math.min((_pollFailures[name] || 0) + 1, 4);
+    schedulePoll(name, Math.min(30000, _pollGroups[name][1] * 2 ** _pollFailures[name]));
+  }, delay);
+}
+function resumePolling() {
+  if (!_pollingReady || document.hidden) return;
+  // Stagger groups on return, rather than starting fourteen requests together.
+  schedulePoll('fast', 0); schedulePoll('medium', 300); schedulePoll('slow', 600);
+  startLiveWS();
+}
+document.addEventListener('visibilitychange', () => {
+  for (const timer of Object.values(_pollTimers)) clearTimeout(timer);
+  if (!document.hidden) resumePolling();
+});
+window.addEventListener('online', resumePolling);
+window.addEventListener('resize', () => { if (!document.hidden) renderEquityChart(); });
 
 // Start
 
@@ -2280,22 +2432,18 @@ async function init() {
       document.querySelectorAll('.audit-tab-content').forEach(c => {
         c.classList.toggle('active', c.id === 'audit-tab-' + tabName);
       });
+      if (tabName === 'siglog') fetchSignals().then(renderSignals);
+      if (tabName === 'pool') renderPool();
+      if (tabName === 'specs') renderParams();
+      if (tabName === 'system') { renderSystemInfo(); renderFreshness(); refreshDataCenter().then(renderDataCenter); }
     });
   });
 
-init();
-
-// =====================
-// POLLING TIMERS (坚固高频双轨模式)
-// =====================
-// 2s 高频轮询 (价格、持仓、权益、信号)
-setInterval(pollFast, 2000);
-// 10s 中频轮询 (交易历史、权益曲线、胜率统计)
-setInterval(pollMedium, 10000);
-// 30s 低频轮询 (风控体检、标的池元数据、系统状态)
-setInterval(pollSlow, 30000);
-startLiveWS();
-
+init().finally(() => {
+  _pollingReady = true;
+  for (const [name, group] of Object.entries(_pollGroups)) schedulePoll(name, group[1]);
+  startLiveWS();
+});
 
 // ===== BACKGROUND VIDEO CONTROLLER (2026-08-30) =====
 (function initVideoBg() {
@@ -2334,6 +2482,7 @@ startLiveWS();
 (function initSnowEngine() {
   const canvas = document.getElementById('snow-canvas');
   if (!canvas) return;
+  const motion = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
@@ -2399,19 +2548,22 @@ startLiveWS();
       ctx.fill();
     }
 
-    if (!document.hidden) {
+    if (!document.hidden && !(motion && motion.matches)) {
       animFrameId = requestAnimationFrame(draw);
     } else {
       animFrameId = null;
     }
   }
 
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && !animFrameId) {
-      animFrameId = requestAnimationFrame(draw);
-    }
-  });
-
-  animFrameId = requestAnimationFrame(draw);
+  function updateAnimation() {
+    if (document.hidden || (motion && motion.matches)) {
+      if (animFrameId !== null) cancelAnimationFrame(animFrameId);
+      animFrameId = null;
+      ctx.clearRect(0, 0, width, height);
+    } else if (animFrameId === null) animFrameId = requestAnimationFrame(draw);
+  }
+  document.addEventListener('visibilitychange', updateAnimation);
+  if (motion && motion.addEventListener) motion.addEventListener('change', updateAnimation);
+  updateAnimation();
 })();
 
