@@ -1,9 +1,26 @@
 # XNLH 运行与版本状态
 
-> 更新：2026-10-30；维护者 codex。本页是带时点的事实快照，不是实时状态接口。
-> 工作见 [TASK_BOARD](TASK_BOARD.md)，职责见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
+> 文档整理：2026-11-01，codex。仓内版本本轮已核；下列生产信息沿用原记录时点，本轮未连接服务器或核查财务数据库。
+> 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 当前已核生产锚点（2026-10-30 05:52 UTC）
+## 版本一览
+
+| 层次 | 版本 / 位置 | 时间与含义 |
+|---|---|---|
+| 已获取的远程主干 | origin/main：9b38e65 | 2026-11-01 本地 fetch 核对；最新提交是观察项归档，不是新生产二进制 |
+| 最近已记录的生产 real | 业务源 22b0b02；发布记录 4172372；运行/磁盘摘要 f288a940… | 2026-10-30 05:52 UTC 核查；下方保留完整摘要，不能据本页视为此刻仍正常 |
+| 已交付的共同底座 | U1/U2/U3 来源 02defae；10-29 发布 | 详见[部署执行收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)；常规 DST 后续另有发布 |
+| 本地业务候选 | agy/T-FEAT-20261031-multi-dex-rebase：5139141 | 2026-11-01 本地工作树核对；M1–M3 整合候选未进入当前主干，不作为线上版本 |
+| 本批文档候选 | codex/T-DOC-20261101-decisions-summary | 决定汇总、归档知识与入口整理；尚未合入，不能据本地文件推断云端更新 |
+
+## 当前功能状态
+
+- 实盘为 Rust xnlh-real；Python 承担选股、行情采集、只读面板，Go 为运维工具。
+- 账户证据、手续费侧账、退出审计、本金候选已有实现与发布；原口径和修订记录分别保留。
+- 资金费归属/最终性、真实成本切换连亏政策、资金流中性 NAV 风控未启用。
+- Q/E/L 十三项和自然成交/换池观察见任务面板；不以无交易或无 ERROR 代替业务验收。
+
+## 最近已记录的生产核查（2026-10-30 05:52 UTC）
 
 - 主干业务22b0b02、发布记录4172372；常规美股参考/触发bar/EOD按日期切换冬夏时窗，见[DEC-20261030-02](DECISIONS.md)。
 - 本会话05:52:14 UTC只读SSH复核：real PID2994416、active/running、NRestarts0；磁盘与/proc/2994416/exe均为f288a940c2136f6b49a4da1a72ecf992911d0e93264bfe57401c8e2a0d403b56。
@@ -11,6 +28,15 @@
 - 05:51:53 UTC日志心跳755.41/0仓。只是日志读数；本批未取数据库副本，不将先前764.841172或连亏3当当前财务核验值。dashboard仅按4172372保留已重启记录，本次没有独立重新核对其PID。
 - 当前real回退原件按发布记录为/opt/xnlh/bin/xnlh-real.bak-20261030；更早备份按各批来源保留，不能将旧批回退当作当前完整回退。
 - [共享底座10-29执行收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)证明U1/U2/U3已发布；以下旧PID/SHA/权益均按各自时点解释。
+
+<a id="status-history"></a>
+
+## 历史版本与专项记录
+
+按原时点保留，不覆盖上方版本分层。展开任一记录可查当时的 PID、文件摘要、余额与证据范围。
+
+<details>
+<summary>展开事故恢复时点锚点（2026-10-30 00:47 UTC，历史）</summary>
 
 ## 事故恢复时点锚点（2026-10-30 00:47 UTC，历史）
 
@@ -20,6 +46,11 @@
 - 回退留底 /opt/xnlh/backup/deploy-live-ledger-3d5803b/，本批远端暂存已清。部署记录、SHA、真实金额和副本时效边界见[事故发布收据](../../archive/docs/LIVE_TRADE_LOSS_LEDGER_INCIDENT_CODEX_20261030.md#6-已授权生产部署与真实恢复2026-10-30)。
 
 下面保留的10-28及更早表格是当时记录，不覆盖上述新锚点。
+
+</details>
+
+<details>
+<summary>展开早前仓内与交付身份（保留10-28记录）</summary>
 
 ## 早前仓内与交付身份（保留10-28记录）
 
@@ -34,6 +65,11 @@
 
 源码、磁盘产物、进程载入版本和事件验收是不同事实；本地主干更新不意味云端自动升级。
 文件/服务原始材料见 [10-26 核对](../../archive/docs/ENGINEERING_CLOSEOUT_REVIEW_CODEX_20261026.md)。
+
+</details>
+
+<details>
+<summary>展开早前生产日志观察（保留原时点）</summary>
 
 ## 早前生产日志观察（保留原时点）
 
@@ -55,6 +91,11 @@
 
 上面是早前工具/日志取证时点；A批已修复并采用上述巡检入口的副本边界，当前工具状态见后文。只读元数据和运行日志不替代生产副本财务核查。
 
+</details>
+
+<details>
+<summary>展开调查补充（不更新为实时财务验收）</summary>
+
 ## 调查补充（不更新为实时财务验收）
 
 - 现役调用和六条数据链已梳理，见[调查报告](../../archive/docs/SYSTEM_SURVEY_20261027.md)；后续候选 A/B/C 见 TASK_BOARD。
@@ -63,11 +104,21 @@
 - 服务用户均为 admin；5002 全 IPv4 监听、未认证请求 401。未核公网 TLS/防火墙与实际钱包授权。
 - 这组补充来自本会话只读返回，完整独立原始转录未留存；[证据分级](../../archive/docs/system-survey-20261027/runtime.json)。
 
+</details>
+
+<details>
+<summary>展开已采用的本地Go巡检工具</summary>
+
 ## 已采用的本地Go巡检工具
 
 - c9e818c已合入；本地xnlh-ctl现为ea914351…，与3c74b63最终门禁产物相同，version/help通过；旧25f20fdc…保存在bin/xnlh-ctl.bak-25f20fdc。
 - 本次修过的check/status/doctor/diff将远端服务/日志与明确本地副本分开，读错不填正常，diff不自动创建生产备份；其他入口按各自实际目标授权。
 - [采用及发布收据](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md)。没有替换云端Rust ops或部署Go serve。
+
+</details>
+
+<details>
+<summary>展开后端状态接口已发布（c9e818c历史批次）</summary>
 
 ## 后端状态接口已发布（c9e818c历史批次）
 
@@ -75,6 +126,11 @@
 - dashboard现为PID2934780，2026-10-27 16:49:44 UTC启动；独立后检和暂存清理后active/running/NRestarts0，real2855416/collector2903448保持。
 - 新源SHA、401认证边界、三个服务/十种任务登记结构已核对；没有读生产数据库或认证财务API，不更新资金/持仓/Gate数值。首次末项动态ExecStart校验误报及只读补证完整保留。
 - [执行记录](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md) / [系统示意图](../../archive/docs/SYSTEM_FLOW_20261028.md)。[原黑底方案截图](../../archive/docs/DASHBOARD_RUNTIME_CODEX_20261027.md)是已撤回的历史方案。
+
+</details>
+
+<details>
+<summary>展开日历A发布完成（10-28 11:44:46 UTC快照）</summary>
 
 ## 日历A发布完成（10-28 11:44:46 UTC快照）
 
@@ -85,6 +141,11 @@
 - 早前SSH/SCP失败保留；本次/tmp专属目录已清理，backup/calendar-a-9513ef0-20261028留底。没有读生产库/凭据、取副本、执行认证财务API或真实回滚，不更新资金/Gate财务核验状态。
 - [发布记录](../../archive/docs/T_DEP_20261028_CALENDAR_A_CODEX.md) / [后检](../../archive/docs/market-clock-a-release-20261028/resume-20261028/postcheck.json)。业务已经发布，本次记录尚待用户批准合入。
 
+</details>
+
+<details>
+<summary>展开资产保留核对（C批，未删除）</summary>
+
 ## 资产保留核对（C批，未删除）
 
 - 2026-10-27 14:42:12 UTC只读元数据：三个服务active/running，PID与前表相同；real运行/磁盘仍ad5ec661，ops磁盘仍d8df08e5。没有更新资金、持仓或门禁结论。
@@ -92,15 +153,15 @@
 - 每日备份按星期槽命名；cron的+13清理条件不等于已验14份恢复点。未读备份内容、未演练恢复，不改保留配置。
 - [逐项决定与精确三件清单](../../archive/docs/ASSET_RETENTION_CODEX_20261027.md)。C处置准备完成；没有实际清理、服务修改、部署或回滚。
 
-## 当前功能状态
+</details>
 
-- 实盘为 Rust xnlh-real；Python 承担选股、行情采集、只读面板，Go 为运维工具。
-- 账户证据、手续费侧账、退出审计、本金候选已有实现与发布；原口径和修订记录分别保留。
-- 资金费归属/最终性、真实成本切换连亏政策、资金流中性 NAV 风控未启用。
-- Q/E/L 十三项和自然成交/换池观察见任务面板；不以无交易或无 ERROR 代替业务验收。
+<details>
+<summary>展开历史与使用范围</summary>
 
 ## 历史与使用范围
 
 旧资金、标的池、费率和构建记录按原日期保存在
 [历史快照](../../archive/docs/system-boundaries-20261027/STATUS.before.md)，不再充当当前事实。
 本地库是离线/研究数据，不能据此更新云端账户或运行状态。
+
+</details>

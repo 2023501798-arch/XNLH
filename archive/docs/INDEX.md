@@ -27,7 +27,7 @@
 | [发布、环境与工程验证](#archive-release) | 37 |
 | [冻结实现与历史原型](#archive-legacy) | 5 |
 
-合计 **206 篇 Markdown**。原有 1272 件已跟踪归档文件、205 篇 Markdown；本批新增 1 篇知识总览和 1 份 JSON 目录，整理后共 1274 件归档文件。
+合计 **206 篇 Markdown**。原有 1272 件已跟踪归档文件、205 篇 Markdown；本批新增知识总览、JSON 目录与首页审阅差分，整理后共 1275 件归档文件。
 
 原始附件分布在各报告同目录及 archive/research、archive/scripts 等位置；[机器可读目录](ARCHIVE_CATALOG_20261101.json)记录文档内容摘要与盘点范围。它不是全部附件逐件的审计证明。
 

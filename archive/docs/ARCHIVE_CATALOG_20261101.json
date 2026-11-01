@@ -7,7 +7,7 @@
   "delivery_status": "documentation_candidate_pending_user_merge",
   "original_archive_files": 1272,
   "original_markdown_documents": 205,
-  "archive_files_after_this_batch": 1274,
+  "archive_files_after_this_batch": 1275,
   "markdown_documents": 206,
   "hash_semantics": "SHA256 of document bytes in this candidate; catalog JSON does not hash itself",
   "filename_date_semantics": "date extracted from path, not verification or acceptance date",
@@ -56,7 +56,7 @@
   ],
   "files_by_top_level": {
     "archive/README.md": 1,
-    "archive/docs": 1141,
+    "archive/docs": 1142,
     "archive/legacy": 3,
     "archive/legacy_dca": 16,
     "archive/legacy_options": 25,
@@ -495,8 +495,8 @@
       "topic": "system",
       "material_role": "目录导航",
       "filename_date": null,
-      "bytes": 54354,
-      "sha256": "63253757528da0074e492ee49cb3a38700d5f93e5ba4a5f98d787c945b66b032"
+      "bytes": 54362,
+      "sha256": "00b70186584913d64c831b06d2b24b6036198c5d000147badc1ef406a7f29579"
     },
     {
       "path": "archive/docs/L3_CLEAN_BUILD_VERIFICATION_20261014.md",

@@ -1,10 +1,46 @@
 # XNLH 任务面板
 
-> 更新：2026-11-01；维护者 codex（决定与归档知识整理；其余状态按原记录）。本页显示当前工作，不作为实时生产监控。
-> 运行与版本见 [STATUS](STATUS.md)，职责与入口见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
-> 操作权限与验证要求仍以 [AGENTS](../../AGENTS.md) 为准。
+> 更新：2026-11-01；维护者 codex（文档入口整理）。本页管理工作队列；运行事实与版本时点见 [STATUS](STATUS.md)。
+> 项目入口见 [README](../../README.md#工作入口)，模块与证据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)；操作规则仍以 [AGENTS](../../AGENTS.md) 为准。
 
 ## 当前工作
+
+以下三项属于同一文档候选分支，合入时一并审阅；不重复计作三批业务修复。
+
+| 工作 | 进度 | 成果入口 |
+|---|---|---|
+| 首页、任务与版本入口 | 已检查，待合入 · codex | [项目首页](../../README.md#工作入口) · [版本状态](STATUS.md) |
+| 原归档知识整理 | 已检查，待合入 · codex | [阶段总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md) · [完整目录](../../archive/docs/INDEX.md) |
+| 决定文档汇总 | 已检查，待合入 · codex | [主题与完整编号](DECISIONS.md) |
+
+<details>
+<summary>展开本批任务编号与验收边界</summary>
+
+| 任务 | 状态 | 本批交付 | 完成边界 |
+|---|---|---|---|
+| T-DOC-20261101-ENTRY-NAVIGATION | docs_checked_pending_user_merge；codex 独立 | 首页直达入口、任务板当前队列、版本分层与历史折叠 | 原9段任务/11段状态正文与48个任务编号保留；470条导航核对、20篇台账/规则原文及版本祖先检查通过；不连接生产；README完整差分见归档，待用户批准合入 |
+| T-DOC-20261101-ARCHIVE-KNOWLEDGE | docs_checked_pending_user_merge；codex 独立 | [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)、[全部归档主题目录](../../archive/docs/INDEX.md)与机器目录 | 205篇原归档+1篇知识总览，共206篇按8主题登记；349条导航链接/原索引全文/原材料不变/目录摘要核对通过；不搬目录、不改业务、不连接生产；待用户批准合入 |
+| T-DOC-20261101-DECISIONS-SUMMARY | docs_checked_pending_user_merge；codex 独立 | DECISIONS单文档主题汇总、118条原始编号索引与同号区分 | 基于origin/main@9b38e65；12主题/118主干记录/4候选决定单列，原文SHA保持、链接与差分检查通过；仅文档，不跑代码门禁、不操作生产，待用户批准合入 |
+
+</details>
+
+## 待验候选与暂停项
+
+| 条目 | 目前位置 | 下一步条件 |
+|---|---|---|
+| 多供应商 / 新标的 M1–M3 | agy 整合候选 5139141；本地主工作树分支 agy/T-FEAT-20261031-multi-dex-rebase；未合入当前 main | 针对整合尖端核对差分与联合验收，再由用户批准合入/发布；旧 ba8fde5 的门禁不代替本次验收 |
+
+资金费/NAV 等未启用政策、可选资产清理与冻结项目在下方保留，不因文档整理自动恢复执行。
+[已交付与背景资料](#board-background) · [决定与批准依据](DECISIONS.md) · [归档完整目录](../../archive/docs/INDEX.md)
+
+<a id="board-background"></a>
+
+## 已交付与背景资料
+
+各块保留整理前的原始记录和证据链接；展开后可追溯。旧“当前”“待合”均按原写作时点理解，上方队列和后续执行记录用于校准。
+
+<details>
+<summary>展开近期阶段交付与原队列明细（原“当前工作”完整内容）</summary>
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
@@ -36,6 +72,11 @@
 调查阶段未读生产数据库/凭据、未改业务；后续A/B代码候选见上表。目录、策略风控和生产服务未改；索引不是全仓逐行安全证明。
 候选合入仍需用户批准。原文恢复、206任务索引、未完成项/十三准则、链接和主干祖先检查通过；[文档历史检查](../../archive/docs/system-boundaries-20261027/verification.json)；[本次调查检查](../../archive/docs/system-survey-20261027/verification.json)。
 
+</details>
+
+<details>
+<summary>展开后续处置与候选</summary>
+
 ## 后续处置与候选
 
 A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用，B两个后端文件已发布，原面板不新增展示。C三件删除提案未执行，其余按清单保留。本次发布回执/示意图在独立记录分支待文档合入，旧候选不再另合。
@@ -49,6 +90,11 @@ A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用�
 
 调查已结束；A的Go整改、B的后端接口和原面板恢复、C的保留与去重清单均已合入，A采用/B后端发布已完成。C仅3件同内容文件可提议去重，其他明确保留，不将历史材料自动变成新待办。B展示待用户新方案。F4只确认默认选股入口收到未闭合bar，尚未证明结果影响，未改模型或自动追加修复。没有新证据时不追加理论缺陷队列。
 本轮不支持“全系统需重写”，也不以条目清晰宣称代码质量已全面证明。
+
+</details>
+
+<details>
+<summary>展开已交付的近期工程</summary>
 
 ## 已交付的近期工程
 
@@ -64,11 +110,21 @@ A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用�
 | 账户证据、费用侧账、退出审计、本金候选 | 多批已合并发布，版本见 STATUS | 采集/修订/候选已有；资金费归属和 NAV 未启用 | [费用](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md) / [本金](../../archive/docs/CASHFLOW_NAV_AUDIT_CODEX_20261025.md) |
 | 三端符号与路径 / T-OPS-32 | 源边界已修，现有物理布局按原决定保留 | SD-01 已合，不存在默认待执行的全仓搬库任务 | [路径](../../archive/docs/T_OPS_32_NON_BACKTEST_PATHS_20261016.md) |
 
+</details>
+
+<details>
+<summary>展开长期工程方向（按需求启动）</summary>
+
 ## 长期工程方向（按需求启动）
 
 - 后续需求（user，2026-10-28）：完善xyz/para/mkts/io新增标的发现、元数据/历史行情准备和候选池接入；先调查再实施，不把当前四家写死为永久上限。U2已交付但不扩池；后续M1–M3仍为未合入候选，详见[工程蓝图](../../archive/docs/ENGINEERING_ROADMAP_CODEX_20261028.md)。
 
 用户2026-10-28要求[保留工程蓝图](../../archive/docs/ENGINEERING_ROADMAP_CODEX_20261028.md)，日后慢慢推进：共同底座→完整策略模块→互补研究/Shadow→单账户互斥多策略→多账户→按账户/策略追溯与发布。后续阶段不是当前漏洞，不自动拆出新工单或授予实施权限。当前底座U1/U2/U3已合入02defae并于10-29配套发布；常规冬夏时窗22b0b02已合入发布。原时钟设计更广范围不由常规DST补丁自动验收。原有模型、风控及生产审批保持。
+
+</details>
+
+<details>
+<summary>展开尚未启用的能力与政策（不计入当前修复）</summary>
 
 ## 尚未启用的能力与政策（不计入当前修复）
 
@@ -78,6 +134,11 @@ A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用�
 | T-DESIGN-20261021-CASHFLOW-POLICY：净盈亏/连亏 | 继续现行即时风险净额；迟到费用已有只读差异，未追溯改写连亏 | 新政策单独确认；[规格](../../archive/docs/PNL_LOSS_POLICY_SPEC_CODEX_20261025.md) |
 | T-DESIGN-20261021-CASHFLOW-POLICY：本金/NAV | 本金候选已上线；资金流中性 NAV 风控未启用 | 身份、估值、迁移政策齐备后实施；[核查](../../archive/docs/CASHFLOW_NAV_AUDIT_CODEX_20261025.md) |
 | 第二模型接口准备 | 地图保留，未接第二策略或新增平台 | 真实研究需求与独立验收；[地图](../../archive/docs/MODEL_INTERFACE_REVIEW_20261015.md) |
+
+</details>
+
+<details>
+<summary>展开真实事件观察项（已结项 / 转入长期背景）</summary>
 
 ## 真实事件观察项（已结项 / 转入长期背景）
 
@@ -93,6 +154,11 @@ A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用�
 
 观察不因时间过去自动完成，也不要求每天开分支。
 
+</details>
+
+<details>
+<summary>展开历史阻塞与冻结</summary>
+
 ## 历史阻塞与冻结
 
 | 原条目 | 状态 | 原因 |
@@ -103,6 +169,11 @@ A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用�
 | T-OPS-14 | suspended | 面板文件权限隔离按原决定挂起 |
 | T-TEST-04 | suspended | 原边界测试项目挂起 |
 | T-RES-04 / T-RES-05 / T-RES-06 / T-RES-07 | 远期投研 | [研究规范](../research/README.md)维护，不是当前开发队列 |
+
+</details>
+
+<details>
+<summary>展开原十三项准则：证据索引</summary>
 
 ## 原十三项准则：证据索引
 
@@ -126,6 +197,11 @@ A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用�
 | L3 | 10-24 独立干净用户空间 release 行为对照已补证，非独立物理机或字节可复现 |
 | L4 | 等真实样本，不以测试成交或历史 20 笔冒充现役 30 笔 |
 
+</details>
+
+<details>
+<summary>展开历史与维护入口</summary>
+
 ## 历史与维护入口
 
 - [整理前任务面板](../../archive/docs/system-boundaries-20261027/TASK_BOARD.before.md)：原条目/过程文字保留，相对链接已校准。
@@ -133,3 +209,5 @@ A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用�
 - [整理前 STATUS](../../archive/docs/system-boundaries-20261027/STATUS.before.md)：旧资金、池、版本均按原时点保存。
 - [DECISIONS](DECISIONS.md)：设计与发布原因；本页不再充当第二份发布流水。
 - 本页只留当前状态和证据入口，过程长文进入归档；合入、发布、事件验收分别按事实更新。
+
+</details>
