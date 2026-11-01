@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+本轮正在进行 `T-AUD-20261101-FRONTEND-PERFORMANCE`（codex）：只读检查初始化、轮询、WebSocket、DOM/图表和背景媒体；仅离线合成输入验证，不改业务或部署。
+
 以下成果已归集到一个候选分支 `codex/T-CLOSE-20261101-maintenance`，本轮收尾不再拆成四批合入。联合验收结果见[收尾记录](../../archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md)。
 
 | 工作 | 进度 | 成果入口 |
