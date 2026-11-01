@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-本轮正在进行 `T-AUD-20261101-FRONTEND-PERFORMANCE`（codex）：只读检查初始化、轮询、WebSocket、DOM/图表和背景媒体；仅离线合成输入验证，不改业务或部署。
+本轮 `T-AUD-20261101-FRONTEND-PERFORMANCE`（codex）已完成调查，状态 `audit_submitted_pending_fix_scope`：[性能核查](../../archive/docs/FRONTEND_PERFORMANCE_AUDIT_CODEX_20261101.md)。真实页面离线复现10类前端行为及1类接口缓存问题；优先修刷新调度，再处理渲染/连接；没有实施修复或操作生产。
 
 以下成果已归集到一个候选分支 `codex/T-CLOSE-20261101-maintenance`，本轮收尾不再拆成四批合入。联合验收结果见[收尾记录](../../archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md)。
 

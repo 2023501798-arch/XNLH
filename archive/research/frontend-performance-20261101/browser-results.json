@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "scope": "offline synthetic API and socket fixtures; no production data or credentials",
+  "browser": "145.0.7632.6",
+  "cases": {
+    "pending_monitor": {
+      "position_valid": false,
+      "equity": null,
+      "display": "未知 / 待同步"
+    },
+    "fast_render": {
+      "calls": {
+        "renderTrades": 1,
+        "renderMarkets": 2,
+        "buildSparkSVG": 10,
+        "renderSignals": 1
+      },
+      "signal_tab_display": "none",
+      "signal_node_replaced": true,
+      "trade_node_replaced": true,
+      "desktop_rows": 5,
+      "hidden_mobile_rows": 5
+    },
+    "same_length_history": {
+      "generated_markup_changed": true,
+      "displayed_markup_unchanged": true
+    },
+    "equity_rebuild": {
+      "unchanged_data_points": 2000,
+      "hover_node_replaced": true
+    },
+    "quote_scope": {
+      "pool_symbols": 5,
+      "cached_quotes": 605,
+      "display_price_keys": 605
+    },
+    "late_socket_close": {
+      "new_socket_was_created": true,
+      "new_socket_not_closed": true,
+      "current_reference_lost": true
+    },
+    "reduced_motion": {
+      "requested": true,
+      "snow_frames_continue": true
+    },
+    "hidden_document": {
+      "poll_fast_ran_when_hidden": true,
+      "timer_intervals": [
+        {
+          "name": "tickUpdatedAgo",
+          "ms": 1000
+        },
+        {
+          "name": "updateClock",
+          "ms": 1000
+        },
+        {
+          "name": "updateCountdown",
+          "ms": 1000
+        },
+        {
+          "name": "pollFast",
+          "ms": 2000
+        },
+        {
+          "name": "pollMedium",
+          "ms": 10000
+        },
+        {
+          "name": "pollSlow",
+          "ms": 30000
+        },
+        {
+          "name": "",
+          "ms": 20000
+        },
+        {
+          "name": "",
+          "ms": 20000
+        }
+      ]
+    },
+    "browser_errors": [],
+    "initial_barrier": {
+      "equity_loaded": true,
+      "equity_display": "$ --",
+      "intervals_started": true
+    },
+    "font_dependency": {
+      "panel_started": false,
+      "api_requests": 0,
+      "ready_state": "loading"
+    },
+    "mobile": {
+      "viewport": 390,
+      "desktop_hidden": true,
+      "desktop_rows_still_exist": 5,
+      "mobile_rows": 5
+    }
+  },
+  "hashes": {
+    "static/js/panel.js": "c1dcb814db9d9f870697069e895432c667d048d18a1e8958e70f78a5c1bbee22",
+    "static/css/panel.css": "a8028b82a311ccfac489e7c73b991bc1370e8b80f2b5c1eddc2e68097c19e449",
+    "templates/terminal_v6.html": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827"
+  },
+  "status": "completed"
+}

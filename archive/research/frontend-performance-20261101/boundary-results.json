@@ -1,0 +1,29 @@
+{
+  "scope": "source AST and synthetic concurrency only; no backend request or real database",
+  "concurrent_cold_requests": 4,
+  "same_key_fetcher_executions": 4,
+  "initial_parallel_api_calls": 14,
+  "assets": {
+    "static/js/panel.js": {
+      "bytes": 100449,
+      "sha256": "c1dcb814db9d9f870697069e895432c667d048d18a1e8958e70f78a5c1bbee22",
+      "go_mirror_equal": true
+    },
+    "static/css/panel.css": {
+      "bytes": 25735,
+      "sha256": "a8028b82a311ccfac489e7c73b991bc1370e8b80f2b5c1eddc2e68097c19e449",
+      "go_mirror_equal": true
+    },
+    "templates/terminal_v6.html": {
+      "bytes": 11845,
+      "sha256": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827",
+      "go_mirror_equal": true
+    }
+  },
+  "canvas_dpr_cap_present": true,
+  "snow_visibility_pause_present": true,
+  "reduced_motion_css_present": false,
+  "current_background_is_image": true,
+  "video_element_present": false,
+  "app_py_sha256": "8536ae140a2559b28a7421c489d7bd64f89bfe42ff87717602207c72adb84127"
+}

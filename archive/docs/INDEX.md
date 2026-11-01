@@ -23,11 +23,11 @@
 | [账户证据与成本](#archive-accounting) | 26 |
 | [共同底座与市场时钟](#archive-foundation) | 16 |
 | [研究、回测与选股](#archive-research) | 41 |
-| [面板、运维与数据采集](#archive-operations) | 28 |
+| [面板、运维与数据采集](#archive-operations) | 29 |
 | [发布、环境与工程验证](#archive-release) | 39 |
 | [冻结实现与历史原型](#archive-legacy) | 5 |
 
-合计 **210 篇 Markdown**。原有 1272 件已跟踪归档文件、205 篇 Markdown；归集后的本候选共 1311 件归档文件，包含导航、工具报告与验证附件。
+合计 **211 篇 Markdown**。原有1272件已跟踪归档文件、205篇Markdown；含本批前端核查共1317件归档文件，分类与哈希对应本候选。
 
 原始附件分布在各报告同目录及 archive/research、archive/scripts 等位置；[机器可读目录](ARCHIVE_CATALOG_20261101.json)记录文档内容摘要与盘点范围。它不是全部附件逐件的审计证明。
 
@@ -238,6 +238,7 @@
 | [T-OPS-32 Go 配置与同步落点修复](T_OPS_32_GO_CONFIG_SYNC_FIX_CODEX_20261020.md)<br><code>archive/docs/T_OPS_32_GO_CONFIG_SYNC_FIX_CODEX_20261020.md</code> | 实现与修复 | 2026-10-20 |
 | [Go 简明运行总览（codex，2026-11-01）](RUNTIME_OVERVIEW_CODEX_20261101.md)<br><code>archive/docs/RUNTIME_OVERVIEW_CODEX_20261101.md</code> | 实现与验证 | 2026-11-01 |
 | [本地开发准备检查（codex，2026-11-01）](WORKSPACE_CHECK_CODEX_20261101.md)<br><code>archive/docs/WORKSPACE_CHECK_CODEX_20261101.md</code> | 实现与验证 | 2026-11-01 |
+| [前端性能全面核查（codex；2026-11-01）](FRONTEND_PERFORMANCE_AUDIT_CODEX_20261101.md)<br><code>archive/docs/FRONTEND_PERFORMANCE_AUDIT_CODEX_20261101.md</code> | 调查或核查 | 2026-11-01 |
 
 <a id="archive-release"></a>
 

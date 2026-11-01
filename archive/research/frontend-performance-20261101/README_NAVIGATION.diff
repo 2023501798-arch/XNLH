@@ -1,0 +1,6 @@
+diff --git a/quant/research/README.md b/quant/research/README.md
+index 3cebf28..59c24d5 100644
+--- a/quant/research/README.md
++++ b/quant/research/README.md
+@@ -17,0 +18 @@
++| [前端性能工程核查](../../archive/docs/FRONTEND_PERFORMANCE_AUDIT_CODEX_20261101.md) | 实际页面的合成接口/WS反例、静态资源与缓存边界；已归档 | [浏览器复现](../../archive/research/frontend-performance-20261101/browser_probe.cjs) · [接口边界复现](../../archive/research/frontend-performance-20261101/api_boundary_probe.py) |

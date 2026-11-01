@@ -4,11 +4,11 @@
   "curator": "codex",
   "catalog_date": "2026-11-01",
   "source_main_commit": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
-  "delivery_status": "maintenance_candidate_pending_user_merge",
+  "delivery_status": "maintenance_merged_main_3a52faf_frontend_audit_candidate",
   "original_archive_files": 1272,
   "original_markdown_documents": 205,
-  "archive_files_after_this_batch": 1311,
-  "markdown_documents": 210,
+  "archive_files_after_this_batch": 1317,
+  "markdown_documents": 211,
   "hash_semantics": "SHA256 of document bytes in this candidate; catalog JSON does not hash itself",
   "filename_date_semantics": "date extracted from path, not verification or acceptance date",
   "material_role_semantics": "retrieval label, not acceptance or deployment status",
@@ -41,7 +41,7 @@
     {
       "id": "operations",
       "title": "面板、运维与数据采集",
-      "documents": 28
+      "documents": 29
     },
     {
       "id": "release",
@@ -56,12 +56,12 @@
   ],
   "files_by_top_level": {
     "archive/README.md": 1,
-    "archive/docs": 1178,
+    "archive/docs": 1179,
     "archive/legacy": 3,
     "archive/legacy_dca": 16,
     "archive/legacy_options": 25,
     "archive/reports": 16,
-    "archive/research": 58,
+    "archive/research": 63,
     "archive/scripts": 14
   },
   "legacy_index_source_sha256": "dfc256eb215d8bc69df862ef71388fa72d733dfae657c3801743f11b38fbe981",
@@ -400,6 +400,15 @@
       "sha256": "a935f5dc033ede53c8c1019717f2a8b7018c881e4a9195577e7841095a26792e"
     },
     {
+      "path": "archive/docs/FRONTEND_PERFORMANCE_AUDIT_CODEX_20261101.md",
+      "title": "前端性能全面核查（codex；2026-11-01）",
+      "topic": "operations",
+      "material_role": "调查或核查",
+      "filename_date": "2026-11-01",
+      "bytes": 11460,
+      "sha256": "16defaf9bb21c81518110b00d8b415266820fc2099917bd62a45a419e97120b4"
+    },
+    {
       "path": "archive/docs/FUNDING_FINALITY_SCOPE_CODEX_20261024.md",
       "title": "资金费与成本可信性：核查和下一批范围",
       "topic": "accounting",
@@ -504,8 +513,8 @@
       "topic": "system",
       "material_role": "目录导航",
       "filename_date": null,
-      "bytes": 55101,
-      "sha256": "2e70cc157358be1372a300305a253892d3dde7fb3ec24a03c30ce88e759a6b04"
+      "bytes": 55289,
+      "sha256": "f89aa155abd42f11d436ed3c9db67679252d42add607119f335dadf218a1105f"
     },
     {
       "path": "archive/docs/L3_CLEAN_BUILD_VERIFICATION_20261014.md",
