@@ -1,0 +1,22 @@
+{
+  "controlled_failure": true,
+  "base_main": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
+  "original_gate_functions_and_cache_ast_unchanged": 20,
+  "raw_files_preserved": true,
+  "cases": [
+    {
+      "receipt": "archive/docs/gate-receipts-20261101/controlled-failure-1/receipt.json",
+      "proc_returncode": 1,
+      "parent_returncode": 1,
+      "status": "failed",
+      "purpose": "deliberately absent data input; not release gate acceptance"
+    },
+    {
+      "receipt": "archive/docs/gate-receipts-20261101/controlled-failure-2/receipt.json",
+      "proc_returncode": 1,
+      "parent_returncode": 1,
+      "status": "failed",
+      "purpose": "deliberately absent data input; not release gate acceptance"
+    }
+  ]
+}

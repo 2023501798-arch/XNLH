@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "status": "started",
+  "collector_pid": 272,
+  "root": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts",
+  "started_utc": "2026-11-01 11:30:20",
+  "source_before": {
+    "commit": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
+    "dirty": true,
+    "worktree_listing_sha256": "eb07a4b6a7920cbcb954807fc7dc72ca2094a0631c5ee69666376156171f2088"
+  },
+  "requested_args": [
+    "--fast"
+  ],
+  "mode": "fast",
+  "interpreter": {
+    "path": "/home/man_shan_ji/xnlh-venv/bin/python",
+    "resolved": "/usr/bin/python3.12",
+    "version": "3.12.3",
+    "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+  },
+  "data_environment": {
+    "XNLH_DATA_DIR": "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/scratch/receipt-missing-data"
+  },
+  "producer_sha256": {
+    "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/quant/scripts/code_check.py": "e33a25476e88193d88694b5e9255e320e70eec6bb4408510c5ce456b5c0035c8",
+    "/mnt/d/XNLH-wt/codex-T-OPS-20261101-gate-receipts/quant/scripts/gate_receipt.py": "9e018848093fd752e3e3cff751a830a07330a7fc1a464d72a403844091719335"
+  }
+}
