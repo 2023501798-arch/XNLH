@@ -1,0 +1,20 @@
+===========================================================================
+  XNLH Code Check — 全量发布门禁 (13/13 完整验证)
+===========================================================================
+  [PASS] SYNTAX           ( 1.17s) — 197 files
+  [PASS] F821             ( 0.26s) — all clean
+  [PASS] DOCS_AUDIT       ( 0.25s) — README/依赖清单/环境模板 100% 同源无过时残留
+  [PASS] PARAM_AUDIT      ( 3.05s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  [PASS] RUST_CONTRACT    ( 1.48s) — 汇总: 实盘域 ERROR 0 / WARN 35   ｜   回测域记录 137 处（豁免）
+  [PASS] DATA             ( 3.87s) — 长周期哨兵 [('SNDK', 4785), ('SPCX', 3738)], universe 175 标的, hyperliquid_1h 212 标的 (最新 6.9 天前), 格式统一无重复
+  [PASS] PARITY_CONTRACT  ( 3.89s) — 2 passed, 20 deselected in 3.19s
+  [PASS] RUST_PARITY      ( 6.55s) — RESULT: 0 discrepancies
+  [PASS] GO               (35.42s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)
+  [PASS] INTEGRATION      (40.40s) — RESULT: 6 PASS / 0 FAIL
+  [PASS] OPS_PARITY       (41.50s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)
+  [PASS] TESTS            (67.59s) — 795 passed, 6 skipped in 66.60s (0:01:06)
+  [PASS] BLIND            (71.22s) — Total Return:        +14.55% | U-1 guard ON
+===========================================================================
+  RESULT: 13/13 PASS [总耗时: 113.60s]
+  ⏱ 耗时前三: BLIND: 71.2s, TESTS: 67.6s, OPS_PARITY: 41.5s
+===========================================================================
