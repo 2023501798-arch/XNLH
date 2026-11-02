@@ -1,0 +1,47 @@
+[
+  {
+    "argv": [
+      "cargo",
+      "check",
+      "--offline",
+      "--workspace"
+    ],
+    "cwd": "/mnt/d/XNLH-wt/codex-T-FIX-20261102-sdk-nonce/quant-rs",
+    "target_dir": "/home/man_shan_ji/.cargo_target_cache/xnlh-sdk-nonce-20261102",
+    "proc_returncode": 0,
+    "elapsed_s": 59.462180192000005,
+    "log": "rust-2.txt.gz",
+    "raw_sha256": "76a9ab4d6e97e933c0737f39d1d25d38f8367342b74ab2458fdd35adefd94eeb"
+  },
+  {
+    "argv": [
+      "cargo",
+      "clippy",
+      "--offline",
+      "--workspace",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "cwd": "/mnt/d/XNLH-wt/codex-T-FIX-20261102-sdk-nonce/quant-rs",
+    "target_dir": "/home/man_shan_ji/.cargo_target_cache/xnlh-sdk-nonce-20261102",
+    "proc_returncode": 0,
+    "elapsed_s": 8.266326795000055,
+    "log": "rust-3.txt.gz",
+    "raw_sha256": "d3d5a296c0cc13c64b5b9f97eba24a442145c234c92f548b49e366c5167a2b3e"
+  },
+  {
+    "argv": [
+      "cargo",
+      "fmt",
+      "--all",
+      "--check"
+    ],
+    "cwd": "/mnt/d/XNLH-wt/codex-T-FIX-20261102-sdk-nonce/quant-rs",
+    "target_dir": "/home/man_shan_ji/.cargo_target_cache/xnlh-sdk-nonce-20261102",
+    "proc_returncode": 1,
+    "elapsed_s": 2.769844212999942,
+    "log": "rust-4.txt.gz",
+    "raw_sha256": "1cd65d040d525bdbbd5c3fa8a30a32a5759e00acd6a33c2fce4e2828bd0c68ba"
+  }
+]

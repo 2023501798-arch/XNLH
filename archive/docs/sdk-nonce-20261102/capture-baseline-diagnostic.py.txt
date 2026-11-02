@@ -1,0 +1,21 @@
+from pathlib import Path
+import subprocess,os,gzip,json,time
+r=Path(__file__).resolve().parents[1]
+out=r/'archive/docs/sdk-nonce-20261102'
+files=['quant-rs/vendor/hyperliquid_rust_sdk/src/helpers.rs','quant-rs/vendor/hyperliquid_rust_sdk/src/errors.rs','quant-rs/vendor/hyperliquid_rust_sdk/src/exchange/exchange_client.rs']
+fixed={p:(r/p).read_bytes() for p in files}
+env=dict(os.environ,CARGO_TARGET_DIR='/home/man_shan_ji/.cargo_target_cache/xnlh-sdk-nonce-20261102',CARGO_BUILD_JOBS='2')
+results=[]
+try:
+ for phase in ['baseline','fixed']:
+  for p in files:
+   (r/p).write_bytes(subprocess.check_output(['git','show','HEAD:'+p],cwd=r) if phase=='baseline' else fixed[p])
+  cmd=['cargo','test','--offline','-p','xnlh-real','collector_real_worker_busy_db_retains_batch_and_stops_network_until_release','--','--nocapture']
+  t=time.monotonic();print('DIAG',phase,flush=True)
+  proc=subprocess.run(cmd,cwd=r/'quant-rs',env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+  (out/('collector-diag-'+phase+'.txt.gz')).write_bytes(gzip.compress(proc.stdout.encode()))
+  results.append({'phase':phase,'proc_returncode':proc.returncode,'elapsed_s':time.monotonic()-t,'argv':cmd})
+  print('\n'.join(proc.stdout.splitlines()[-12:]),flush=True)
+finally:
+ for p,raw in fixed.items():(r/p).write_bytes(raw)
+ (out/'collector-diag.json').write_text(json.dumps(results,indent=2)+'\n')

@@ -20,7 +20,7 @@
     {
       "path": "src/errors.rs",
       "upstream_sha256": "9754096737cff1459df64d3327ec5f6bc0515b5272436b38b97f350e2c76144b",
-      "patched_sha256": "9754096737cff1459df64d3327ec5f6bc0515b5272436b38b97f350e2c76144b"
+      "patched_sha256": "b4f05f39caa6a9debca29d9d2bb91dcef5d8fbf336f132d5656ce9047b09965f"
     },
     {
       "path": "src/exchange/actions.rs",
@@ -40,7 +40,7 @@
     {
       "path": "src/exchange/exchange_client.rs",
       "upstream_sha256": "63d5534db48dd559422207802359b9e0aae4e61a98b1240badf4322cd49cf5f0",
-      "patched_sha256": "63d5534db48dd559422207802359b9e0aae4e61a98b1240badf4322cd49cf5f0"
+      "patched_sha256": "bd90a7dd3059de81bf4c168e634a7e0f159640cb14ccf66b0b47d77635190835"
     },
     {
       "path": "src/exchange/exchange_responses.rs",
@@ -65,7 +65,7 @@
     {
       "path": "src/helpers.rs",
       "upstream_sha256": "1becefb1c5c52fc2fcd918600f7334a8b52a9f154dfd028ede004c4ea9b5a2a6",
-      "patched_sha256": "1becefb1c5c52fc2fcd918600f7334a8b52a9f154dfd028ede004c4ea9b5a2a6"
+      "patched_sha256": "6cfe1e87f7c45d01078287a3435566af51db1e9f16fda90a55da7d8fe9e75130"
     },
     {
       "path": "src/info/info_client.rs",
@@ -151,6 +151,17 @@
       "path": "src/ws/ws_manager.rs",
       "upstream_sha256": "2a84a3a62dc6ffaefca46ec61b6d391d5b52b4bab154d16582014d27948f81ec",
       "patched_sha256": "e49806e3c42cd2a72e07b9ca03feddc8325a294898df5f2ff3b4f7d16145dd4d"
+    }
+  ],
+  "local_patches": [
+    {
+      "id": "sdk-nonce-20261102",
+      "files": [
+        "src/helpers.rs",
+        "src/errors.rs",
+        "src/exchange/exchange_client.rs"
+      ],
+      "reason": "Reserve and return max(current UTC milliseconds, previous nonce + 1) atomically; propagate exhaustion before signing."
     }
   ]
 }

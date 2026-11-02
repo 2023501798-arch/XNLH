@@ -2,6 +2,8 @@ use thiserror::Error;
 
 #[derive(Error, Debug, Clone)]
 pub enum Error {
+    #[error("Nonce counter exhausted; refusing to sign with a duplicate nonce")]
+    NonceExhausted,
     // TODO: turn some embedded types into errors instead of strings
     #[error("Client error: status code: {status_code}, error code: {error_code:?}, error message: {error_message}, error data: {error_data:?}")]
     ClientRequest {

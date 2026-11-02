@@ -1,0 +1,21 @@
+[
+  {
+    "argv": [
+      "cargo",
+      "test",
+      "--offline",
+      "-p",
+      "hyperliquid_rust_sdk",
+      "-p",
+      "hl-client",
+      "-p",
+      "xnlh-real"
+    ],
+    "cwd": "/mnt/d/XNLH-wt/codex-T-FIX-20261102-sdk-nonce/quant-rs",
+    "target_dir": "/home/man_shan_ji/.cargo_target_cache/xnlh-sdk-nonce-20261102",
+    "proc_returncode": 101,
+    "elapsed_s": 54.66642367899999,
+    "log": "rust-1.txt.gz",
+    "raw_sha256": "61492908f6303281bed6ede05ed5c244c1c73281eb66c6e9544be117835ec46c"
+  }
+]
