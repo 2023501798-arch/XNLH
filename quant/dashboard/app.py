@@ -129,7 +129,7 @@ _CACHE_LOCKS = {}
 _CACHE_LOCKS_GUARD = threading.Lock()
 
 
-def get_cached(key, ttl_seconds, fetcher_func):
+def get_cached(key, ttl_seconds, fetcher_func, *, revision=None):
     """Coalesce cold requests per key; unrelated keys never wait for DB work."""
     with _CACHE_LOCKS_GUARD:
         lock = _CACHE_LOCKS.setdefault(key, threading.Lock())
@@ -138,10 +138,11 @@ def get_cached(key, ttl_seconds, fetcher_func):
         raise TimeoutError(f'dashboard cache producer timed out: {key}')
     try:
         item = _CACHE_STORE.get(key)
-        if item is not None and 0 <= time.monotonic() - item['ts'] < ttl_seconds:
+        if (item is not None and item.get('revision') == revision
+                and 0 <= time.monotonic() - item['ts'] < ttl_seconds):
             return item['data']
         data = fetcher_func()
-        _CACHE_STORE[key] = {'ts': time.monotonic(), 'data': data}
+        _CACHE_STORE[key] = {'ts': time.monotonic(), 'data': data, 'revision': revision}
         return data
     finally:
         lock.release()
@@ -387,7 +388,32 @@ def _ledger_amount(value, label):
     return amount
 
 
+def _database_revision(db_path):
+    """Only reuse history when both the DB identity and WAL metadata are unchanged."""
+    source = Path(db_path).resolve()
+    revision = [str(source)]
+    for path in (source, Path(str(source) + '-wal')):
+        try:
+            stat = path.stat()
+            revision.append((stat.st_dev, stat.st_ino, stat.st_size,
+                             stat.st_mtime_ns, stat.st_ctime_ns))
+        except FileNotFoundError:
+            revision.append(None)
+    return tuple(revision)
+
+
 def _get_ledger_base_and_peak():
+    # Current equity/positions still get their normal fresh reads. Cache only the
+    # expensive historical baseline/peak, invalidating even WAL-only commits.
+    try:
+        revision = _database_revision(DB_TRADING)
+    except OSError as error:
+        raise ValueError(f'Capital baseline unavailable: {error}') from error
+    return get_cached('ledger_base_and_peak', 30, _read_ledger_base_and_peak,
+                      revision=revision)
+
+
+def _read_ledger_base_and_peak():
     """Use an explicit baseline or proven first positive equity, never an error as zero."""
     conn = None
     try:
@@ -472,18 +498,26 @@ def api_overview():
 
 @app.route('/api/fast_poll')
 def api_fast_poll():
-    """高性能聚合轮询接口: 将 2s 级 4 个独立请求合并为 1 个, 骤降 75% 网络请求数。"""
+    """兼容旧聚合与独立账户轮询，复用各组件的查询结果。"""
+    # New clients refresh the account independently; old aggregate callers keep
+    # their response shape and share the same per-component cold producers.
+    if request.args.get("account") == "1":
+        account = get_cached('position_monitor', 1.5, _get_position_monitor_data)
+        return jsonify({
+            'position_monitor': account,
+            'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+        }), 200 if account.get('valid') else 503
     include_signals = request.args.get("signals") != "0"
 
     def _fetch_all():
         pm = {}
         try:
-            pm = _get_position_monitor_data()
+            pm = get_cached('position_monitor', 1.5, _get_position_monitor_data)
         except Exception as e:
             print(f"[fast_poll] pm error: {e}")
         factors = []
         try:
-            factors = _get_factors_data()
+            factors = get_cached('factors', 1.5, _get_factors_data)
         except Exception as e:
             print(f"[fast_poll] factors error: {e}")
         signals = []
@@ -495,7 +529,7 @@ def api_fast_poll():
                 print(f"[fast_poll] signals error: {e}")
         radar = []
         try:
-            radar = _get_market_radar_data()
+            radar = get_cached('market_radar', 1.5, _get_market_radar_data)
         except Exception as e:
             print(f"[fast_poll] radar error: {e}")
         result = {
@@ -1717,6 +1751,13 @@ def api_pool():
             continue
     out['pool'] = pool
     out['pool_source'] = f'bridge v2 Top{len(pool)}' if pool else '未知 / 未桥接'
+
+    # Membership drives live quotes; unrelated whole-market statistics must not
+    # hold that response. The full legacy route remains available to the pool tab.
+    if request.args.get('details') == '0':
+        out['details_loaded'] = False
+        return jsonify(out)
+    out['details_loaded'] = True
 
     # 2. 引擎上次重启时点 (= 池装载时点)
     try:

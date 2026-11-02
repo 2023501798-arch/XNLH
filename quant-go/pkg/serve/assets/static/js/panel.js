@@ -246,8 +246,12 @@ async function fetchRisk() {
 }
 
 // v6.1 (2026-08-23): 选股桥接/轮换/双库新鲜度
+let _poolRequestGeneration = 0;
 async function fetchPool() {
-  const d = await api('/api/pool');
+  const generation = ++_poolRequestGeneration;
+  const d = await api(auditTabVisible('pool') ? '/api/pool' : '/api/pool?details=0');
+  // A late compact response must not overwrite a newer full-tab response.
+  if (generation !== _poolRequestGeneration) return false;
   DATA.pool = (d && !d.error && Array.isArray(d.pool) && d.pool.length) ? d : null;
   const count = document.getElementById('audit-pool-count');
   if (count) count.textContent = DATA.pool ? DATA.pool.pool.length : '--';
@@ -725,6 +729,7 @@ async function fetchMarketRadar() {
   const d = await api('/api/market_radar');
   // P7 修复 (2026-08-22 回炉): 返回成功标志供新鲜度聚合判断
   if (d && Array.isArray(d)) { marketRadarData = d; return true; }
+  marketRadarData = [];
   return false;
 }
 
@@ -2241,7 +2246,7 @@ function checkPositionAlert() {
 // =====================
 // POLLING ARCHITECTURE (高性能聚合轮询 + 视图按需渲染)
 // =====================
-// 2s — fast data: equity, prices, positions, factors, signals, markets, session
+// 2s — account data: equity, prices and positions; indicators refresh independently.
 const _pollTasks = {};
 function runPoll(name, action) {
   if (_pollTasks[name]) return _pollTasks[name];
@@ -2250,11 +2255,12 @@ function runPoll(name, action) {
   return task;
 }
 function pollFast() { return runPoll('fast', pollFastOnce); }
+function pollMarket() { return runPoll('market', pollMarketOnce); }
 function pollMedium() { return runPoll('medium', pollMediumOnce); }
 function pollSlow() { return runPoll('slow', pollSlowOnce); }
 async function pollFastOnce() {
   if (document.hidden) return false;
-  const fastUrl = auditTabVisible('siglog') ? '/api/fast_poll' : '/api/fast_poll?signals=0';
+  const fastUrl = '/api/fast_poll?account=1';
   const d = await api(fastUrl);
   if (d && !d.error) {
     if (d.position_monitor) {
@@ -2305,30 +2311,35 @@ async function pollFastOnce() {
     checkPositionAlert();
 
     if (DATA.positionValid) markUpdated();
-    return true;
+    return DATA.positionValid;
   } else if ([404, 410, 501].includes(_apiStatus[fastUrl])) {
     // Only an absent aggregate endpoint justifies legacy fan-out. Errors/429/timeouts back off.
-    const okFast = await Promise.all([
-      fetchPositionMonitor(),
-      fetchFactors(),
-      fetchSignals(),
-      fetchMarketRadar(),
-    ]);
+    const ok = await fetchPositionMonitor();
     renderEquity();
     renderPositions();
     renderTrades();
-    renderSignals();
-    renderMarkets();
-    renderSessionPanel();
     checkPositionAlert();
-    if (DATA.positionValid && okFast[0]) markUpdated();
-    return Boolean(okFast[0]);
+    if (DATA.positionValid && ok) markUpdated();
+    return Boolean(ok);
   }
   acceptPositionMonitor(null);
-  DATA.factors = [];
-  marketRadarData = [];
   renderEquity(); renderPositions(); renderTrades(); renderMarkets();
   return false;
+}
+
+// Indicators and visible signal history have their own single-flight group.
+// Account painting never waits for these SQL/indicator computations.
+async function pollMarketOnce() {
+  if (document.hidden) return false;
+  const results = await Promise.all([
+    fetchFactors(),
+    fetchMarketRadar(),
+    auditTabVisible('siglog') ? fetchSignals() : Promise.resolve(true),
+  ]);
+  renderMarkets();
+  renderSignals();
+  renderSessionPanel();
+  return results.every(result => result !== false);
 }
 
 // 10s — medium data: trades, equity history
@@ -2385,33 +2396,50 @@ async function pollSlowOnce() {
 // INIT
 // =====================
 async function init() {
-  // Each group paints as soon as its response arrives; metadata cannot hide a ready account.
+  // Start each refresh group when its own first data settles. Slow metadata
+  // never closes the account's refresh gate; the request queue remains bounded.
   const paint = async (fetcher, render) => { await fetcher(); render(); };
+  const account = paint(fetchPositionMonitor, () => {renderEquity(); renderPositions(); renderTrades(); renderEquityChart(); updateTopbar(); if (DATA.positionValid) markUpdated();});
+  const risk = paint(fetchRisk, renderRisk);
+  const trades = paint(fetchTrades, renderTrades);
+  const stats = paint(fetchStats, () => {renderStats(); updateTodayPnl();});
+  const pool = paint(fetchPool, () => {renderPool(); renderParams(); renderMarkets(); renderPositions(); startLiveWS();});
+  const factors = paint(fetchFactors, renderMarkets);
+  const system = paint(fetchSystemStatus, () => {renderSystemInfo(); updateTopbar(); renderSessionPanel();});
+  const config = paint(fetchConfig, renderParams);
+  const history = paint(fetchEquityHistory, renderEquityChart);
+  const signals = auditTabVisible('siglog') ? paint(fetchSignals, renderSignals) : Promise.resolve();
+  if (!auditTabVisible('siglog')) {
+    const count = document.getElementById('siglog-count');
+    if (count) count.textContent = '待加载';
+  }
+  const radar = paint(fetchMarketRadar, renderMarkets);
+  const priceHistory = paint(refreshPriceHistory, renderMarkets);
+  const freshness = paint(fetchFreshness, () => {renderFreshness(); updateTopbar();});
+  const dataCenter = paint(refreshDataCenter, renderDataCenter);
   await Promise.all([
-    paint(fetchPositionMonitor, () => {renderEquity(); renderPositions(); renderTrades(); renderEquityChart(); updateTopbar(); if (DATA.positionValid) markUpdated();}),
-    paint(fetchRisk, renderRisk),
-    paint(fetchTrades, renderTrades),
-    paint(fetchStats, () => {renderStats(); updateTodayPnl();}),
-    paint(fetchPool, () => {renderPool(); renderParams(); renderMarkets(); renderPositions(); startLiveWS();}),
-    paint(fetchFactors, renderMarkets),
-    paint(fetchSystemStatus, () => {renderSystemInfo(); updateTopbar(); renderSessionPanel();}),
-    paint(fetchConfig, renderParams),
-    paint(fetchEquityHistory, renderEquityChart),
-    paint(fetchSignals, renderSignals),
-    paint(fetchMarketRadar, renderMarkets),
-    paint(refreshPriceHistory, renderMarkets),
-    paint(fetchFreshness, () => {renderFreshness(); updateTopbar();}),
-    paint(refreshDataCenter, renderDataCenter),
+    account.finally(() => startPollingGroup('fast')),
+    Promise.all([factors, radar, signals]).finally(() => startPollingGroup('market')),
+    Promise.all([trades, stats, history]).finally(() => startPollingGroup('medium')),
+    Promise.all([risk, pool, system, config, priceHistory, freshness, dataCenter])
+      .finally(() => startPollingGroup('slow')),
   ]);
 }
 
 const _pollTimers = {};
 const _pollFailures = {};
 let _pollingReady = false;
-const _pollGroups = {fast: [pollFast, 2000], medium: [pollMedium, 10000], slow: [pollSlow, 30000]};
+const _pollGroups = {fast: [pollFast, 2000], market: [pollMarket, 2000], medium: [pollMedium, 10000], slow: [pollSlow, 30000]};
+const _startedPollGroups = new Set();
+function startPollingGroup(name) {
+  if (_startedPollGroups.has(name)) return;
+  _startedPollGroups.add(name);
+  _pollingReady = true;
+  schedulePoll(name, _pollGroups[name][1]);
+}
 function schedulePoll(name, delay) {
   clearTimeout(_pollTimers[name]);
-  if (document.hidden || !_pollingReady) return;
+  if (document.hidden || !_startedPollGroups.has(name)) return;
   _pollTimers[name] = setTimeout(async () => {
     if (document.hidden) return;
     let ok = false;
@@ -2424,7 +2452,9 @@ function schedulePoll(name, delay) {
 function resumePolling() {
   if (!_pollingReady || document.hidden) return;
   // Stagger groups on return, rather than starting fourteen requests together.
-  schedulePoll('fast', 0); schedulePoll('medium', 300); schedulePoll('slow', 600);
+  for (const [name, delay] of [['fast', 0], ['market', 200], ['medium', 400], ['slow', 600]]) {
+    if (_startedPollGroups.has(name)) schedulePoll(name, delay);
+  }
   startLiveWS();
 }
 document.addEventListener('visibilitychange', () => {
@@ -2445,17 +2475,13 @@ window.addEventListener('resize', () => { if (!document.hidden) renderEquityChar
         c.classList.toggle('active', c.id === 'audit-tab-' + tabName);
       });
       if (tabName === 'siglog') fetchSignals().then(renderSignals);
-      if (tabName === 'pool') renderPool();
+      if (tabName === 'pool') fetchPool().then(() => {renderPool(); renderParams(); renderMarkets(); startLiveWS();});
       if (tabName === 'specs') renderParams();
       if (tabName === 'system') { renderSystemInfo(); renderFreshness(); refreshDataCenter().then(renderDataCenter); }
     });
   });
 
-init().finally(() => {
-  _pollingReady = true;
-  for (const [name, group] of Object.entries(_pollGroups)) schedulePoll(name, group[1]);
-  startLiveWS();
-});
+init().catch(error => console.error('panel initial data failed:', error));
 
 // ===== BACKGROUND VIDEO CONTROLLER (2026-08-30) =====
 (function initVideoBg() {

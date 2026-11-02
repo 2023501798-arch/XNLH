@@ -108,10 +108,18 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
   result.cases.quote_scope=await page.evaluate(()=>({pool_symbols:poolSyms().length,cached_quotes:Object.keys(LIVE_WS_PRICES).length,display_price_keys:Object.keys(DATA.prices).length}));
   assert.equal(result.cases.quote_scope.cached_quotes,5);assert.equal(result.cases.quote_scope.display_price_keys,5);
   result.cases.late_socket_close=await page.evaluate(()=>{const old=_liveWsObj;old.onerror();__audit.retries.at(-1).fn();const current=_liveWsObj;old.onclose();return {new_socket_was_created:current!==old,new_socket_not_closed:current.readyState!==WebSocket.CLOSED,current_reference_lost:_liveWsObj===null};});assert.equal(result.cases.late_socket_close.current_reference_lost,false);assert.equal(result.cases.late_socket_close.new_socket_was_created,true);
-  await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(50);const frames=await page.evaluate(()=>__audit.raf);await page.waitForTimeout(100);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  // Media-query change delivery is asynchronous. Require actual frame quiescence,
+  // rather than assuming the change event ran within a fixed 50ms on a busy host.
+  await page.waitForFunction(()=>{
+   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
+   if(window.__motionFrame!==__audit.raf){window.__motionFrame=__audit.raf;window.__motionChangedAt=performance.now();return false;}
+   return performance.now()-window.__motionChangedAt>=120;
+  },null,{timeout:3000,polling:50});
+  const frames=await page.evaluate(()=>__audit.raf);await page.waitForTimeout(100);
   result.cases.reduced_motion=await page.evaluate(start=>({requested:matchMedia('(prefers-reduced-motion: reduce)').matches,snow_frames_continue:__audit.raf>start}),frames);
   assert.equal(result.cases.reduced_motion.snow_frames_continue,false);
-  result.cases.hidden_document=await page.evaluate(async()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));const before=__audit.requests.length;await pollFast();await pollMedium();await pollSlow();return {poll_fast_ran_when_hidden:__audit.requests.length>before};});
+  result.cases.hidden_document=await page.evaluate(async()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));const before=__audit.requests.length;await pollFast();await pollMarket();await pollMedium();await pollSlow();return {poll_fast_ran_when_hidden:__audit.requests.length>before};});
   assert.equal(result.cases.hidden_document.poll_fast_ran_when_hidden,false);
   result.cases.concurrency=await page.evaluate(()=>({max:__audit.maxActive}));assert(result.cases.concurrency.max<=4);
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});});
@@ -121,9 +129,28 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
   main.state.responses.delete('/api/fast_poll');await page.evaluate(()=>pollFast());assert.equal(await page.evaluate(()=>DATA.positionValid),true);
   result.cases.browser_errors=main.state.errors;assert.deepEqual(main.state.errors,[]);await main.context.close();
   const barrier=deferred(),delayed=await open(browser,{holds:new Map([['/api/engine_config',barrier]])});await delayed.page.waitForTimeout(250);
-  result.cases.initial_barrier=await delayed.page.evaluate(()=>({equity_loaded:DATA.positionValid,equity_display:document.querySelector('#eq-val').textContent,intervals_started:__audit.intervals.some(x=>x.fn.name==='pollFast')}));
+  result.cases.initial_barrier=await delayed.page.evaluate(async()=>{
+   const accountTimer=__audit.timers.find(x=>x.delay===2000);
+   const assertTimer=Boolean(accountTimer);
+   if(accountTimer)await accountTimer.fn();
+   return {equity_loaded:DATA.positionValid,equity_display:document.querySelector('#eq-val').textContent,
+    account_timer_started:assertTimer,account_requests:__audit.requests.filter(u=>u==='/api/fast_poll?account=1').length};
+  });
   assert.equal(result.cases.initial_barrier.equity_loaded,true);assert.match(result.cases.initial_barrier.equity_display,/1,?000/);
+  assert.equal(result.cases.initial_barrier.account_timer_started,true);assert.equal(result.cases.initial_barrier.account_requests,1);
   barrier.release();delayed.state.holds.clear();await ready(delayed.page);await delayed.context.close();
+  const factorHold=deferred(),factorPage=await open(browser,{holds:new Map([['/api/factors',factorHold]])});await ready(factorPage.page);
+  factorPage.state.responses.set('/api/fast_poll',{position_monitor:{...pm,equity:1234}});
+  result.cases.slow_factor_account=await factorPage.page.evaluate(async()=>{
+   const accountTimer=__audit.timers.find(x=>x.delay===2000);
+   if(accountTimer)await accountTimer.fn();
+   return {equity:DATA.equity,account_valid:DATA.positionValid,
+    hidden_signal_requested:__audit.requests.some(u=>u==='/api/signals'),
+    compact_pool_requested:__audit.requests.some(u=>u==='/api/pool?details=0')};
+  });
+  assert.equal(result.cases.slow_factor_account.equity,1234);assert.equal(result.cases.slow_factor_account.account_valid,true);
+  assert.equal(result.cases.slow_factor_account.hidden_signal_requested,false);assert.equal(result.cases.slow_factor_account.compact_pool_requested,true);
+  factorHold.release();factorPage.state.holds.clear();await factorPage.context.close();
   const fonts=deferred(),font=await open(browser,{fontHold:fonts});await font.page.waitForTimeout(250);
   result.cases.font_dependency=await font.page.evaluate(()=>({panel_started:typeof api==='function',api_requests:__audit.requests.length,ready_state:document.readyState}));
   assert.equal(result.cases.font_dependency.panel_started,true);assert(result.cases.font_dependency.api_requests>0);
