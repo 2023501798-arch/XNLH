@@ -57,4 +57,8 @@ sudo -n systemctl start xnlh-real
 - **下载验证**：before/after .backup本地下载、两层摘要与回环解压通过；后检只读副本复核29笔及唯一KORU记录、真实退出时间/均价/净额/费率、pending为空。原件和压缩包摘要见before.json、after.json，副本不入Git。
 - **连续运行与未动范围**：最终 2026-11-02 11:38:38 UTC 核查仍为同PID/运行磁盘同SHA/NRestarts0，连续心跳正常；本观察窗口未见panic/[ERROR]/Invalid nonce或KORU remains unknown。dashboard PID3059329、collector PID2976573及启动时间和面板JS/HTML摘要保持。本批未发布前端，既有日期时窗面板文件仍待另批发布。
 - **清理与回退**：2026-11-02 11:37:02 UTC本批/tmp目录清理实测CLEAN；stage不存在；旧real保留 /opt/xnlh/backup/deploy-manual-close-20261102-d1cca80/bin/xnlh-real，最终再次核验旧SHA6cfdbae3…。回退未执行，不回滚已补记财务记录。
-- **记录状态**：业务已合main@198e444；本发布记录在codex/T-DEP-20261102-manual-close分支待合。未重复运行纯文档全量门禁，未启用子代理。
+- **记录状态**：业务已合main@198e444；本发布记录由user本轮明确“合入”批准，随codex/T-DEP-20261102-manual-close快进归集主干。未重复运行纯文档全量门禁，未启用子代理。
+
+## 合入收尾
+
+user本轮明确“合入”，本批仅归集部署记录与任务状态，业务源码对198e444保持零差分，不重复跑代码门禁、不操作生产。快进后注销本批工作树；其scratch原样转存至 /mnt/d/XNLH/scratch/retained-manual-close-20261102，保留已授权数据库副本、测试输入、发布物与原始日志。历史收据路径仍表示当次执行位置，不改写历史内容；共享构建缓存保留，其他Agent工作树/分支不动。

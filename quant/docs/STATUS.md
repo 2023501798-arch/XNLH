@@ -7,7 +7,7 @@
 
 | 层次 | 版本 / 位置 | 时间与含义 |
 |---|---|---|
-| 已记录的源码合入 | origin/main：198e444；手动平仓业务源d1cca80 | 已合入；实际发布记录在独立分支待合 |
+| 已记录的源码合入 | origin/main：198e444；手动平仓业务源d1cca80 | 已合入；实际发布记录获user本轮“合入”批准，随本批归集主干 |
 | 最近已记录的生产 real | 业务源d1cca80；运行/磁盘0f095a4a…；PID3070170 | 2026-11-02 11:35:16 UTC启动；后检至2026-11-02 11:38:38 UTC，KORU已自动补记；非持续在线保证 |
 | 已交付的共同底座 | U1/U2/U3 来源 02defae；10-29 发布 | 详见[部署执行收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)；常规 DST 后续另有发布 |
 | 本地业务候选 | agy/T-FEAT-20261031-multi-dex-rebase：5139141 | 2026-11-01 本地工作树核对；M1–M3 整合候选未进入当前主干，不作为线上版本 |
@@ -19,7 +19,7 @@
 - 11:35:16 UTC新real启动，PID3070170；运行/磁盘均0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad，最终2026-11-02 11:38:38 UTC仍active/running/NRestarts0，参数签名保持。
 - 实际引擎恢复KORU：trades28→29、external_close_pending_KORU消除；真实退出05:51:54/均价11.944。配置净额0.610670634、配置费0.052329366；公开实际费后0.488601另记，不冒称同口径。
 - 后检副本equity=capital762.743071、FLAT0、peak805.651642、kill0/连亏0/GateOFF保持；没有第二次扣余额。dashboard/collector进程和面板两件文件未变，既有面板时窗更新仍待发布。
-- 本批暂存CLEAN、旧real6cfdbae3备份保留。[完整发布收据](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md#实际发布完成收据)。业务198e444已合；发布记录独立分支待合。下方保留旧版带时点锚点，旧“KORU未决”不作为当前未修状态。
+- 本批暂存CLEAN、旧real6cfdbae3备份保留。[完整发布收据](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md#实际发布完成收据)。业务198e444已合；发布记录获user本轮“合入”批准归集主干。下方保留旧版带时点锚点，旧“KORU未决”不作为当前未修状态。
 
 ## 本批生产锚点（2026-11-02，real-only）
 
