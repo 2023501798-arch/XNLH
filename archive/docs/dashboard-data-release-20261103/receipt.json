@@ -1,0 +1,167 @@
+{
+  "source_commit": "4a18c3c1cf0c2add1e14fb9079cc40ecfa0737af",
+  "authorization": {
+    "user_text": "部署吧",
+    "recorded_utc": "2026-11-02 17:45:50",
+    "scope": "backup, upload, same-directory staged replacement of app.py and panel.js, restart dashboard only, verify and clean this batch; no main merge, database/credential reads, engine/collector action or rollback"
+  },
+  "events": [
+    {
+      "phase": "backup_verified",
+      "utc": "2026-11-02 17:56:11",
+      "backup": "/opt/xnlh/backup/deploy-dashboard-data-20261103-4a18c3c",
+      "gzip_sha256": "ee0632736fb7182673e5dd1271306d8e036fadd16ef65b40d42618ebbc22947a",
+      "tar_sha256": "8b4e88679a2e71f577eda294824d257e0567adc017a07738be61eb1be2fccaaa"
+    },
+    {
+      "phase": "same_directory_stage_verified",
+      "utc": "2026-11-02 17:56:11"
+    },
+    {
+      "phase": "dashboard_stopped",
+      "utc": "2026-11-02 17:56:11",
+      "service": {
+        "MainPID": "0",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "",
+        "ControlGroup": "",
+        "ActiveState": "inactive",
+        "SubState": "dead"
+      }
+    },
+    {
+      "phase": "two_files_atomically_replaced",
+      "utc": "2026-11-02 17:56:11",
+      "files": {
+        "app.py": {
+          "sha256": "05500d66f40fd188f2f0485831a9f92f7671e61d22ff2d6f459e2cad0ea9ecf9",
+          "bytes": 91698
+        },
+        "static/js/panel.js": {
+          "sha256": "247ee945929867047008af89e7f7bc7abb076ea88bdf9219182c0d51731ccdf9",
+          "bytes": 110886
+        }
+      }
+    },
+    {
+      "phase": "dashboard_started_verified",
+      "utc": "2026-11-02 17:56:12",
+      "service": {
+        "MainPID": "3075214",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Mon 2026-11-02 17:56:11 UTC",
+        "ControlGroup": "/system.slice/xnlh-dashboard.service",
+        "ActiveState": "active",
+        "SubState": "running"
+      },
+      "worker_pids": [
+        3075216
+      ],
+      "unauthenticated_http": {
+        "/api/health": 401,
+        "/api/fast_poll?account=1": 401
+      }
+    },
+    {
+      "phase": "post_verification_complete",
+      "utc": "2026-11-02 17:56:16"
+    },
+    {
+      "phase": "batch_temp_cleaned",
+      "utc": "2026-11-02 17:56:16",
+      "remote_temp": "/tmp/xnlh-dashboard-data-4a18c3c-20261103"
+    }
+  ],
+  "rollback_executed": false,
+  "phase": "batch_temp_cleaned",
+  "restart_started_utc": "2026-11-02 17:56:11",
+  "post_files": {
+    "app.py": {
+      "sha256": "05500d66f40fd188f2f0485831a9f92f7671e61d22ff2d6f459e2cad0ea9ecf9",
+      "bytes": 91698,
+      "uid": 1000,
+      "gid": 1000,
+      "mode": 509
+    },
+    "static/js/panel.js": {
+      "sha256": "247ee945929867047008af89e7f7bc7abb076ea88bdf9219182c0d51731ccdf9",
+      "bytes": 110886,
+      "uid": 1000,
+      "gid": 1000,
+      "mode": 509
+    },
+    "templates/terminal_v6.html": {
+      "sha256": "995e4021c3b1db51bbe05c08851489d3955e26de6eada95a05a607c093c463ea",
+      "bytes": 11950,
+      "uid": 1000,
+      "gid": 1000,
+      "mode": 509
+    },
+    "static/css/panel.css": {
+      "sha256": "11d8aa26cde1ae7469170c7792cf207d89f26e63e4eec8324e83abdd076250bc",
+      "bytes": 26018,
+      "uid": 1000,
+      "gid": 1000,
+      "mode": 509
+    },
+    "static/video/wallpaper.mp4": {
+      "sha256": "fa5abceaeed73a4c12736ae3a4916ea7fc96dce46ac1dd41d0867a8994da8133",
+      "bytes": 4564897,
+      "uid": 1000,
+      "gid": 1000,
+      "mode": 509
+    },
+    "static/img/wallpaper.jpg": {
+      "sha256": "225c550e498a2fa40c9471ed2a5a1225e6b655ffb12fdda1abe47bd108fac909",
+      "bytes": 338737,
+      "uid": 1000,
+      "gid": 1000,
+      "mode": 509
+    },
+    "gunicorn.conf.py": {
+      "sha256": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af",
+      "bytes": 1098,
+      "uid": 1000,
+      "gid": 1000,
+      "mode": 509
+    }
+  },
+  "post_services": {
+    "xnlh-dashboard": {
+      "MainPID": "3075214",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-11-02 17:56:11 UTC",
+      "ControlGroup": "/system.slice/xnlh-dashboard.service",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-real": {
+      "MainPID": "3070170",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-11-02 11:35:16 UTC",
+      "ControlGroup": "/system.slice/xnlh-real.service",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "2976573",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Thu 2026-10-29 08:45:00 UTC",
+      "ControlGroup": "/system.slice/xnlh-market-collector.service",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "worker_pids": [
+    3075216
+  ],
+  "unauthenticated_http": {
+    "/api/health": 401,
+    "/api/fast_poll?account=1": 401
+  },
+  "journal_since_utc": "2026-11-02 17:56:11",
+  "journal_fatal_lines": [],
+  "validation_scope": "file and service verification plus unauthenticated 401; no authenticated financial endpoint or production database access",
+  "status": "deployed_verified",
+  "completed_utc": "2026-11-02 17:56:16"
+}

@@ -1,0 +1,62 @@
+{
+  "deploy-attempt-1.log.json": {
+    "bytes": 857,
+    "sha256": "847cf7ddc0d7dbeef426f9168d0edb93b0693400bce392ec0c3691023cdef83a"
+  },
+  "deploy-console.log.json": {
+    "bytes": 6435,
+    "sha256": "528036670a0b164b589194d86325a40f716491afa374e82c09ae22d73044cc1e"
+  },
+  "deploy.py.txt": {
+    "bytes": 10435,
+    "sha256": "a3b679dacd9fd4b329107111208604b0c656f84609b6dcada61c4f9372ced778"
+  },
+  "manifest.json": {
+    "bytes": 1170,
+    "sha256": "eaccca50c67fe4a5df9297cffa87f796de7128042f4a3251195f672fdb679348"
+  },
+  "postcheck.json": {
+    "bytes": 2748,
+    "sha256": "e939eb55d1ce3257fe47574ddc3b57ed404ed68cadd641be3add197d9c9be859"
+  },
+  "postcheck.py.txt": {
+    "bytes": 3089,
+    "sha256": "fe7c40d586be4970b52b321cc388fd227c0aaa6938e91bb9c6ec9679c61de684"
+  },
+  "preflight-reconnect.json": {
+    "bytes": 2748,
+    "sha256": "849d7d7d8f442165051a03cd284e438fb9999b821b1f488ee1c529bab1340909"
+  },
+  "preflight.json": {
+    "bytes": 2748,
+    "sha256": "ee46f52e76c04377555645d31177d0b18fc823608478c9b594d476ef73d74fcf"
+  },
+  "preflight.py.txt": {
+    "bytes": 3079,
+    "sha256": "14fa9f829d10ce91aec5b8e996348a3a81e73383320ed5304b4aea18d1b7d886"
+  },
+  "preflight_reconnect.py.txt": {
+    "bytes": 3253,
+    "sha256": "bea70d2f9b638fc1564009855aba3c728db40cbece8c507714fa72042917c361"
+  },
+  "receipt.json": {
+    "bytes": 5096,
+    "sha256": "28dc214a12d9a1a7a94350c264f06a50cefeae75901c70d275d331fa45f88caf"
+  },
+  "remote-execution.log.json": {
+    "bytes": 6287,
+    "sha256": "53445864210f53ba21f3d2d35b84ccebb04e249e6d7033f1b93025731b991216"
+  },
+  "ssh-transport-initial.json": {
+    "bytes": 665,
+    "sha256": "f7648e2ba8df32feeda22dff64da1a0c68dad20b6ce4f6c6e9bf65842cbeca98"
+  },
+  "ssh-transport-postcheck.json": {
+    "bytes": 809,
+    "sha256": "452d159469d91baf7b6b73d810c09f7036649b78da658703b5fc72d4ed7c63c6"
+  },
+  "ssh-transport-reconnect.json": {
+    "bytes": 809,
+    "sha256": "452d159469d91baf7b6b73d810c09f7036649b78da658703b5fc72d4ed7c63c6"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "ssh_options": [
+    "-i",
+    "/home/man_shan_ji/.ssh/xnlh-new",
+    "-p",
+    "2222",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=8",
+    "-o",
+    "ServerAliveInterval=10",
+    "-o",
+    "ServerAliveCountMax=2"
+  ],
+  "attempts": [
+    {
+      "args": [
+        "ssh",
+        "-i",
+        "/home/man_shan_ji/.ssh/xnlh-new",
+        "-p",
+        "2222",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=8",
+        "-o",
+        "ServerAliveInterval=10",
+        "-o",
+        "ServerAliveCountMax=2",
+        "xnlh-aliyun",
+        "python3 -B -"
+      ],
+      "returncode": 0,
+      "stderr": ""
+    }
+  ]
+}

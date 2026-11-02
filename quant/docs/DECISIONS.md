@@ -4,6 +4,16 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261103-01-dashboard-data"></a>
+
+## [DEC-20261103-01] 面板数据加载候选双文件发布（codex）
+
+- **背景**：用户反馈面板数据进入/刷新慢，明确保留背景。数据加载候选完成账户与指标刷新分离、WAL元数据感知历史复用、池/日志按需加载；完整13/13后交付。
+- **决策/批准**：user本轮“部署吧”，授权记录17:45:50 UTC；只备份/发布app.py与panel.js、正常停启dashboard、核验与清理，不合main，不动real/collector/配置/数据库。本批来源4a18c3c；打包前git diff/status为空，受测b1c39bd（805通过/7跳过、直接退出0）。
+- **影响**：17:56:11 UTC新面板master3075214/worker3075216上线；新app05500d66…、JS247ee945…，原先主干已合未发的时窗说明亦随共享脚本补齐。背景/HTML/CSS/视频/壁纸与Gunicorn配置保持。
+- **验证**：2026-11-02 17:58:27 UTC独立后检active/running/NRestarts0、新SHA匹配，未认证两入口401；real3070170/collector2976573和各自启动时点保持。只做服务/静态验证，不读生产数据库/凭据、不访问认证财务API，不宣称已实测线上财务结果或提速比例。
+- **部署**：原件备份/opt/xnlh/backup/deploy-dashboard-data-20261103-4a18c3c；专属暂存17:56:16 UTC清理，未回滚。首次SSH握手超时未开始远端动作，换线路复核后执行。main仍e1feecd，部署源/记录留在codex候选分支待明确合入。[完整收据与回退来源](../../archive/docs/DASHBOARD_DATA_RELEASE_CODEX_20261103.md)。
+
 <a id="decision-dec-20261102-02-manual-close"></a>
 
 ## [DEC-20261102-02] 手动平仓自动补记修复发布real（codex）

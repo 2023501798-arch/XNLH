@@ -1,0 +1,172 @@
+from pathlib import Path
+import subprocess,json,sys
+OUT=Path(__file__).resolve().parent
+m=json.loads((OUT/'manifest.json').read_text())
+baseline=json.loads((OUT/'preflight.json').read_text())
+options=json.loads((OUT/'ssh-transport.json').read_text())['ssh_options']
+remote=r"""
+from pathlib import Path
+from datetime import datetime,timezone
+import json,subprocess,hashlib,stat,os,tarfile,io,gzip,time,shutil,urllib.request,urllib.error,ast
+m=CONTEXT['manifest'];baseline=CONTEXT['baseline']
+base=Path('/opt/xnlh/quant/dashboard');tmp=Path(m['remote_temp']);backup=Path(m['remote_backup'])
+names=['app.py','static/js/panel.js']
+assert m['source_commit']=='4a18c3c1cf0c2add1e14fb9079cc40ecfa0737af'
+assert tmp==Path('/tmp/xnlh-dashboard-data-4a18c3c-20261103')
+assert backup==Path('/opt/xnlh/backup/deploy-dashboard-data-20261103-4a18c3c')
+state={'source_commit':m['source_commit'],'authorization':m['authorization'],'events':[],'rollback_executed':False}
+def stamp():return datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+def digest(raw):return hashlib.sha256(raw).hexdigest()
+def props(name):
+ p=subprocess.run(['systemctl','show',name,'--property=MainPID,ActiveState,SubState,ExecMainStartTimestamp,NRestarts,ControlGroup'],text=True,capture_output=True,check=True,timeout=10)
+ return dict(line.split('=',1) for line in p.stdout.splitlines() if '=' in line)
+def event(phase,**details):
+ state['phase']=phase;state['events'].append({'phase':phase,'utc':stamp(),**details})
+ if backup.is_dir():
+  temp=backup/'state.json.tmp';temp.write_text(json.dumps(state,ensure_ascii=False,indent=2)+'\n');temp.replace(backup/'state.json')
+ print(json.dumps({'event':phase,'utc':stamp(),**details},ensure_ascii=False),flush=True)
+def check_old_files():
+ for name in names:
+  target=base/name;s=target.stat();expected=baseline['files'][name]
+  assert not target.is_symlink() and stat.S_ISREG(s.st_mode),name
+  assert digest(target.read_bytes())==expected['sha256'] and s.st_size==expected['bytes'],name+' source drift'
+  assert (s.st_uid,s.st_gid,stat.S_IMODE(s.st_mode))==(expected['uid'],expected['gid'],expected['mode']),name+' permissions drift'
+def check_other_services():
+ result={}
+ for name in ['xnlh-real','xnlh-market-collector']:
+  actual=props(name);expected=baseline['services'][name]
+  assert actual['ActiveState']=='active' and actual['SubState']=='running',(name,actual)
+  for key in ['MainPID','ExecMainStartTimestamp','NRestarts']:assert actual[key]==expected[key],(name,key)
+  result[name]=actual
+ return result
+try:
+ archive=(tmp/'dashboard-data.tar.gz').read_bytes()
+ assert len(archive)==m['gzip']['bytes'] and digest(archive)==m['gzip']['sha256']
+ raw=gzip.decompress(archive)
+ assert len(raw)==m['tar']['bytes'] and digest(raw)==m['tar']['sha256']
+ payload={}
+ with tarfile.open(fileobj=io.BytesIO(raw),mode='r:') as tar:
+  members=tar.getmembers()
+  assert len(members)==2 and {x.name for x in members}==set(names)
+  for member in members:
+   assert member.isfile() and not member.issym() and not member.islnk()
+   body=tar.extractfile(member).read()
+   assert len(body)==m['files'][member.name]['bytes'] and digest(body)==m['files'][member.name]['sha256']
+   payload[member.name]=body
+ ast.parse(payload['app.py'].decode('utf-8'))
+ check_old_files();check_other_services()
+ current=props('xnlh-dashboard')
+ assert current['MainPID']==baseline['services']['xnlh-dashboard']['MainPID'] and current['ActiveState']=='active'
+ assert not backup.exists(),'backup already exists: inspect before retry, never overwrite'
+ backup.mkdir(mode=0o700)
+ (backup/'source-manifest.json').write_text(json.dumps(m,ensure_ascii=False,indent=2)+'\n')
+ (backup/'baseline.json').write_text(json.dumps(baseline,ensure_ascii=False,indent=2)+'\n')
+ for name in names:
+  dest=backup/name;dest.parent.mkdir(parents=True,exist_ok=True)
+  shutil.copy2(base/name,dest)
+  s=baseline['files'][name];os.chown(dest,s['uid'],s['gid'])
+  assert digest(dest.read_bytes())==s['sha256']
+ event('backup_verified',backup=str(backup),gzip_sha256=m['gzip']['sha256'],tar_sha256=m['tar']['sha256'])
+ stages={}
+ for name in names:
+  target=base/name;stage=target.with_name('.'+target.name+'.stage-4a18c3c')
+  s=baseline['files'][name]
+  fd=os.open(stage,os.O_WRONLY|os.O_CREAT|os.O_EXCL,s['mode'])
+  with os.fdopen(fd,'wb') as stream:stream.write(payload[name]);stream.flush();os.fsync(stream.fileno())
+  os.chown(stage,s['uid'],s['gid']);os.chmod(stage,s['mode'])
+  assert digest(stage.read_bytes())==m['files'][name]['sha256']
+  stages[name]=stage
+ event('same_directory_stage_verified')
+ check_old_files();check_other_services()
+ assert props('xnlh-dashboard')['MainPID']==baseline['services']['xnlh-dashboard']['MainPID']
+ state['restart_started_utc']=stamp()
+ subprocess.run(['systemctl','stop','xnlh-dashboard'],check=True,timeout=75)
+ stopped=props('xnlh-dashboard')
+ assert stopped['ActiveState']=='inactive' and stopped['MainPID']=='0',stopped
+ group=Path('/sys/fs/cgroup')/baseline['services']['xnlh-dashboard']['ControlGroup'].lstrip('/')/'cgroup.procs'
+ assert not group.exists() or not group.read_text().strip(),'dashboard cgroup still occupied'
+ event('dashboard_stopped',service=stopped)
+ check_old_files()
+ for name in names:
+  assert digest(stages[name].read_bytes())==m['files'][name]['sha256']
+  os.replace(stages[name],base/name)
+  directory_fd=os.open((base/name).parent,os.O_DIRECTORY)
+  try:os.fsync(directory_fd)
+  finally:os.close(directory_fd)
+ event('two_files_atomically_replaced',files=m['files'])
+ subprocess.run(['systemctl','start','xnlh-dashboard'],check=True,timeout=60)
+ opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+ deadline=time.monotonic()+45
+ while True:
+  service=props('xnlh-dashboard')
+  try:
+   if service['ActiveState']!='active' or service['SubState']!='running':raise RuntimeError('service not ready')
+   pid=int(service['MainPID'])
+   assert pid>0 and str(pid)!=baseline['services']['xnlh-dashboard']['MainPID']
+   children_path=Path(f'/proc/{pid}/task/{pid}/children')
+   children=[int(x) for x in children_path.read_text().split()]
+   assert children,'Gunicorn worker not yet started'
+   codes={}
+   for path in ['/api/health','/api/fast_poll?account=1']:
+    try:
+     with opener.open('http://127.0.0.1:5002'+path,timeout=3) as response:code=response.status
+    except urllib.error.HTTPError as error:code=error.code
+    assert code==401,(path,code);codes[path]=code
+   break
+  except (OSError,AssertionError,RuntimeError,ValueError,urllib.error.URLError):
+   if time.monotonic()>deadline:raise
+   time.sleep(.25)
+ event('dashboard_started_verified',service=service,worker_pids=children,unauthenticated_http=codes)
+ time.sleep(2)
+ post={}
+ for name in baseline['files']:
+  p=base/name;s=p.stat();sha=digest(p.read_bytes())
+  expected=m['files'][name]['sha256'] if name in names else baseline['files'][name]['sha256']
+  assert sha==expected,name+' post-deploy file mismatch'
+  post[name]={'sha256':sha,'bytes':s.st_size,'uid':s.st_uid,'gid':s.st_gid,'mode':stat.S_IMODE(s.st_mode)}
+ others=check_other_services()
+ final_service=props('xnlh-dashboard')
+ assert final_service['MainPID']==service['MainPID'] and final_service['ActiveState']=='active' and final_service['SubState']=='running'
+ assert final_service['NRestarts']=='0'
+ journal=subprocess.run(['journalctl','-u','xnlh-dashboard','--since',state['restart_started_utc']+' UTC','--no-pager','-o','cat'],text=True,capture_output=True,timeout=15)
+ assert journal.returncode==0,journal.stderr
+ fatal=[line for line in journal.stdout.splitlines() if any(token in line for token in ['Traceback','ModuleNotFoundError','SyntaxError','Worker failed to boot','Exception in worker process','WORKER TIMEOUT'])]
+ assert not fatal,fatal
+ state.update({'post_files':post,'post_services':{'xnlh-dashboard':final_service,**others},'worker_pids':children,'unauthenticated_http':codes,'journal_since_utc':state['restart_started_utc'],'journal_fatal_lines':fatal,'validation_scope':'file and service verification plus unauthenticated 401; no authenticated financial endpoint or production database access'})
+ event('post_verification_complete')
+ assert tmp.is_dir() and not tmp.is_symlink()
+ shutil.rmtree(tmp)
+ assert not tmp.exists()
+ assert all(not p.exists() for p in stages.values())
+ event('batch_temp_cleaned',remote_temp=str(tmp))
+ state['status']='deployed_verified';state['completed_utc']=stamp()
+ (backup/'receipt.json').write_text(json.dumps(state,ensure_ascii=False,indent=2)+'\n')
+ print(json.dumps({'result':state},ensure_ascii=False),flush=True)
+except BaseException as error:
+ state['status']='failed_requires_inspection';state['error']=type(error).__name__+': '+str(error);state['failed_utc']=stamp()
+ if backup.is_dir():(backup/'failure.json').write_text(json.dumps(state,ensure_ascii=False,indent=2)+'\n')
+ print(json.dumps({'failure':state},ensure_ascii=False),flush=True)
+ raise
+"""
+# Single-use destination: never erase an old run to make a rerun succeed.
+setup='from pathlib import Path; p=Path('+repr(m['remote_temp'])+'); p.mkdir(mode=0o700,exist_ok=False); print("batch directory created")'
+subprocess.run(['ssh',*options,'xnlh-aliyun','python3 -B -'],input=setup,text=True,check=True,timeout=40)
+print('uploading verified two-file package',flush=True)
+scp_options=list(options);scp_options[scp_options.index('-p')]='-P'
+subprocess.run(['scp','-O','-C',*scp_options,str(OUT/'dashboard-data.tar.gz'),'xnlh-aliyun:'+m['remote_temp']+'/dashboard-data.tar.gz'],check=True,timeout=60)
+context='CONTEXT = '+repr({'manifest':m,'baseline':baseline})+'\n'
+print('executing dashboard-only atomic deployment',flush=True)
+with (OUT/'remote-execution.log').open('w') as log:
+ proc=subprocess.Popen(['ssh',*options,'xnlh-aliyun','sudo -n python3 -u -B -'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+ proc.stdin.write(context+remote);proc.stdin.close()
+ result=None
+ for line in proc.stdout:
+  log.write(line);log.flush();print(line,end='',flush=True)
+  try:
+   item=json.loads(line)
+   if 'result' in item:result=item['result']
+  except json.JSONDecodeError:pass
+ code=proc.wait()
+ assert code==0 and result and result['status']=='deployed_verified','Deployment not confirmed: inspect preserved remote state; do not automatically retry or rollback'
+ (OUT/'receipt.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+ print('deployment receipt saved; main unchanged',flush=True)

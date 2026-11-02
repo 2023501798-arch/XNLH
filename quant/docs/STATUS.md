@@ -1,18 +1,25 @@
 # XNLH 运行与版本状态
 
-> 更新：2026-11-02，codex。本批real发布及前后获准副本已核；当前手动平仓修复后观察窗口至2026-11-02 11:38:38 UTC，下方历史记录保留原时点。
+> 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
 ## 版本一览
 
 | 层次 | 版本 / 位置 | 时间与含义 |
 |---|---|---|
-| 已记录的源码合入 | origin/main：198e444；手动平仓业务源d1cca80 | 已合入；实际发布记录获user本轮“合入”批准，随本批归集主干 |
+| 已记录的源码合入 | origin/main：e1feecd；本批面板候选4a18c3c尚未合main | 手动平仓记录已随0d04a61归集，e1feecd恢复视频；本轮只有部署授权 |
+| 最近已记录的生产 dashboard | 发布源4a18c3c候选；app05500d66…、JS247ee945…；master3075214/worker3075216 | 2026-11-02 17:56:11 UTC启动，后检至2026-11-02 17:58:27 UTC active/running/NRestarts0；未认证401，未访问认证财务API |
 | 最近已记录的生产 real | 业务源d1cca80；运行/磁盘0f095a4a…；PID3070170 | 2026-11-02 11:35:16 UTC启动；后检至2026-11-02 11:38:38 UTC，KORU已自动补记；非持续在线保证 |
 | 已交付的共同底座 | U1/U2/U3 来源 02defae；10-29 发布 | 详见[部署执行收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)；常规 DST 后续另有发布 |
 | 本地业务候选 | agy/T-FEAT-20261031-multi-dex-rebase：5139141 | 2026-11-01 本地工作树核对；M1–M3 整合候选未进入当前主干，不作为线上版本 |
 | 本批维护候选 | codex/T-CLOSE-20261101-maintenance | 文档导航、本地环境检查、独立运行概览与门禁收据已归集；尚未合入/采用，联合13/13已通过，见[收尾记录](../../archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md)；不代表云端更新 |
 
+
+## 最新面板发布（2026-11-02 17:56 UTC）
+
+- 来源4a18c3c候选已按user“部署吧”发布两件；main保持e1feecd，源码/记录待明确合入。新master3075214、worker3075216，后检至2026-11-02 17:58:27 UTC服务与文件核验通过。
+- app.py与panel.js为新05500d66…/247ee945…；背景、视频、HTML/CSS与Gunicorn配置摘要/元数据保持；只停启dashboard，real3070170/collector2976573及其启动时间未变。
+- 专属暂存已清理；旧件保留/opt/xnlh/backup/deploy-dashboard-data-20261103-4a18c3c，未执行回滚。本批没有生产读库/凭据/认证财务API；下方旧金融数值不升级为当前值。[完整发布收据](../../archive/docs/DASHBOARD_DATA_RELEASE_CODEX_20261103.md)。
 
 ## 最新生产锚点（2026-11-02，手动平仓real单件发布）
 
