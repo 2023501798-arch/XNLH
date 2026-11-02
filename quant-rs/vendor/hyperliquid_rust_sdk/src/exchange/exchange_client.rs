@@ -162,7 +162,7 @@ impl ExchangeClient {
             "Testnet".to_string()
         };
 
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
         let usd_send = UsdSend {
             signature_chain_id: 421614.into(),
             hyperliquid_chain,
@@ -187,7 +187,7 @@ impl ExchangeClient {
         let usdc = (usdc * 1e6).round() as u64;
         let wallet = wallet.unwrap_or(&self.wallet);
 
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let action = Actions::SpotUser(SpotUser {
             class_transfer: ClassTransfer { usdc, to_perp },
@@ -213,7 +213,7 @@ impl ExchangeClient {
             .ok_or(Error::VaultAddressNotFound)?;
         let wallet = wallet.unwrap_or(&self.wallet);
 
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let action = Actions::VaultTransfer(VaultTransfer {
             vault_address,
@@ -404,7 +404,7 @@ impl ExchangeClient {
         wallet: Option<&LocalWallet>,
     ) -> Result<ExchangeResponseStatus> {
         let wallet = wallet.unwrap_or(&self.wallet);
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let mut transformed_orders = Vec::new();
 
@@ -432,7 +432,7 @@ impl ExchangeClient {
         mut builder: BuilderInfo,
     ) -> Result<ExchangeResponseStatus> {
         let wallet = wallet.unwrap_or(&self.wallet);
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         builder.builder = builder.builder.to_lowercase();
 
@@ -469,7 +469,7 @@ impl ExchangeClient {
         wallet: Option<&LocalWallet>,
     ) -> Result<ExchangeResponseStatus> {
         let wallet = wallet.unwrap_or(&self.wallet);
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let mut transformed_cancels = Vec::new();
         for cancel in cancels.into_iter() {
@@ -509,7 +509,7 @@ impl ExchangeClient {
         wallet: Option<&LocalWallet>,
     ) -> Result<ExchangeResponseStatus> {
         let wallet = wallet.unwrap_or(&self.wallet);
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let mut transformed_modifies = Vec::new();
         for modify in modifies.into_iter() {
@@ -545,7 +545,7 @@ impl ExchangeClient {
         wallet: Option<&LocalWallet>,
     ) -> Result<ExchangeResponseStatus> {
         let wallet = wallet.unwrap_or(&self.wallet);
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let mut transformed_cancels: Vec<CancelRequestCloid> = Vec::new();
         for cancel in cancels.into_iter() {
@@ -580,7 +580,7 @@ impl ExchangeClient {
     ) -> Result<ExchangeResponseStatus> {
         let wallet = wallet.unwrap_or(&self.wallet);
 
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let &asset_index = self.coin_to_asset.get(coin).ok_or(Error::AssetNotFound)?;
         let action = Actions::UpdateLeverage(UpdateLeverage {
@@ -605,7 +605,7 @@ impl ExchangeClient {
         let wallet = wallet.unwrap_or(&self.wallet);
 
         let amount = (amount * 1_000_000.0).round() as i64;
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let &asset_index = self.coin_to_asset.get(coin).ok_or(Error::AssetNotFound)?;
         let action = Actions::UpdateIsolatedMargin(UpdateIsolatedMargin {
@@ -639,7 +639,7 @@ impl ExchangeClient {
             "Testnet".to_string()
         };
 
-        let nonce = next_nonce();
+        let nonce = next_nonce()?;
         let approve_agent = ApproveAgent {
             signature_chain_id: 421614.into(),
             hyperliquid_chain,
@@ -666,7 +666,7 @@ impl ExchangeClient {
             "Testnet".to_string()
         };
 
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
         let withdraw = Withdraw3 {
             signature_chain_id: 421614.into(),
             hyperliquid_chain,
@@ -695,7 +695,7 @@ impl ExchangeClient {
             "Testnet".to_string()
         };
 
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
         let spot_send = SpotSend {
             signature_chain_id: 421614.into(),
             hyperliquid_chain,
@@ -717,7 +717,7 @@ impl ExchangeClient {
         wallet: Option<&LocalWallet>,
     ) -> Result<ExchangeResponseStatus> {
         let wallet = wallet.unwrap_or(&self.wallet);
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let action = Actions::SetReferrer(SetReferrer { code });
 
@@ -736,7 +736,7 @@ impl ExchangeClient {
         wallet: Option<&LocalWallet>,
     ) -> Result<ExchangeResponseStatus> {
         let wallet = wallet.unwrap_or(&self.wallet);
-        let timestamp = next_nonce();
+        let timestamp = next_nonce()?;
 
         let hyperliquid_chain = if self.http_client.is_mainnet() {
             "Mainnet".to_string()

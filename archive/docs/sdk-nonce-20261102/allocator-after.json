@@ -1,0 +1,4 @@
+{
+  "proc_returncode": 0,
+  "output": "\nrunning 6 tests\ntest nonce_tests::backward_clock_never_reuses_or_rewinds_nonce ... ok\ntest nonce_tests::exhausted_counter_rejects_without_wrapping ... ok\ntest nonce_tests::gap_shorter_than_old_five_minute_threshold_is_also_current ... ok\ntest nonce_tests::idle_first_call_returns_current_nonce ... ok\ntest nonce_tests::same_millisecond_calls_are_strictly_increasing ... ok\ntest nonce_tests::concurrent_callers_reserve_unique_nonces ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+}

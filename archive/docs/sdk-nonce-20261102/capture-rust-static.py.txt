@@ -1,0 +1,20 @@
+import subprocess,os,time,json,gzip,hashlib
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+out=r/'archive/docs/sdk-nonce-20261102'
+env=dict(os.environ,CARGO_TARGET_DIR='/home/man_shan_ji/.cargo_target_cache/xnlh-sdk-nonce-20261102',CARGO_BUILD_JOBS='2')
+commands=[['cargo','check','--offline','--workspace'],['cargo','clippy','--offline','--workspace','--','-D','warnings'],['cargo','fmt','--all','--check']]
+results=[]
+for index,cmd in enumerate(commands,2):
+ print('RUN',index,' '.join(cmd),flush=True)
+ started=time.monotonic()
+ result=subprocess.run(cmd,cwd=r/'quant-rs',env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+ raw=result.stdout.encode()
+ name='rust-'+str(index)+'.txt.gz'
+ (out/name).write_bytes(gzip.compress(raw))
+ record={'argv':cmd,'cwd':str(r/'quant-rs'),'target_dir':env['CARGO_TARGET_DIR'],'proc_returncode':result.returncode,'elapsed_s':time.monotonic()-started,'log':name,'raw_sha256':hashlib.sha256(raw).hexdigest()}
+ results.append(record)
+ (out/'rust-static-checks.json').write_text(json.dumps(results,indent=2)+'\n')
+ print(json.dumps(record),flush=True)
+ print('\n'.join(result.stdout.splitlines()[-8:]),flush=True)
+ if result.returncode:raise SystemExit(result.returncode)

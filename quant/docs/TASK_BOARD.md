@@ -5,7 +5,11 @@
 
 ## 当前工作
 
-- T-FIX-20261102-ENTRY-CLOCK · codex · local_fix_verified_pending_merge_gate：面板按日期显示突破K线/闭合评估时点；仅新触发且刚闭合的小时可新开仓，禁止持仓延续值跨小时追单。Rust352项、Python/面板64项通过，生产目标clippy/workspace check/契约审计通过；全目标clippy保留15条同源基线错误，未跑完整13项合入门禁。[范围与证据](../../archive/docs/ENTRY_CLOCK_FIX_CODEX_20261102.md)。保留突破公式和已有持仓/未决订单保护；nonce候选a81e6a0独立保留，尚未联合。未合入、未部署，生产发布仍按用户要求暂停。
+- T-REL-20261102-NONCE-ENTRY-CLOCK · codex · combined_validation_in_progress：用户已明确“合入 部署 跟着上一项修复一起”；归集a81e6a0与482aef8，运行联合完整门禁并准备real与面板JS/HTML三件定点发布。生产读库尚未另行授权、尚未写入生产。
+
+- T-FIX-20261102-SDK-NONCE · codex · local_fix_complete_release_validation_pending：CAS修复公共nonce旧值返回，SDK15/hl-client63通过，workspace check/clippy通过；real334通过/1失败且原版同项复现，workspace fmt因未改模型文件未过，未放宽断言、未跑完整发布门禁。[修复与原始证据](../../archive/docs/SDK_NONCE_FIX_CODEX_20261102.md)。不补单/重放，不改现有仓位，未合入或部署。
+
+- T-FIX-20261102-ENTRY-CLOCK · codex · local_fix_verified_pending_merge_gate：面板按日期显示突破K线/闭合评估时点；仅新触发且刚闭合的小时可新开仓，禁止持仓延续值跨小时追单。Rust352项、Python/面板64项通过，生产目标clippy/workspace check/契约审计通过；全目标clippy保留15条同源基线错误，未跑完整13项合入门禁。[范围与证据](../../archive/docs/ENTRY_CLOCK_FIX_CODEX_20261102.md)。保留突破公式和已有持仓/未决订单保护；本轮与nonce候选a81e6a0联合验证，独立阶段的停止点由上方联合任务接续；尚未合入或部署。
 
 - T-FIX-20261101-FRONTEND-PERFORMANCE · codex · full_gate_passed_pending_user_merge：请求共享/分组轮询、内容绘制、连接代次/报价范围、隐藏页与字体动效、WSGI 缓存并发已修；[交付与证据](../../archive/docs/FRONTEND_PERFORMANCE_FIX_CODEX_20261101.md)。受测 9f6b882，定向118通过、完整13/13（795通过/6跳过，直接退出0）；保留布局/壁纸与真实失败语义，未合入/部署/操作生产/启用子代理。
 
