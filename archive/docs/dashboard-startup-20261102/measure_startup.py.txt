@@ -1,0 +1,59 @@
+from pathlib import Path
+import subprocess,json,time,urllib.request,statistics
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parent;profile=ROOT/'measurement-profile';profile.mkdir(exist_ok=True)
+win_profile=subprocess.check_output(['wslpath','-w',str(profile)],text=True).strip();port=18796
+proc=subprocess.Popen(['/mnt/c/Program Files/Google/Chrome/Application/chrome.exe','--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--disable-extensions','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+str(port),'--user-data-dir='+win_profile,'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+endpoint='http://127.0.0.1:'+str(port);opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+INIT=r"""
+window.__profile={fetches:[],longtasks:[],frames:[],criticalReady:null,pollingReady:null};
+const p=__profile;const fetch0=fetch.bind(window);
+window.fetch=(...args)=>{p.fetches.push({url:String(args[0]),at:performance.now()});return fetch0(...args);};
+new PerformanceObserver(list=>p.longtasks.push(...list.getEntries().map(e=>({start:e.startTime,duration:e.duration})))).observe({type:'longtask',buffered:true});
+let last;function sample(t){if(last!==undefined)p.frames.push(t-last);last=t;requestAnimationFrame(sample);}requestAnimationFrame(sample);
+document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(()=>{const x=document.getElementById('eq-val');if(p.criticalReady===null&&x&&/1,?000/.test(x.textContent))p.criticalReady=performance.now();}).observe(document.body,{childList:true,subtree:true,characterData:true});});
+class OfflineSocket{static CONNECTING=0;static OPEN=1;static CLOSED=3;constructor(){this.readyState=1;setTimeout(()=>this.onopen?.(),0);}send(){}close(){this.readyState=3;this.onclose?.();}}window.WebSocket=OfflineSocket;
+"""
+results=[]
+try:
+ deadline=time.monotonic()+35
+ while True:
+  try:
+   with opener.open(endpoint+'/json/version',timeout=2) as response:version=json.load(response)
+   break
+  except Exception:
+   if time.monotonic()>deadline:raise
+   time.sleep(.5)
+ with sync_playwright() as pw:
+  browser=pw.chromium.connect_over_cdp(endpoint)
+  try:
+   cases=[('baseline','fast'),('lighter_media','fast'),('lighter_stack','fast'),('baseline','fast'),('lighter_stack','fast'),('slow_metadata','fast')]
+   for variant,network in cases:
+    context=browser.new_context(viewport={'width':1440,'height':900},reduced_motion='no-preference')
+    page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    await_count={};page.route('https://**',lambda route:route.abort())
+    page.add_init_script(INIT);cdp=context.new_cdp_session(page)
+    cdp.send('Performance.enable');cdp.send('Network.enable');cdp.send('Network.setCacheDisabled',{'cacheDisabled':True})
+    cdp.send('Emulation.setCPUThrottlingRate',{'rate':4})
+    if network=='constrained':cdp.send('Network.emulateNetworkConditions',{'offline':False,'latency':100,'downloadThroughput':500000,'uploadThroughput':250000,'connectionType':'cellular4g'})
+    page.goto('http://127.0.0.1:18797/?variant='+variant,wait_until='domcontentloaded',timeout=30000)
+    page.wait_for_function('window.__profile.criticalReady!==null',timeout=20000)
+    page.wait_for_timeout(7000 if variant=='slow_metadata' else 4200)
+    data=page.evaluate(r"""()=>{const v=document.querySelector('video');const q=v&&v.getVideoPlaybackQuality?v.getVideoPlaybackQuality():null;const paint=performance.getEntriesByType('paint');const f=__profile.frames.slice().sort((a,b)=>a-b);return {critical_ready_ms:__profile.criticalReady,paint:paint.map(e=>({name:e.name,at:e.startTime})),longtasks:__profile.longtasks,frame_intervals:{n:f.length,p50:f[Math.floor(f.length*.5)],p95:f[Math.floor(f.length*.95)],over50:f.filter(x=>x>50).length},fetches:__profile.fetches,polling_ready:typeof _pollingReady!=='undefined'?_pollingReady:null,blur_layers:Array.from(document.querySelectorAll('*')).filter(el=>getComputedStyle(el).backdropFilter!=='none'&&el.getBoundingClientRect().width>0).length,video:v?{width:v.videoWidth,height:v.videoHeight,paused:v.paused,readyState:v.readyState,currentTime:v.currentTime,totalFrames:q?.totalVideoFrames,droppedFrames:q?.droppedVideoFrames,error:v.error?.code||null}:null,resources:performance.getEntriesByType('resource').map(e=>({name:e.name.split('/').at(-1),duration:e.duration,transfer:e.transferSize,initiator:e.initiatorType})),nodes:document.querySelectorAll('*').length};}""")
+    metrics={x['name']:x['value'] for x in cdp.send('Performance.getMetrics')['metrics']}
+    data.update({'variant':variant,'network':network,'cpu_throttle':4,'errors':errors,'main_task_s':metrics.get('TaskDuration'),'layout_s':metrics.get('LayoutDuration'),'recalc_style_s':metrics.get('RecalcStyleDuration'),'js_heap_mb':metrics.get('JSHeapUsedSize',0)/1048576})
+    if variant in ['baseline','lighter_stack'] and network=='fast':
+     page.screenshot(path=str(ROOT/'current-desktop.png'))
+     hidden=page.evaluate("()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));const v=document.querySelector('video');return {video_paused:v.paused,time:v.currentTime};}")
+     page.wait_for_timeout(900);hidden['after']=page.evaluate("()=>({paused:document.querySelector('video').paused,time:document.querySelector('video').currentTime})");data['hidden_simulation']=hidden
+    results.append(data);(ROOT/'browser-measurements.json').write_text(json.dumps({'browser':version['Browser'],'scope':'actual source assets; synthetic HTTP/WS fixtures; headless desktop; no production API timing','results':results},ensure_ascii=False,indent=2)+'\n')
+    print(json.dumps({k:data[k] for k in ['variant','network','critical_ready_ms','main_task_s','frame_intervals','blur_layers','video','polling_ready','errors']},ensure_ascii=False),flush=True)
+    context.close()
+  finally:
+   try:browser.new_browser_cdp_session().send('Browser.close')
+   except Exception:pass
+   try:browser.close()
+   except Exception:pass
+finally:
+ try:proc.wait(timeout=10)
+ except subprocess.TimeoutExpired:proc.terminate()

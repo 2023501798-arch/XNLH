@@ -1,0 +1,25 @@
+{
+  "source_commit": "e1feecdc3ede74f49d310d541193a1635de94679",
+  "files": {
+    "templates/terminal_v6.html": {
+      "sha256": "995e4021c3b1db51bbe05c08851489d3955e26de6eada95a05a607c093c463ea",
+      "bytes": 11950
+    },
+    "static/js/panel.js": {
+      "sha256": "60bc1d5aca5133c1a024f27399698e210121cd3c36e0928615875204f6e6f888",
+      "bytes": 109145
+    },
+    "static/css/panel.css": {
+      "sha256": "11d8aa26cde1ae7469170c7792cf207d89f26e63e4eec8324e83abdd076250bc",
+      "bytes": 26018
+    },
+    "static/img/wallpaper.jpg": {
+      "sha256": "225c550e498a2fa40c9471ed2a5a1225e6b655ffb12fdda1abe47bd108fac909",
+      "bytes": 338737
+    },
+    "static/video/wallpaper.mp4": {
+      "sha256": "fa5abceaeed73a4c12736ae3a4916ea7fc96dce46ac1dd41d0867a8994da8133",
+      "bytes": 4564897
+    }
+  }
+}

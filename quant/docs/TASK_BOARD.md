@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-AUD-20261102-DASHBOARD-STARTUP · codex · profiled_plan_ready_preserve_dynamic：user反馈进页面卡顿，agy已恢复动态壁纸；使用当前真实HTML/CSS/JS/视频做本地浏览器对照，区分首屏请求、视频解码、雪花/玻璃合成及后台生命周期；保留动态壁纸，不重做UI。只读生产服务/静态元数据，无读库/凭据/下单/停启，无子代理。已确认2K60视频+未限帧雪花/14块玻璃、隐藏视频不暂停、慢辅助接口挡fast刷新；保留动态的本地对照主线程均值约降21%（小样本、不等同线上首屏收益）。[调查与最小修复建议](../../archive/docs/DASHBOARD_STARTUP_AUDIT_CODEX_20261102.md)，业务源码未改，待决定实施。
+
 - T-FIX-20261102-MANUAL-CLOSE · codex · production_deployed_verified_records_closed：业务198e444已合main；11:35:16 UTC新real0f095a4a/PID3070170上线，原子替换/运行磁盘双SHA、前后副本与后续心跳核验通过。KORU真实人工平仓由引擎自动补记，trades28→29、pending清除、账户762.743071/FLAT0/风控保持，不重复扣款；配置净额0.610670634与实际费后0.488601分列。[修复](../../archive/docs/MANUAL_CLOSE_CODEX_20261102.md) / [实际发布收据](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md#实际发布完成收据)。本批只发布real，面板/采集器未动，暂存CLEAN/旧件保留；发布记录由user本轮明确“合入”批准归集主干；本批收尾，未启用子代理。
 
 - T-REL-20261102-NONCE-ENTRY-CLOCK · codex · real_deployed_verified_frontend_pending：业务已合24dcfbc，联合13/13、Rust430通过；用户最终“执行 real 部署”，08:25:59 UTC新real 6cfdbae3/PID3068210上线，前后资金762.743071/FLAT0/风控与KORU未决1项保持、运行磁盘双SHA一致，08:35:12远端CLEAN、旧real回退保留。[实际收据](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md#real-only实际部署完成收据)。面板两件已合未发布，dashboard/collector未动；该批发布记录已随198e444合入；real后续由本页手动平仓修复替代，面板仍待发。
