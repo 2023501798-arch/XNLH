@@ -4,6 +4,20 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261102-03-dashboard-video-bg"></a>
+
+## [DEC-20261102-03] 恢复面板动态视频壁纸标签定点发布（agy）
+
+- **背景**：此前为消除灾备 Go 二进制未打包 4.5MB 视频的 404 报警（`6a95cb3a`），`terminal_v6.html` 背景被替换为静态 `<img>`，导致实盘面板人物动态壁纸静止。
+- **决策/批准**：user 明确授权“合入”（2026-11-02 14:19:35 UTC）与“写入 部署”（2026-11-02 14:41:24 UTC）。
+- **影响**：定点更新生产服务器单个模板文件 `/opt/xnlh/quant/dashboard/templates/terminal_v6.html`，恢复 `<video id="bg-video">` 动态循环播放并保留 `poster="/static/img/wallpaper.jpg"` 静态海报优雅降级；平滑重启 `xnlh-dashboard`（PID 3073362）；实盘引擎 `xnlh-real`（PID 3070170）、风控路径及数据库读写完全隔离不受影响。
+- **验证**：
+  1. 生产环境模板 SHA256 与主干 `e1feecd` 100% 一致：
+     - `terminal_v6.html`: `995e4021c3b1db51bbe05c08851489d3955e26de6eada95a05a607c093c463ea`；
+  2. 远端旧件保留备份：`/opt/xnlh/quant/dashboard/templates/terminal_v6.html.bak-20261102`；
+  3. 服务核验：`xnlh-dashboard` 状态 active（PID 3073362），`xnlh-real` 状态 active（PID 3070170 持续运行 3h+）；
+  4. 回滚命令留底：`ssh xnlh-aliyun "cp /opt/xnlh/quant/dashboard/templates/terminal_v6.html.bak-20261102 /opt/xnlh/quant/dashboard/templates/terminal_v6.html && systemctl restart xnlh-dashboard"`。
+
 <a id="decision-dec-20261102-02-manual-close"></a>
 
 ## [DEC-20261102-02] 手动平仓自动补记修复发布real（codex）
