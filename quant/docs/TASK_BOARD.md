@@ -1,6 +1,6 @@
 # XNLH 任务面板
 
-> 更新：2026-11-01；维护者 codex（维护候选收尾）。本页管理工作队列；运行事实与版本时点见 [STATUS](STATUS.md)。
+> 更新：2026-11-02；维护者 codex（入场与面板时窗候选）。本页管理工作队列；运行事实与版本时点见 [STATUS](STATUS.md)。
 > 项目入口见 [README](../../README.md#工作入口)，模块与证据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)；操作规则仍以 [AGENTS](../../AGENTS.md) 为准。
 
 ## 当前工作
