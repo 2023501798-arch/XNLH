@@ -1,0 +1,31 @@
+from pathlib import Path
+import subprocess,json,hashlib,gzip
+root=Path(__file__).resolve().parents[1]
+out=root/'scratch/combined-release/baseline'
+meta=json.loads((out/'remote-manifest.json').read_text())
+packed=out/'trading_log_preflight.db.gz'
+def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+if packed.exists() and digest(packed)!=meta['files'][packed.name]['sha256']:packed.unlink()
+args=['scp','-O','-C','-o','BatchMode=yes','-o','ConnectTimeout=12','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun:'+meta['remote_dir']+'/trading_log_preflight.db.gz',str(packed)]
+print('Resuming transfer of the existing verified remote snapshot',flush=True)
+try:
+ p=subprocess.run(args,text=True,capture_output=True,timeout=240)
+ (out/'transfer-retry.json').write_text(json.dumps({'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr},indent=2)+'\n')
+ if p.returncode:raise RuntimeError(p.stderr)
+except subprocess.TimeoutExpired:
+ (out/'transfer-retry.json').write_text(json.dumps({'returncode':None,'timed_out_after_s':240},indent=2)+'\n')
+ raise
+assert digest(packed)==meta['files'][packed.name]['sha256']
+assert packed.stat().st_size==meta['files'][packed.name]['bytes']
+db=out/'trading_log_preflight.db'
+with gzip.open(packed,'rb') as src,open(db,'xb') as dst:
+ for chunk in iter(lambda:src.read(1024*1024),b''):dst.write(chunk)
+assert digest(db)==meta['files'][db.name]['sha256']
+assert db.stat().st_size==meta['files'][db.name]['bytes']
+print('Both SHA256 layers match',flush=True)
+
+cleanup="\nfrom pathlib import Path\np=Path('/tmp/xnlh-nonce-entry-clock-20261102-8b434e9-baseline')\nassert str(p.resolve())=='/tmp/xnlh-nonce-entry-clock-20261102-8b434e9-baseline'\nassert {x.name for x in p.iterdir()}=={'trading_log_preflight.db','trading_log_preflight.db.gz'}\nfor name in ['trading_log_preflight.db.gz','trading_log_preflight.db']:(p/name).unlink()\np.rmdir()\nassert not p.exists()\nprint('CLEAN')\n"
+p=subprocess.run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=12','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun','python3 -B -'],input=cleanup,text=True,capture_output=True,timeout=35)
+(out/'cleanup-result.json').write_text(json.dumps({'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr},indent=2)+'\n')
+assert p.returncode==0 and p.stdout.strip()=='CLEAN',(p.stdout,p.stderr)
+print('Remote temporary directory removed',flush=True)

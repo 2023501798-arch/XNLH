@@ -1,0 +1,79 @@
+from pathlib import Path
+import subprocess, json, hashlib, gzip, datetime, sys
+root=Path(__file__).resolve().parents[1]
+out=root/'scratch/combined-release/baseline'
+out.mkdir(parents=True,exist_ok=True)
+remote_dir='/tmp/xnlh-nonce-entry-clock-20261102-8b434e9-baseline'
+remote=r"""
+from pathlib import Path
+import sqlite3,gzip,hashlib,json,time,datetime,subprocess,os,pwd,grp
+folder=Path('/tmp/xnlh-nonce-entry-clock-20261102-8b434e9-baseline')
+folder.mkdir(mode=0o700,exist_ok=False)
+db=folder/'trading_log_preflight.db'
+start=time.monotonic()
+def progress(status,remaining,total):
+ if time.monotonic()-start>45:raise TimeoutError('SQLite backup deadline exceeded')
+source=sqlite3.connect('file:/opt/xnlh/data/trading_log.db?mode=ro',uri=True,timeout=8)
+try:
+ with sqlite3.connect(db) as dest:source.backup(dest,pages=256,progress=progress,sleep=0.05)
+finally:source.close()
+os.chmod(db,0o600)
+packed=folder/'trading_log_preflight.db.gz'
+with open(db,'rb') as src,open(packed,'xb') as raw:
+ with gzip.GzipFile(filename='',mode='wb',fileobj=raw,mtime=0) as dst:
+  for chunk in iter(lambda:src.read(1024*1024),b''):dst.write(chunk)
+os.chmod(packed,0o600)
+def digest(p):
+ h=hashlib.sha256()
+ with open(p,'rb') as src:
+  for chunk in iter(lambda:src.read(1024*1024),b''):h.update(chunk)
+ return h.hexdigest()
+meta={'observed_at_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'remote_dir':str(folder),'files':{p.name:{'bytes':p.stat().st_size,'sha256':digest(p)} for p in [db,packed]},'services':{},'old_files':{}}
+for name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:
+ output=subprocess.check_output(['systemctl','show',name,'-p','MainPID','-p','ActiveState','-p','SubState','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)
+ meta['services'][name]=dict(l.split('=',1) for l in output.splitlines() if '=' in l)
+for name in ['bin/xnlh-real','quant/dashboard/static/js/panel.js','quant/dashboard/templates/terminal_v6.html']:
+ p=Path('/opt/xnlh')/name;st=p.stat();meta['old_files'][name]={'sha256':digest(p),'bytes':st.st_size,'mode':oct(st.st_mode&0o777),'uid':st.st_uid,'gid':st.st_gid,'owner':pwd.getpwuid(st.st_uid).pw_name,'group':grp.getgrgid(st.st_gid).gr_name}
+pid=meta['services']['xnlh-real'].get('MainPID','0')
+if pid!='0':meta['running_real_sha256']=digest('/proc/'+pid+'/exe')
+lines=subprocess.check_output(['tail','-n','150','/opt/xnlh/data/logs/trading.log'],text=True).splitlines()
+meta['recent_heartbeats']=[l for l in lines if '[Heartbeat]' in l][-3:]
+meta['recent_reconciliation']=[l for l in lines if 'KORU remains unknown' in l][-2:]
+print(json.dumps(meta,ensure_ascii=False))
+"""
+print('Creating authorized read-only production backup',flush=True)
+p=subprocess.run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=12','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun','python3 -B -'],input=remote,text=True,capture_output=True,timeout=90)
+(out/'export-result.json').write_text(json.dumps({'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr},ensure_ascii=False,indent=2)+'\n')
+if p.returncode:raise RuntimeError(p.stderr)
+meta=json.loads(p.stdout)
+(out/'remote-manifest.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2)+'\n')
+packed=out/'trading_log_preflight.db.gz'
+if packed.exists():raise FileExistsError(packed)
+subprocess.run(['scp','-O','-C','-o','BatchMode=yes','-o','ConnectTimeout=12','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun:'+remote_dir+'/trading_log_preflight.db.gz',str(packed)],check=True,timeout=90)
+def digest(p):
+ h=hashlib.sha256()
+ with open(p,'rb') as src:
+  for chunk in iter(lambda:src.read(1024*1024),b''):h.update(chunk)
+ return h.hexdigest()
+assert digest(packed)==meta['files'][packed.name]['sha256']
+assert packed.stat().st_size==meta['files'][packed.name]['bytes']
+db=out/'trading_log_preflight.db'
+with gzip.open(packed,'rb') as src,open(db,'xb') as dst:
+ for chunk in iter(lambda:src.read(1024*1024),b''):dst.write(chunk)
+assert digest(db)==meta['files'][db.name]['sha256']
+assert db.stat().st_size==meta['files'][db.name]['bytes']
+print('Both gzip and SQLite hashes match; downloading is complete',flush=True)
+cleanup=r"""
+from pathlib import Path
+p=Path('/tmp/xnlh-nonce-entry-clock-20261102-8b434e9-baseline')
+assert str(p.resolve())=='/tmp/xnlh-nonce-entry-clock-20261102-8b434e9-baseline'
+assert {x.name for x in p.iterdir()}=={'trading_log_preflight.db','trading_log_preflight.db.gz'}
+for name in ['trading_log_preflight.db.gz','trading_log_preflight.db']:(p/name).unlink()
+p.rmdir()
+assert not p.exists()
+print('CLEAN')
+"""
+p=subprocess.run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=12','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun','python3 -B -'],input=cleanup,text=True,capture_output=True,timeout=25)
+(out/'cleanup-result.json').write_text(json.dumps({'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr},indent=2)+'\n')
+assert p.returncode==0 and p.stdout.strip()=='CLEAN',(p.stdout,p.stderr)
+print('Remote temporary backup directory removed',flush=True)

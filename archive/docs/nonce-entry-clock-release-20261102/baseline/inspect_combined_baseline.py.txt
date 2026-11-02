@@ -1,0 +1,27 @@
+from pathlib import Path
+import sqlite3,json,datetime,hashlib
+r=Path(__file__).resolve().parents[1]
+d=r/'scratch/combined-release/baseline'
+meta=json.loads((d/'remote-manifest.json').read_text())
+p=d/'trading_log_preflight.db'
+assert p.stat().st_size==meta['files'][p.name]['bytes']
+assert hashlib.sha256(p.read_bytes()).hexdigest()==meta['files'][p.name]['sha256']
+c=sqlite3.connect(p.as_uri()+'?mode=ro&immutable=1',uri=True)
+c.row_factory=sqlite3.Row
+result={'checked_at_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'source_backup_sha256':meta['files'][p.name]['sha256']}
+result['integrity_check']=[x[0] for x in c.execute('PRAGMA integrity_check')]
+assert result['integrity_check']==['ok']
+for table in ['equity','position_snapshots','shadow_state','trades']:
+ result.setdefault('schema',{})[table]=[dict(x) for x in c.execute('PRAGMA table_info('+table+')')]
+row=c.execute('SELECT * FROM equity ORDER BY rowid DESC LIMIT 1').fetchone()
+result['latest_equity']=dict(row) if row else None
+result['latest_position_batch']=[dict(x) for x in c.execute('SELECT * FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots) ORDER BY symbol')]
+state={x['key']:x['value'] for x in c.execute('SELECT key,value FROM shadow_state')}
+result['risk']={k:state.get(k) for k in ['peak_equity','kill_switch_stopped','kill_switch_reason','consecutive_losses','day_start_equity','daily_anchor_day','exposure_pct','capital','breadth_gate_state']}
+result['pending_and_protection']={k:v for k,v in state.items() if any(x in k for x in ['entry_inflight_','sl_inflight_','pending_sl_cancel_','sl_cloid_','external_close_','external_reduction_','pending_external'])}
+row=c.execute('SELECT * FROM trades ORDER BY rowid DESC LIMIT 1').fetchone()
+result['latest_trade']=dict(row) if row else None
+result['trade_count']=c.execute('SELECT COUNT(*) FROM trades').fetchone()[0]
+c.close()
+(d/'verified-baseline.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps({k:v for k,v in result.items() if k!='schema'},ensure_ascii=False,indent=2))

@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-REL-20261102-NONCE-ENTRY-CLOCK · codex · merged_main_ef9080e_pending_production_db_permission：a81e6a0与482aef8已联合为8b434e9，Rust430通过、完整13/13（798通过/5跳过、直接退出0）；新real 6cfdbae3和面板JS/HTML三件包已准备。[联合验收与发布计划](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md)。用户明确同批合入/部署，已快进合入ef9080e；生产副本尚待单独许可、实际写入尚未执行，KORU外部平仓未决另列保留。
+- T-REL-20261102-NONCE-ENTRY-CLOCK · codex · merged_main_24dcfbc_baseline_verified_pending_switch_execution：a81e6a0与482aef8已联合为8b434e9，Rust430通过、完整13/13（798通过/5跳过、直接退出0）；新real 6cfdbae3和面板JS/HTML三件包已准备。[联合验收与发布计划](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md)。用户明确同批合入/部署，已合入24dcfbc；本批生产副本已获准且核查通过、远端暂存CLEAN，权益/本金762.743071、FLAT0、熔断0/连亏0/GateOFF；KORU外部平仓未决1项保留。三件替换与real/dashboard停启待最终执行确认；采集器保持。
 
 - T-FIX-20261102-SDK-NONCE · codex · combined_full_gate_passed：CAS修复当次nonce，SDK15/hl-client63通过；原单项历史失败按[原报告](../../archive/docs/SDK_NONCE_FIX_CODEX_20261102.md)保留，本轮联合引擎338、完整13/13通过。用户已授权与时窗修复同批合入/发布，见上方联合任务；尚未写入生产。
 

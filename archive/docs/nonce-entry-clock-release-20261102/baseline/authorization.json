@@ -1,0 +1,7 @@
+{
+  "actor": "user",
+  "message_exact": "允许本批前后取副本核查并清理",
+  "recorded_at_utc": "2026-11-02 08:01:37",
+  "scope": "this release pre/post read-only trading_log.db backup, download and temporary-directory cleanup",
+  "does_not_record_switch_execution": true
+}
