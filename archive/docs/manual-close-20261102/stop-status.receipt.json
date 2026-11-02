@@ -1,0 +1,12 @@
+{
+  "observed_at_utc": "2026-11-02 10:35:52",
+  "source": "official public unsigned info endpoint; account from previously authorized downloaded backup; no new production access",
+  "request": {
+    "type": "orderStatus",
+    "user": "0x48dd016824f6977211e894ca89aabffeb529dd46",
+    "oid": "0x059bcef219f23251769edbf12df60bee"
+  },
+  "http_status": 200,
+  "response_sha256": "d7dfb0bfcd3d0117a04bdfd855867dd24d2684a276f93df8007d500f415553f6",
+  "response_bytes": 434
+}

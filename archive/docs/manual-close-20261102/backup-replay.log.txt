@@ -1,0 +1,19 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.74s
+     Running unittests src/main.rs (/home/man_shan_ji/.cargo_target_cache/xnlh-entry-clock-20261102/debug/deps/xnlh_real-5f6b42ad53ecda1c)
+
+running 1 test
+2026-11-02 10:51:34 [Engine] Loaded 5 active pool symbols: ["AMD", "CRWV", "KORU", "NBIS", "NET"]
+2026-11-02 10:51:34 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 10:51:34 [Engine] T-FIX-25: asset meta missing for 5 pool symbol(s): {"NBIS", "CRWV", "KORU", "NET", "AMD"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 10:51:34 [Engine] Initial account equity: $762.74
+2026-11-02 10:51:34 [DB] Cleaned 276 old position snapshots (> 30 days)
+2026-11-02 10:51:34 [Reconcile] Confirmed external execution KORU at 11.9440; inserted=true
+KORU_MANUAL_REPLAY source_copy=true rows=28=>29 exit=11.944 pnl=0.6106706340000402 configured_fee=0.052329366 exit_time=2026-11-02 05:51:54
+2026-11-02 10:51:34 [Engine] Loaded 5 active pool symbols: ["AMD", "CRWV", "KORU", "NBIS", "NET"]
+2026-11-02 10:51:34 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 10:51:34 [Engine] T-FIX-25: asset meta missing for 5 pool symbol(s): {"CRWV", "KORU", "AMD", "NBIS", "NET"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 10:51:34 [Engine] Initial account equity: $762.74
+test engine::tests::test_manual_close_koru_wire_replays_once_without_touching_account_equity ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 339 filtered out; finished in 0.46s
+

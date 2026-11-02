@@ -1664,3 +1664,237 @@ async fn test_live_stop_wire_recovery_three_losses_and_restart() {
     }
     std::fs::remove_file(path).unwrap();
 }
+
+#[tokio::test]
+async fn test_manual_close_cancelled_stop_books_profit_loss_and_restarts_once() {
+    for side in [1.0, -1.0] {
+        for profit in [true, false] {
+            for remaining in ["1.0", "0.0"] {
+                let (mut e, b, path, now) =
+                    ef_engine(Some(if side > 0.0 { 97.0 } else { 103.0 }), side).await;
+                let cloid = ClientOrderId::from_raw(701).to_hex();
+                let exit = 100.0 + side * if profit { 4.0 } else { -4.0 };
+                b.raw_orders.lock().unwrap().insert(cloid.clone(),json!({"status":"order","order":{
+                    "status":"reduceOnlyCanceled","order":{"coin":"ETH","side":if side>0.0 {"A"} else {"B"},
+                    "reduceOnly":true,"cloid":cloid,"oid":701,"limitPx":"97.0","origSz":"1.0","sz":remaining}}}));
+                *b.history.lock().unwrap() = Ok(vec![
+                    ef_fill(now, true, side, 100.0, 1.0, 1),
+                    ef_fill(now, false, side, exit, 1.0, 2),
+                ]);
+                let capital_before = get_shadow_str(&e.conn, "capital");
+                e.reconcile_external_closes(&[], now).await.unwrap();
+                let (px, net, fee, kind): (f64, f64, f64, String) = e
+                    .conn
+                    .query_row(
+                        "SELECT exit_price,pnl,fee_total,exit_type FROM trades",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .unwrap();
+                assert_eq!(px, exit);
+                let expected_fee = (100.0 + exit) * FEE_TAKER;
+                assert!((fee - expected_fee).abs() < 1e-9);
+                assert!((net - ((exit - 100.0) * side - expected_fee)).abs() < 1e-9);
+                assert_eq!(kind, "external_close");
+                assert_eq!(e.breaker.consecutive_losses, if profit { 0 } else { 6 });
+                assert!(!pending_external_exists(&e.conn).unwrap());
+                assert!(!e.external_closes_unknown);
+                assert_eq!(
+                    get_shadow_str(&e.conn, "capital"),
+                    capital_before,
+                    "no second equity deduction"
+                );
+                drop(e);
+                let mut restarted = RealTradingEngine::new(
+                    Arc::new(b.clone()),
+                    exit_residual_factor(),
+                    crate::pool::SqliteUniversePool,
+                    db::open_db(&path).unwrap(),
+                    &taud01_cfg(),
+                )
+                .await
+                .unwrap();
+                restarted
+                    .reconcile_external_closes(&[], now + chrono::Duration::seconds(60))
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    restarted
+                        .conn
+                        .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get::<_, i64>(0))
+                        .unwrap(),
+                    1
+                );
+                assert_eq!(
+                    restarted.breaker.consecutive_losses,
+                    if profit { 0 } else { 6 }
+                );
+                assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+                drop(restarted);
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_manual_close_koru_wire_replays_once_without_touching_account_equity() {
+    let path = taud01_db();
+    let source = std::env::var_os("XNLH_MANUAL_CLOSE_READONLY_COPY");
+    if let Some(source) = &source {
+        let source = std::path::Path::new(source).canonicalize().unwrap();
+        let allowed = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../scratch/combined-release/real-only")
+            .canonicalize()
+            .unwrap();
+        assert!(source.starts_with(allowed) && source.file_name().unwrap() == "after.db");
+        std::fs::copy(source, &path).unwrap();
+    }
+    let conn = db::open_db(&path).unwrap();
+    let mut pending: PendingExternalClose = serde_json::from_str(include_str!(
+        "../../../../archive/docs/manual-close-20261102/pending-anchor.json"
+    ))
+    .unwrap();
+    pending.last_query = None;
+    if source.is_none() {
+        pending.risk_row_before = 0;
+        pending.risk_anchor_id = None;
+    }
+    save_pending_external(&conn, &pending).unwrap();
+    let fills: Vec<hl_client::HlFill> = serde_json::from_str(include_str!(
+        "../../../../archive/docs/manual-close-20261102/fills.normalized.json"
+    ))
+    .unwrap();
+    let raw: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../archive/docs/manual-close-20261102/stop-status.raw.json"
+    ))
+    .unwrap();
+    let initial = source.as_ref().map(|_| {
+        conn.query_row(
+            "SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1",
+            [],
+            |r| r.get::<_, f64>(0),
+        )
+        .unwrap()
+    });
+    let before = conn
+        .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get::<_, i64>(0))
+        .unwrap();
+    let broker = EfBroker {
+        initial_equity: initial,
+        inner: AuditMockBroker::new(),
+        history: Arc::new(std::sync::Mutex::new(Ok(fills.clone()))),
+        raw_orders: Default::default(),
+    };
+    broker
+        .raw_orders
+        .lock()
+        .unwrap()
+        .insert(pending.stop_reference.clone().unwrap(), raw);
+    let mut cfg = taud01_cfg();
+    cfg.dry_run = true;
+    let mut e = RealTradingEngine::new(
+        Arc::new(broker.clone()),
+        exit_residual_factor(),
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+    let protect = |c: &Connection| {
+        c.prepare("SELECT key,value FROM shadow_state WHERE key IN ('peak_equity','capital','kill_switch_stopped','kill_switch_reason','breadth_gate_state','day_start_equity','daily_anchor_day') ORDER BY key").unwrap().query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap()
+    };
+    let protected = protect(&e.conn);
+    let now = Utc::now().max(pending.detected_at + chrono::Duration::seconds(60));
+    e.reconcile_external_closes(&[], now).await.unwrap();
+    assert_eq!(
+        e.conn
+            .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        before + 1
+    );
+    let (px,net,fee,exit_time,kind):(f64,f64,f64,String,String)=e.conn.query_row("SELECT exit_price,pnl,fee_total,exit_time,exit_type FROM trades WHERE symbol='KORU' ORDER BY rowid DESC LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).unwrap();
+    let closes: Vec<_> = fills.iter().filter(|f| f.dir == "Close Long").collect();
+    let qty = closes.iter().map(|f| f.sz).sum::<f64>();
+    let weighted = closes.iter().map(|f| f.px * f.sz).sum::<f64>() / qty;
+    assert!((qty - pending.quantity.as_f64()).abs() < 1e-9);
+    assert!((px - weighted).abs() < 1e-9);
+    let expected_fee = (pending.entry_price.as_f64() + weighted) * qty * FEE_TAKER;
+    assert!((fee - expected_fee).abs() < 1e-9);
+    assert!((net - ((weighted - pending.entry_price.as_f64()) * qty - expected_fee)).abs() < 1e-9);
+    assert_eq!(
+        exit_time,
+        Utc.timestamp_millis_opt(closes.iter().map(|f| f.time_ms).max().unwrap())
+            .unwrap()
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string()
+    );
+    assert_eq!(kind, "external_close");
+    assert!(net > 0.0);
+    assert_eq!(e.breaker.consecutive_losses, 0);
+    assert!(!e.external_closes_unknown);
+    assert!(!pending_external_exists(&e.conn).unwrap());
+    assert_eq!(protect(&e.conn), protected);
+    println!("KORU_MANUAL_REPLAY source_copy={} rows={}=>{} exit={} pnl={} configured_fee={} exit_time={}",source.is_some(),before,before+1,px,net,fee,exit_time);
+    drop(e);
+    let mut restart = RealTradingEngine::new(
+        Arc::new(broker.clone()),
+        exit_residual_factor(),
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &cfg,
+    )
+    .await
+    .unwrap();
+    restart
+        .reconcile_external_closes(&[], now + chrono::Duration::seconds(60))
+        .await
+        .unwrap();
+    assert_eq!(
+        restart
+            .conn
+            .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        before + 1
+    );
+    assert_eq!(restart.breaker.consecutive_losses, 0);
+    assert!(broker.inner.placed_orders.lock().unwrap().is_empty());
+    drop(restart);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[tokio::test]
+async fn test_manual_close_cancelled_stop_without_complete_fills_stays_pending() {
+    for case in ["empty", "partial", "network_error"] {
+        let (mut e, b, path, now) = ef_engine(Some(97.0), 1.0).await;
+        let cloid = ClientOrderId::from_raw(701).to_hex();
+        b.raw_orders.lock().unwrap().insert(cloid.clone(),json!({"status":"order","order":{
+            "status":"reduceOnlyCanceled","order":{"coin":"ETH","side":"A",
+            "reduceOnly":true,"cloid":cloid,"oid":701,"limitPx":"97.0","origSz":"1.0","sz":"0.0"}}}));
+        *b.history.lock().unwrap() = match case {
+            "empty" => Ok(vec![]),
+            "partial" => Ok(vec![
+                ef_fill(now, true, 1.0, 100.0, 1.0, 1),
+                ef_fill(now, false, 1.0, 104.0, 0.35, 2),
+            ]),
+            _ => Err(anyhow::anyhow!("429 or unavailable history")),
+        };
+        let capital = get_shadow_str(&e.conn, "capital");
+        e.reconcile_external_closes(&[], now).await.unwrap();
+        assert_eq!(
+            e.conn
+                .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0,
+            "{case}"
+        );
+        assert!(pending_external_exists(&e.conn).unwrap(), "{case}");
+        assert!(e.external_closes_unknown, "{case}");
+        assert_eq!(e.breaker.consecutive_losses, 5, "{case}");
+        assert_eq!(get_shadow_str(&e.conn, "capital"), capital);
+        assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+        drop(e);
+        std::fs::remove_file(path).unwrap();
+    }
+}

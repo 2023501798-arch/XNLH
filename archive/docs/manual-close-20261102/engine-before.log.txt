@@ -1,0 +1,38 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.77s
+     Running unittests src/main.rs (/home/man_shan_ji/.cargo_target_cache/xnlh-entry-clock-20261102/debug/deps/xnlh_real-5f6b42ad53ecda1c)
+
+running 2 tests
+2026-11-02 10:43:33 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 10:43:33 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 10:43:33 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 10:43:33 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 10:43:33 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 10:43:33 [Engine] T-FIX-25: asset meta missing for 2026-11-02 10:43:33 [Engine] 方向范围: 双向 (多 + 空)
+2 pool symbol(s): {"SPCX", "SNDK"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 10:43:33 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"SNDK2026-11-02 10:43:33 [Engine] Initial account equity: $1000.00
+", "SPCX"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 10:43:33 [Engine] Initial account equity: $1000.00
+2026-11-02 10:43:33 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.
+2026-11-02 10:43:33 [Reconcile] External execution for ETH remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.
+
+thread 'engine::tests::test_manual_close_koru_wire_replays_once_without_touching_account_equity' (392) panicked at bins/xnlh-real/src/external_close_evidence_tests.rs:1732:5:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-11-02 10:43:33 [SL-Guard] Cancelled exchange SL for ETH
+
+thread 'engine::tests::test_manual_close_cancelled_stop_books_profit_loss_and_restarts_once' (391) panicked at bins/xnlh-real/src/external_close_evidence_tests.rs:1683:186:
+called `Result::unwrap()` on an `Err` value: QueryReturnedNoRows
+test engine::tests::test_manual_close_cancelled_stop_books_profit_loss_and_restarts_once ... FAILED
+test engine::tests::test_manual_close_koru_wire_replays_once_without_touching_account_equity ... FAILED
+
+failures:
+
+failures:
+    engine::tests::test_manual_close_cancelled_stop_books_profit_loss_and_restarts_once
+    engine::tests::test_manual_close_koru_wire_replays_once_without_touching_account_equity
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p xnlh-real --bin xnlh-real`

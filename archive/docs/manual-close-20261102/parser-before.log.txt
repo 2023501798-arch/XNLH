@@ -1,0 +1,29 @@
+   Compiling hl-client v1.0.0 (/mnt/d/XNLH-wt/codex-T-FIX-20261102-entry-clock/quant-rs/crates/hl-client)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.33s
+     Running unittests src/lib.rs (/home/man_shan_ji/.cargo_target_cache/xnlh-entry-clock-20261102/debug/deps/hl_client-d565e7a909ce31c9)
+
+running 3 tests
+
+thread 'client::tests::test_manual_close_documented_cancel_statuses_are_terminal_not_fills' (899) panicked at crates/hl-client/src/client.rs:5114:21:
+canceled remaining=0.0: Unknown { reason: "order partially filled and cancelled but no matching userFills found", fills: None }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'client::tests::test_manual_close_partial_cancel_keeps_real_fills_and_entry_guards' (901) panicked at crates/hl-client/src/client.rs:5132:22:
+only actual partial fill size may survive: Unknown { reason: "unrecognized order status: reduceOnlyCanceled", fills: None }
+test client::tests::test_manual_close_documented_cancel_statuses_are_terminal_not_fills ... FAILED
+test client::tests::test_manual_close_partial_cancel_keeps_real_fills_and_entry_guards ... FAILED
+
+thread 'client::tests::test_manual_close_koru_public_wire_real_http_parsing' (900) panicked at crates/hl-client/src/client.rs:5177:9:
+Unknown { reason: "unrecognized order status: reduceOnlyCanceled", fills: None }
+test client::tests::test_manual_close_koru_public_wire_real_http_parsing ... FAILED
+
+failures:
+
+failures:
+    client::tests::test_manual_close_documented_cancel_statuses_are_terminal_not_fills
+    client::tests::test_manual_close_koru_public_wire_real_http_parsing
+    client::tests::test_manual_close_partial_cancel_keeps_real_fills_and_entry_guards
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 60 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p hl-client --lib`

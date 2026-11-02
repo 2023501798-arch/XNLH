@@ -2476,6 +2476,23 @@ fn aggregate_matched_fills(
     }))
 }
 
+// Explicit exchange terminal statuses; never treat an arbitrary *Canceled label as known.
+fn is_terminal_cancellation(status: &str) -> bool {
+    matches!(
+        status,
+        "canceled"
+            | "marginCanceled"
+            | "vaultWithdrawalCanceled"
+            | "openInterestCapCanceled"
+            | "selfTradeCanceled"
+            | "reduceOnlyCanceled"
+            | "siblingFilledCanceled"
+            | "delistedCanceled"
+            | "liquidatedCanceled"
+            | "scheduledCancel"
+    )
+}
+
 /// 订单状态与真实成交合并解析器 (满足全部 R1–R6, B1–B4, D1–D2 契约)
 pub fn parse_order_status_and_fills(
     raw: &serde_json::Value,
@@ -2595,6 +2612,12 @@ pub fn parse_order_status_and_fills(
             });
         }
     };
+    if inner_status == "reduceOnlyCanceled" && purpose != OrderQueryPurpose::ReduceOnly {
+        return Ok(OrderStatusQuery::Unknown {
+            reason: "reduce-only cancellation cannot describe an entry".into(),
+            fills: None,
+        });
+    }
     let valid_purpose = match purpose {
         OrderQueryPurpose::Entry => reduce_only != Some(true),
         OrderQueryPurpose::ReduceOnly => reduce_only == Some(true),
@@ -2790,7 +2813,18 @@ pub fn parse_order_status_and_fills(
                 }),
             }
         }
-        "canceled" | "marginCanceled" | "rejected" => {
+        status if is_terminal_cancellation(status) || status == "rejected" => {
+            if purpose == OrderQueryPurpose::ReduceOnly {
+                // Cancellation proves no further execution, not a filled quantity.
+                // Keep received size and independently verified userFills separate;
+                // the engine must still prove the real position lifecycle before booking.
+                return Ok(OrderStatusQuery::Cancelled {
+                    oid,
+                    orig_sz,
+                    remaining_sz: sz,
+                    fills: fill_summary_opt,
+                });
+            }
             // D1: 所有状态统一校验订单数量与真实成交是否矛盾！
             if let Some(summary) = fill_summary_opt {
                 if (summary.total_sz - expected_fill_sz).abs() > 1e-5 {
@@ -5096,6 +5130,157 @@ mod tests {
             .unwrap();
         assert!(manual.failure.is_none());
         assert_eq!(manual.pages.len(), 1);
+        server.abort();
+    }
+    #[test]
+    fn test_manual_close_documented_cancel_statuses_are_terminal_not_fills() {
+        let statuses = [
+            "canceled",
+            "marginCanceled",
+            "vaultWithdrawalCanceled",
+            "openInterestCapCanceled",
+            "selfTradeCanceled",
+            "reduceOnlyCanceled",
+            "siblingFilledCanceled",
+            "delistedCanceled",
+            "liquidatedCanceled",
+            "scheduledCancel",
+        ];
+        for buy in [true, false] {
+            for status in statuses {
+                for remaining in ["1.76", "0.0"] {
+                    let (mut raw, _, expected) = live_stop_wire_fixture(buy);
+                    raw["order"]["status"] = serde_json::json!(status);
+                    raw["order"]["order"]["sz"] = serde_json::json!(remaining);
+                    let parsed = parse_order_status_and_fills(
+                        &raw,
+                        &[],
+                        &Symbol::new("NBIS"),
+                        "0x9ca7307915f90f236ac276274aa6f097",
+                        Some(&expected),
+                    )
+                    .unwrap();
+                    assert!(
+                        matches!(parsed, OrderStatusQuery::Cancelled { fills: None, .. }),
+                        "{status} remaining={remaining}: {parsed:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_manual_close_partial_cancel_keeps_real_fills_and_entry_guards() {
+        let (mut raw, fills, mut expected) = live_stop_wire_fixture(false);
+        raw["order"]["status"] = serde_json::json!("reduceOnlyCanceled");
+        let parse = |raw: &serde_json::Value, fills: &[HlFill], e: &OrderQueryExpectation| {
+            parse_order_status_and_fills(
+                raw,
+                fills,
+                &Symbol::new("NBIS"),
+                "0x9ca7307915f90f236ac276274aa6f097",
+                Some(e),
+            )
+            .unwrap()
+        };
+        let parsed = parse(&raw, &fills[..1], &expected);
+        match parsed {
+            OrderStatusQuery::Cancelled {
+                fills: Some(summary),
+                ..
+            } => assert_eq!(summary.total_sz, 0.35),
+            other => panic!("only actual partial fill size may survive: {other:?}"),
+        }
+        for status in ["futureCanceled", "REDUCEONLYCANCELED", "", "triggered"] {
+            raw["order"]["status"] = serde_json::json!(status);
+            assert!(matches!(
+                parse(&raw, &[], &expected),
+                OrderStatusQuery::Unknown { .. }
+            ));
+        }
+        raw["order"]["status"] = serde_json::json!("reduceOnlyCanceled");
+        raw["order"]["order"]["reduceOnly"] = serde_json::json!(false);
+        assert!(matches!(
+            parse(&raw, &[], &expected),
+            OrderStatusQuery::Unknown { .. }
+        ));
+        expected.purpose = OrderQueryPurpose::Entry;
+        assert!(matches!(
+            parse(&raw, &[], &expected),
+            OrderStatusQuery::Unknown { .. }
+        ));
+        // Ordinary entry cancellations retain their exact quantity/fill consistency rule.
+        raw["order"]["status"] = serde_json::json!("canceled");
+        assert!(matches!(
+            parse(&raw, &fills[..1], &expected),
+            OrderStatusQuery::Unknown { .. }
+        ));
+        expected.purpose = OrderQueryPurpose::ReduceOnly;
+        raw["order"]["order"]["reduceOnly"] = serde_json::json!(true);
+        raw["order"]["status"] = serde_json::json!("filled");
+        assert!(matches!(
+            parse(&raw, &fills[..1], &expected),
+            OrderStatusQuery::Unknown { .. }
+        ));
+        assert!(matches!(
+            parse(&raw, &[], &expected),
+            OrderStatusQuery::Unknown { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn test_manual_close_koru_public_wire_real_http_parsing() {
+        let status: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../archive/docs/manual-close-20261102/stop-status.raw.json"
+        ))
+        .unwrap();
+        let fills: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../archive/docs/manual-close-20261102/fills.raw.json"
+        ))
+        .unwrap();
+        let mut expected_fills: Vec<HlFill> = serde_json::from_str(include_str!(
+            "../../../../archive/docs/manual-close-20261102/fills.normalized.json"
+        ))
+        .unwrap();
+        let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = requests.clone();
+        let (url, server) = run_mock_info_server(move |body| {
+            seen.lock().unwrap().push(body.clone());
+            (
+                200,
+                match body["type"].as_str().unwrap() {
+                    "orderStatus" => status.clone(),
+                    "userFillsByTime" => fills.clone(),
+                    other => panic!("unexpected request {other}"),
+                },
+            )
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let cloid = ClientOrderId::from_hex("0x059bcef219f23251769edbf12df60bee").unwrap();
+        let since = 1793595600000_i64;
+        let mut actual_fills = client.get_my_trades(Some(since)).await.unwrap();
+        actual_fills.sort_by_key(|f| f.tid);
+        expected_fills.sort_by_key(|f| f.tid);
+        assert_eq!(actual_fills, expected_fills);
+        let result = client
+            .query_order_by_cloid(
+                &Symbol::new("KORU"),
+                cloid,
+                Some(OrderQueryExpectation {
+                    purpose: OrderQueryPurpose::ReduceOnly,
+                    direction: Some(-1),
+                    target_qty: Some(25.5),
+                    since_ms: Some(since),
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(result, OrderStatusQuery::Cancelled { fills: None, .. }),
+            "{result:?}"
+        );
+        assert_eq!(requests.lock().unwrap().len(), 3);
         server.abort();
     }
 }

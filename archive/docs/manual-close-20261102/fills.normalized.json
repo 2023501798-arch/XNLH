@@ -1,0 +1,41 @@
+[
+  {
+    "symbol": "KORU",
+    "side": "buy",
+    "px": 11.918,
+    "sz": 25.5,
+    "time_ms": 1793595603380,
+    "fee": 0.026257,
+    "closed_pnl": 0.0,
+    "dir": "Open Long",
+    "oid": 592295576291,
+    "tid": 454924569234961,
+    "cloid": "0x916163de43ef66d8c6c3fa1713223899"
+  },
+  {
+    "symbol": "KORU",
+    "side": "sell",
+    "px": 11.944,
+    "sz": 13.2,
+    "time_ms": 1793598714507,
+    "fee": 0.076685,
+    "closed_pnl": 0.3432,
+    "dir": "Close Long",
+    "oid": 592318131383,
+    "tid": 346540142179460,
+    "cloid": null
+  },
+  {
+    "symbol": "KORU",
+    "side": "sell",
+    "px": 11.944,
+    "sz": 12.3,
+    "time_ms": 1793598714507,
+    "fee": 0.071457,
+    "closed_pnl": 0.3198,
+    "dir": "Close Long",
+    "oid": 592318131383,
+    "tid": 345337239450279,
+    "cloid": null
+  }
+]
