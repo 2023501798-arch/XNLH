@@ -14,11 +14,15 @@
 | 本批维护候选 | codex/T-CLOSE-20261101-maintenance | 文档导航、本地环境检查、独立运行概览与门禁收据已归集；尚未合入/采用，联合13/13已通过，见[收尾记录](../../archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md)；不代表云端更新 |
 
 
+## 面板说明发布安排
+
+user本轮决定将已合未发的日期时窗/参考K线/闭合评估说明并入后续UI重做，不再单独发布。交易引擎对应修复已经上线；下方历史“面板待发”按当时时点保留。本次只登记安排，不启动UI改造或执行生产操作。决定见[DEC-20261102-03](DECISIONS.md#decision-dec-20261102-03-ui-window-deferral)。
+
 ## 最新生产锚点（2026-11-02，手动平仓real单件发布）
 
 - 11:35:16 UTC新real启动，PID3070170；运行/磁盘均0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad，最终2026-11-02 11:38:38 UTC仍active/running/NRestarts0，参数签名保持。
 - 实际引擎恢复KORU：trades28→29、external_close_pending_KORU消除；真实退出05:51:54/均价11.944。配置净额0.610670634、配置费0.052329366；公开实际费后0.488601另记，不冒称同口径。
-- 后检副本equity=capital762.743071、FLAT0、peak805.651642、kill0/连亏0/GateOFF保持；没有第二次扣余额。dashboard/collector进程和面板两件文件未变，既有面板时窗更新仍待发布。
+- 后检副本equity=capital762.743071、FLAT0、peak805.651642、kill0/连亏0/GateOFF保持；没有第二次扣余额。dashboard/collector进程和面板两件文件未变，既有面板时窗更新按user最新决定并入后续UI重做，不单独发布。
 - 本批暂存CLEAN、旧real6cfdbae3备份保留。[完整发布收据](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md#实际发布完成收据)。业务198e444已合；发布记录获user本轮“合入”批准归集主干。下方保留旧版带时点锚点，旧“KORU未决”不作为当前未修状态。
 
 ## 本批生产锚点（2026-11-02，real-only）
