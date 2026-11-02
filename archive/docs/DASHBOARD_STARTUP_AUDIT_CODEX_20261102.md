@@ -97,4 +97,4 @@
 
 ### 数据材料
 
-[data-path目录](dashboard-startup-20261102/data-path/)保存真实路由计时/SQL计划/函数计时、初轮时钟夹具问题、修正回放、聚合注入事件及执行脚本原文；manifest.json登记字节数与SHA。DB副本留在本地scratch，不入库；所有一次性.py原文归档为.py.txt后删除执行脚本。可复现步骤：在scratch复原profile_api.py（其中路径对应上述已留存副本），先运行创建私有副本并采集初轮；再复原profile_api_replay.py，保留初轮JSON/日志后执行修正回放；probe_aggregate.py使用相同私有副本执行等待验证。源码路径与输入SHA均在材料内，未把过期本地副本写成当前生产状态。
+[data-path目录](dashboard-startup-20261102/data-path/)保存真实路由计时/SQL计划/函数计时、初轮时钟夹具问题、修正回放、聚合注入事件及执行脚本原文；manifest.json登记字节数与SHA；原始日志以.log.txt保存，避免被全仓日志忽略规则排除。DB副本留在本地scratch，不入库；所有一次性.py原文归档为.py.txt后删除执行脚本。可复现步骤：在scratch复原profile_api.py（其中路径对应上述已留存副本），先运行创建私有副本并采集初轮；再复原profile_api_replay.py，保留初轮JSON/日志后执行修正回放；probe_aggregate.py使用相同私有副本执行等待验证。源码路径与输入SHA均在材料内，未把过期本地副本写成当前生产状态。
