@@ -1,0 +1,65 @@
+{
+  "status": "passed",
+  "browser": "Chrome/156.0.8078.79",
+  "runtime": "WSL Python Playwright controlling isolated local Windows Chrome headless",
+  "data_mode": "static demo; no live requests",
+  "checks": [
+    {
+      "viewport": "desktop",
+      "width": 1440,
+      "page_width": {
+        "scroll": 1425,
+        "client": 1425
+      },
+      "initial_rows": 8,
+      "profit_rows": 5,
+      "loss_rows": 3,
+      "search_case_insensitive": true,
+      "empty_state": true,
+      "dialog_values": true,
+      "escape_and_focus_restore": true,
+      "keyboard_navigation": true,
+      "console_errors": [],
+      "external_requests": [],
+      "screenshot": "/mnt/d/XNLH/scratch/skills-ui-trial-20261102/desktop.png"
+    },
+    {
+      "viewport": "mobile",
+      "width": 390,
+      "page_width": {
+        "scroll": 375,
+        "client": 375
+      },
+      "initial_rows": 8,
+      "profit_rows": 5,
+      "loss_rows": 3,
+      "search_case_insensitive": true,
+      "empty_state": true,
+      "dialog_values": true,
+      "escape_and_focus_restore": true,
+      "keyboard_navigation": true,
+      "console_errors": [],
+      "external_requests": [],
+      "screenshot": "/mnt/d/XNLH/scratch/skills-ui-trial-20261102/mobile.png"
+    },
+    {
+      "viewport": "narrow",
+      "width": 360,
+      "page_width": {
+        "scroll": 345,
+        "client": 345
+      },
+      "initial_rows": 8,
+      "profit_rows": 5,
+      "loss_rows": 3,
+      "search_case_insensitive": true,
+      "empty_state": true,
+      "dialog_values": true,
+      "escape_and_focus_restore": true,
+      "keyboard_navigation": true,
+      "console_errors": [],
+      "external_requests": [],
+      "screenshot": "/mnt/d/XNLH/scratch/skills-ui-trial-20261102/narrow.png"
+    }
+  ]
+}

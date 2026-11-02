@@ -1,0 +1,70 @@
+from pathlib import Path
+import subprocess,time,json,urllib.request,os
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parent
+profile=ROOT/'chrome-profile'
+profile.mkdir(exist_ok=True)
+win_profile=subprocess.check_output(['wslpath','-w',str(profile)],text=True).strip()
+win_html=subprocess.check_output(['wslpath','-w',str(ROOT/'preview.html')],text=True).strip().replace('\\','/')
+url='file:///'+win_html
+port=18795
+proc=subprocess.Popen(['/mnt/c/Program Files/Google/Chrome/Application/chrome.exe','--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--disable-extensions','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+str(port),'--user-data-dir='+win_profile,'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+endpoint='http://127.0.0.1:'+str(port)
+checks=[]
+try:
+ deadline=time.monotonic()+35
+ while True:
+  try:
+   with opener.open(endpoint+'/json/version',timeout=2) as response:version=json.load(response)
+   break
+  except Exception:
+   if time.monotonic()>deadline:raise
+   time.sleep(.5)
+ with sync_playwright() as p:
+  browser=p.chromium.connect_over_cdp(endpoint)
+  try:
+   for name,width,height in [('desktop',1440,1000),('mobile',390,1000),('narrow',360,900)]:
+    context=browser.new_context(viewport={'width':width,'height':height},device_scale_factor=1,reduced_motion='reduce')
+    page=context.new_page();errors=[];requests=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
+    page.on('request',lambda request:requests.append(request.url))
+    page.goto(url);page.wait_for_load_state('networkidle')
+    assert page.locator('#trade-body tr').count()==8
+    size=page.evaluate('({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth})')
+    assert size['scroll']<=size['client'],(name,size)
+    # Inspect before acting, then exercise real rendered controls.
+    page.screenshot(path=str(ROOT/(name+'.png')),full_page=True)
+    page.get_by_role('button',name='盈利',exact=True).click();assert page.locator('#trade-body tr').count()==5
+    page.get_by_role('button',name='亏损',exact=True).click();assert page.locator('#trade-body tr').count()==3
+    page.get_by_role('button',name='全部',exact=True).click()
+    search=page.get_by_role('searchbox',name='搜索标的');search.fill('koru');assert page.locator('#trade-body tr').count()==2
+    search.fill('not-a-symbol');assert page.locator('#empty').is_visible() and page.locator('#trade-body tr').count()==0
+    search.fill('');assert page.locator('#trade-body tr').count()==8
+    button=page.get_by_role('button',name='查看 KORU 11-02 05:51 成交详情',exact=True)
+    button.click();assert page.get_by_role('dialog').is_visible()
+    assert page.locator('#detail-net').inner_text()=='+$0.61'
+    assert '11.944' in page.locator('#detail-list').inner_text()
+    if name=='desktop':page.screenshot(path=str(ROOT/'desktop-detail.png'),full_page=True)
+    page.keyboard.press('Escape');assert not page.get_by_role('dialog').is_visible()
+    assert button.evaluate('(el)=>el===document.activeElement')
+    # Visible keyboard focus, no hidden desktop-only access to the detail content.
+    page.keyboard.press('Tab')
+    assert page.evaluate('document.activeElement.tagName')!='BODY'
+    assert not errors,(name,errors)
+    external=[u for u in requests if u.startswith(('http://','https://'))]
+    assert not external,external
+    checks.append({'viewport':name,'width':width,'page_width':size,'initial_rows':8,'profit_rows':5,'loss_rows':3,'search_case_insensitive':True,'empty_state':True,'dialog_values':True,'escape_and_focus_restore':True,'keyboard_navigation':True,'console_errors':errors,'external_requests':external,'screenshot':str(ROOT/(name+'.png'))})
+    context.close()
+   report={'status':'passed','browser':version['Browser'],'runtime':'WSL Python Playwright controlling isolated local Windows Chrome headless','data_mode':'static demo; no live requests','checks':checks}
+   (ROOT/'test-results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+   print(json.dumps(report,ensure_ascii=False,indent=2),flush=True)
+  finally:
+   try:browser.new_browser_cdp_session().send('Browser.close')
+   except Exception:pass
+   try:browser.close()
+   except Exception:pass
+finally:
+ try:proc.wait(timeout=10)
+ except subprocess.TimeoutExpired:proc.terminate()

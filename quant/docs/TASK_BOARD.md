@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-SKILL-20261102-UI-TRIAL · codex · local_preview_verified_not_integrated：按user“所以试一试”试用frontend-design与webapp-testing；只在主仓scratch/skills-ui-trial-20261102制作本地静态小样及浏览器验证，不替换业务前后端、不连接实时账户、不启动正式UI重做；既有时窗说明仍按UI重做一并发布；1440/390/360真实浏览器筛选/搜索/详情/键盘与布局检查通过，无外部请求/控制台错误。[试用记录](../../archive/docs/UI_SKILL_TRIAL_CODEX_20261102.md)。
+
 - T-DOC-20261102-UI-WINDOW · codex · deferred_to_ui_reset：user本轮明确“这个视窗说明 跟着ui重置一起走”；已合入但未发布的面板日期时窗/参考K线/闭合评估说明并入后续UI重做，不再单独列近期发布。已上线Rust时钟、nonce、新触发守卫和手动平仓修复保持；本决定不启动UI改造、不新增合入或生产操作授权。[决定](DECISIONS.md#decision-dec-20261102-03-ui-window-deferral)
 
 - T-FIX-20261102-MANUAL-CLOSE · codex · production_deployed_verified_records_closed：业务198e444已合main；11:35:16 UTC新real0f095a4a/PID3070170上线，原子替换/运行磁盘双SHA、前后副本与后续心跳核验通过。KORU真实人工平仓由引擎自动补记，trades28→29、pending清除、账户762.743071/FLAT0/风控保持，不重复扣款；配置净额0.610670634与实际费后0.488601分列。[修复](../../archive/docs/MANUAL_CLOSE_CODEX_20261102.md) / [实际发布收据](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md#实际发布完成收据)。本批只发布real，面板/采集器未动，暂存CLEAN/旧件保留；发布记录由user本轮明确“合入”批准归集主干；本批收尾，未启用子代理。
