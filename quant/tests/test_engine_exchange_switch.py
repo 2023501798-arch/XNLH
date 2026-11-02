@@ -14,6 +14,21 @@ from trading.engine import TradingEngine
 from trading.shadow_exchange import ShadowExchange
 
 
+
+@pytest.fixture(autouse=True)
+def isolated_strategy_configuration(tmp_path, monkeypatch):
+    """Adapter selection must not inherit another test's lazy DB initialization."""
+    from trading import strategy_config
+    import trading.engine as engine_module
+    connect = strategy_config.get_connection
+    private = str(tmp_path / 'strategy_config.db')
+    monkeypatch.setattr(strategy_config, 'get_connection', lambda name: connect(private))
+    manager = strategy_config.StrategyConfigManager()
+    manager.get_active_config()
+    monkeypatch.setattr(engine_module, 'config_manager', manager)
+    monkeypatch.delenv('EXCHANGE_TYPE', raising=False)
+
+
 def test_trading_engine_default_exchange_is_shadow_when_shadow_mode():
     engine = TradingEngine(mode='shadow')
     assert engine.exchange_name == 'binance'

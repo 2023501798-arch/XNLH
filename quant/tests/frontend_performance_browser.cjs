@@ -26,7 +26,7 @@ const responses = {
 };
 function deferred(){let release;const promise=new Promise(r=>release=r);return {promise,release};}
 async function open(browser, options={}) {
- const context=await browser.newContext({viewport:options.mobile?{width:390,height:844}:{width:1440,height:900},deviceScaleFactor:options.mobile?2:1});
+ const context=await browser.newContext({reducedMotion:'no-preference',viewport:options.mobile?{width:390,height:844}:{width:1440,height:900},deviceScaleFactor:options.mobile?2:1});
  const page=await context.newPage();
  await page.addInitScript(()=>{
   window.__audit={requests:[],intervals:[],retries:[],timers:[],sockets:[],raf:0,active:0,maxActive:0};
@@ -108,14 +108,11 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
   result.cases.quote_scope=await page.evaluate(()=>({pool_symbols:poolSyms().length,cached_quotes:Object.keys(LIVE_WS_PRICES).length,display_price_keys:Object.keys(DATA.prices).length}));
   assert.equal(result.cases.quote_scope.cached_quotes,5);assert.equal(result.cases.quote_scope.display_price_keys,5);
   result.cases.late_socket_close=await page.evaluate(()=>{const old=_liveWsObj;old.onerror();__audit.retries.at(-1).fn();const current=_liveWsObj;old.onclose();return {new_socket_was_created:current!==old,new_socket_not_closed:current.readyState!==WebSocket.CLOSED,current_reference_lost:_liveWsObj===null};});assert.equal(result.cases.late_socket_close.current_reference_lost,false);assert.equal(result.cases.late_socket_close.new_socket_was_created,true);
+  // Cross actual rendering frames after changing the media preference. A quiet
+  // wall-clock window can occur before a pending frame ever had a chance to run.
+  assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),false);
   await page.emulateMedia({reducedMotion:'reduce'});
-  // Media-query change delivery is asynchronous. Require actual frame quiescence,
-  // rather than assuming the change event ran within a fixed 50ms on a busy host.
-  await page.waitForFunction(()=>{
-   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
-   if(window.__motionFrame!==__audit.raf){window.__motionFrame=__audit.raf;window.__motionChangedAt=performance.now();return false;}
-   return performance.now()-window.__motionChangedAt>=120;
-  },null,{timeout:3000,polling:50});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const frames=await page.evaluate(()=>__audit.raf);await page.waitForTimeout(100);
   result.cases.reduced_motion=await page.evaluate(start=>({requested:matchMedia('(prefers-reduced-motion: reduce)').matches,snow_frames_continue:__audit.raf>start}),frames);
   assert.equal(result.cases.reduced_motion.snow_frames_continue,false);
