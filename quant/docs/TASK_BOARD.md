@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-AUD-20261102-MULTI-DEX-ACCEPTANCE · codex · preacceptance_completed_integration_required：固定5139141相对主干1b78581少15提交、合入预演4处冲突；110项离线回归通过，旧完整门禁日志摘要有效但受测点为b1250b8；显式US冬夏切换已实测，旧报告时钟标签需校准。[一次整合清单与证据](../../archive/docs/MULTI_DEX_PREACCEPTANCE_CODEX_20261102.md)。未改业务/合入/部署/生产准入，不动agy收尾分支、不启用子代理。
+
 - T-FIX-20261101-FRONTEND-PERFORMANCE · codex · full_gate_passed_pending_user_merge：请求共享/分组轮询、内容绘制、连接代次/报价范围、隐藏页与字体动效、WSGI 缓存并发已修；[交付与证据](../../archive/docs/FRONTEND_PERFORMANCE_FIX_CODEX_20261101.md)。受测 9f6b882，定向118通过、完整13/13（795通过/6跳过，直接退出0）；保留布局/壁纸与真实失败语义，未合入/部署/操作生产/启用子代理。
 
 以下成果已归集到一个候选分支 `codex/T-CLOSE-20261101-maintenance`，本轮收尾不再拆成四批合入。联合验收结果见[收尾记录](../../archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md)。

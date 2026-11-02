@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "scope": "local candidate and merge preview only; no branch merge or production access",
+  "main": "1b78581ceff64bf6533327ca3c39befaec5b9373",
+  "candidate": "513914128b55e2d7be78bf9a327336ccc7a1a174",
+  "merge_base": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
+  "divergence_main_candidate": [
+    "15",
+    "12"
+  ],
+  "merge_preview_returncode": 1,
+  "merge_preview_tree": "e16f05a74c1e2979db3c1de78d2f1b20fb78560b",
+  "conflicted_paths": [
+    "quant-go/pkg/serve/assets/static/js/panel.js",
+    "quant/dashboard/static/js/panel.js",
+    "quant/docs/DECISIONS.md",
+    "quant/docs/TASK_BOARD.md"
+  ],
+  "main_only_commits": [
+    "1b78581 docs(dashboard): 保留门禁原始输出 — 让收据和报告链接可随分支复核",
+    "ec42520 docs(dashboard): 记录性能修复与固定候选验证 — 保留原始收据供合入验收",
+    "9f6b882 fix(dashboard): 合并请求并按完成节拍刷新视图 — 避免等待误清空、重复绘制与旧连接干扰",
+    "3a52faf docs(closeout): 留存联合门禁及交接结果 — 以同一候选结束四份维护工作",
+    "c0c441d chore(closeout): 统一维护候选与验证输入 — 减少重复交接并保留原始材料",
+    "dac9c32 chore(closeout): 归集门禁自动收据 — 联合验收本轮全部候选",
+    "aac571f chore(closeout): 归集运行概览与本地入口 — 消除候选间的命令和看板重叠",
+    "4c19ae6 chore(closeout): 归集文档与环境检查候选 — 保留单一待验入口",
+    "58ad5fb docs(verification): 纳入两轮原始门禁日志 — 保证归档收据的摘要可从仓库复核",
+    "db1eb84 feat(tooling): 自动保存门禁原始日志与结构化结果 — 直捕退出码并保留失败中断证据",
+    "9947ee4 feat(ops): 增加分数据链的简明运行总览 — 区分服务存活运行证据与任务登记",
+    "9838f62 feat(ops): 增加纯本地工作区准备检查 — 明示环境数据与产物缺项并避免隐式修补",
+    "c114c41 docs(navigation): 收紧首页任务与版本入口 — 折叠历史并区分主干部署和候选",
+    "3b44be7 docs(archive): 汇总阶段知识并建立全量主题目录 — 保留原证据且区分历史与现役入口",
+    "dc15436 docs(decisions): 按主题汇总决定并建立原编号索引 — 区分已交付与候选且保留历史批准原文"
+  ],
+  "old_gate_source": "b1250b85437843396610b06668dcf0c9bfacb504",
+  "old_gate_returncode": 0,
+  "old_gate_log_digest_valid": true,
+  "changed_since_old_gate": [
+    "quant-go/pkg/serve/assets/static/js/panel.js",
+    "quant-rs/bins/xnlh-real/src/engine.rs",
+    "quant-rs/bins/xnlh-real/src/external_close_evidence_tests.rs",
+    "quant-rs/bins/xnlh-real/src/market_calendar.rs",
+    "quant-rs/crates/hl-client/src/client.rs",
+    "quant-rs/crates/hl-client/src/models.rs",
+    "quant-rs/crates/signal-builder/src/lib.rs",
+    "quant/dashboard/static/js/panel.js",
+    "quant/docs/DECISIONS.md",
+    "quant/docs/STATUS.md",
+    "quant/docs/TASK_BOARD.md",
+    "quant/research/README.md",
+    "quant/research/REGISTRY.md",
+    "quant/tests/test_market_clock.py",
+    "quant/tests/test_signal_builder_contract.py",
+    "quant/tests/test_signal_unification.py",
+    "quant/trading/signal_builder.py"
+  ],
+  "rules": {
+    "instrument-execution.rules.json": {
+      "schema": 1,
+      "prepared_dexes": [
+        "main",
+        "xyz",
+        "para",
+        "mkts",
+        "io"
+      ],
+      "legacy_entry_dexes": [
+        "main",
+        "xyz"
+      ],
+      "reviewed_contracts": {}
+    },
+    "instrument-universe.rules.json": {
+      "schema": 1,
+      "venue": "hyperliquid",
+      "mode": "discovery_only",
+      "priority_dexes": [
+        "xyz",
+        "para",
+        "mkts",
+        "io"
+      ],
+      "max_registered_dexes": 64,
+      "request_gap_seconds": 0.25,
+      "max_age_seconds": 3600,
+      "reviewed_instruments": {}
+    }
+  }
+}

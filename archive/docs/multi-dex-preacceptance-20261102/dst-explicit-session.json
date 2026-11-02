@@ -1,0 +1,30 @@
+{
+  "candidate": "513914128b55e2d7be78bf9a327336ccc7a1a174",
+  "fixture": "same synthetic OHLCV, explicit US market, existing real signal builder",
+  "cases": [
+    {
+      "day": "2026-10-30",
+      "explicit_session": "US",
+      "reference_hour_utc": 13,
+      "first_signal_hour_utc": 14,
+      "signals": [
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "day": "2026-11-02",
+      "explicit_session": "US",
+      "reference_hour_utc": 14,
+      "first_signal_hour_utc": 15,
+      "signals": [
+        0,
+        1,
+        1,
+        1
+      ]
+    }
+  ]
+}

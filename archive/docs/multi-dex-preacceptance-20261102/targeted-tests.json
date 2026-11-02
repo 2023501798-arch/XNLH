@@ -1,0 +1,20 @@
+{
+  "candidate": "513914128b55e2d7be78bf9a327336ccc7a1a174",
+  "command": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-m",
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "quant/tests/test_instrument_catalog.py",
+    "quant/tests/test_instrument_history.py",
+    "quant/tests/test_multi_dex_display.py",
+    "quant/tests/test_signal_builder_contract.py",
+    "quant/tests/test_signal_unification.py"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic_seconds": 24.396406104999983,
+  "log_sha256": "9b97dd7c384cd8ce5fa2f8117799dda7b2f37da66a5e7487b141d9b0306983f8",
+  "scope": "offline fixtures; no full gate, Rust build, public API or production database"
+}

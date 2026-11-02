@@ -1,0 +1,12 @@
+........................................................................ [ 65%]
+......................................                                   [100%]
+=============================== warnings summary ===============================
+quant/tests/test_instrument_history.py::test_positive_actual_v2_and_preview_are_not_vacuous
+quant/tests/test_instrument_history.py::test_positive_actual_v2_and_preview_are_not_vacuous
+quant/tests/test_instrument_history.py::test_positive_actual_v2_and_preview_are_not_vacuous
+quant/tests/test_instrument_history.py::test_positive_actual_v2_and_preview_are_not_vacuous
+  /home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/numpy/_core/_methods.py:191: RuntimeWarning: invalid value encountered in subtract
+    x = asanyarray(arr - arrmean)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+110 passed, 4 warnings in 23.23s
