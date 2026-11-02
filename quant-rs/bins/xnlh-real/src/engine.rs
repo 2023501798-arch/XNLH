@@ -2223,6 +2223,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 Some("EOD session block")
             } else if has_daily_sig {
                 Some("Daily dedup block")
+            } else if !factor_out.is_new_entry {
+                Some("Hold continuation is not a new breakout")
+            } else if bars.last().is_none_or(|bar| {
+                // Candle timestamps identify interval starts. Only the hour
+                // immediately completed at this evaluation may create an order.
+                bar.timestamp.timestamp() != now.timestamp().div_euclid(3600) * 3600 - 3600
+                    || bar.timestamp.timestamp_subsec_nanos() != 0
+            }) {
+                Some("Signal candle is not the immediately closed hour")
             } else if !gate_allowed {
                 Some(gate_reason)
             } else if !breaker_allowed {

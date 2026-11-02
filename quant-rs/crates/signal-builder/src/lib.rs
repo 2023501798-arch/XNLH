@@ -491,6 +491,8 @@ use quant_core::Price;
 #[derive(Debug, Clone)]
 pub struct FactorOutput {
     pub signal: i32,
+    /// True only on the original trigger bar, never on its hold continuation.
+    pub is_new_entry: bool,
     pub score: f64,
     pub confidence: f64,
     pub suggested_stop: Option<Price>,
@@ -536,6 +538,22 @@ impl SignalFactor for BreakoutFactor {
             self.enable_sweep,
         );
         let signal = res.signals.last().copied().unwrap_or(0);
+        // Reuse the exact same trigger function with a one-bar projection. Its
+        // daily trigger selection is independent of hold length; the configured
+        // hold signals and stop prices above remain unchanged for consumers.
+        let is_new_entry = signal != 0
+            && build_breakout_opening_signal(
+                symbol,
+                bars,
+                1,
+                self.wick_threshold,
+                self.body_threshold,
+                self.enable_sweep,
+            )
+            .signals
+            .last()
+            .copied()
+                == Some(signal);
         let suggested_stop = res.sl_prices.last().copied().flatten().and_then(Price::new);
 
         let reason = if signal == 1 {
@@ -548,6 +566,7 @@ impl SignalFactor for BreakoutFactor {
 
         FactorOutput {
             signal,
+            is_new_entry,
             score: if signal != 0 { 1.0 } else { 0.0 },
             confidence: 0.8,
             suggested_stop,
@@ -1155,5 +1174,90 @@ mod tests {
         // 确定性: 同参数两次调用必须逐位一致 (无隐藏状态/随机)
         let again = build_breakout_opening_signal("SNDK", &bars, 3, 0.38, 0.55, true);
         assert_eq!(with_sweep.signals, again.signals, "同参数必须确定性输出");
+    }
+
+    #[test]
+    fn test_entry_clock_metadata_preserves_signals_stops_and_prefixes() {
+        use chrono::{TimeZone, Utc};
+        for (sym, date, reference) in [
+            ("KORU", (2026, 11, 2), 0),
+            ("SNDK", (2026, 10, 30), 13),
+            ("SNDK", (2026, 11, 2), 14),
+        ] {
+            for dir in [1, -1] {
+                let start = Utc
+                    .with_ymd_and_hms(date.0, date.1, date.2, reference, 0, 0)
+                    .unwrap();
+                let mut bars = Vec::new();
+                for h in 0..4 {
+                    let (open, high, low, close) = if h == 0 {
+                        (99.0, 100.0, 98.0, 99.0)
+                    } else if dir == 1 {
+                        (101.0, 103.05, 100.95, 103.0)
+                    } else {
+                        (97.0, 97.05, 94.95, 95.0)
+                    };
+                    bars.push(Bar {
+                        symbol: sym.into(),
+                        timestamp: start + chrono::Duration::hours(h),
+                        open,
+                        high,
+                        low,
+                        close,
+                        volume: 1000.0,
+                    });
+                }
+                for hold_hours in [0, 1, 3, 5] {
+                    let factor = BreakoutFactor {
+                        hold_hours,
+                        ..BreakoutFactor::default()
+                    };
+                    let full =
+                        build_breakout_opening_signal(sym, &bars, hold_hours, 0.38, 0.55, false);
+                    for n in 1..=bars.len() {
+                        let result = factor.evaluate(sym, &bars[..n]);
+                        let old = build_breakout_opening_signal(
+                            sym,
+                            &bars[..n],
+                            hold_hours,
+                            0.38,
+                            0.55,
+                            false,
+                        );
+                        assert_eq!(result.signal, *old.signals.last().unwrap());
+                        assert_eq!(
+                            result.suggested_stop.map(|p| p.as_f64()),
+                            *old.sl_prices.last().unwrap()
+                        );
+                        assert_eq!(
+                            result.signal,
+                            full.signals[n - 1],
+                            "no future-bar dependency"
+                        );
+                        assert_eq!(
+                            result.is_new_entry,
+                            hold_hours > 0 && n == 2,
+                            "{sym}, direction {dir}, prefix {n}, hold {hold_hours}"
+                        );
+                    }
+                }
+                // Duplicate handling stays with the shared keep-last implementation.
+                let mut duplicate = bars[..2].to_vec();
+                duplicate.push(bars[1].clone());
+                assert!(
+                    BreakoutFactor::default()
+                        .evaluate(sym, &duplicate)
+                        .is_new_entry
+                );
+                // A missing intervening hour must not promote a carried signal.
+                let sparse = vec![bars[0].clone(), bars[1].clone(), bars[3].clone()];
+                let result = BreakoutFactor::default().evaluate(sym, &sparse);
+                assert_eq!(result.signal, dir);
+                assert!(!result.is_new_entry);
+            }
+        }
+        let empty = BreakoutFactor::default().evaluate("KORU", &[]);
+        assert_eq!(empty.signal, 0);
+        assert!(!empty.is_new_entry);
     }
 }

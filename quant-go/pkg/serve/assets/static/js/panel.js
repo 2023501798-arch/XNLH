@@ -571,7 +571,7 @@ function parseTrustedConfig(c) {
   };
 }
 
-function renderParams() {
+function renderParams(dateRef = new Date()) {
   const el = document.getElementById('params-text');
   if (!el) return;
   const cfg = parseTrustedConfig(DATA.config);
@@ -622,7 +622,7 @@ function renderParams() {
   const g = poolGroups();
   const wtxt = poolSyms().map(s => s + ' ' + poolWeight(s)).join(' / ');
   const sess = ['US', 'KR'].filter(k => g[k].length)
-    .map(k => { const s = sessionDef(k, new Date()); return k + ' entry ' + s.entryText + ' UTC · 信号截止 ' + s.eodText + ' UTC'; })
+    .map(k => { const s = sessionDef(k, dateRef); return k + ' entry ' + s.entryText + ' UTC · 信号截止 ' + s.eodText + ' UTC'; })
     .join(' · ');
 
   setHTMLIfChanged(el,
@@ -645,11 +645,21 @@ function renderParams() {
     posSub.textContent = posSubText;
   }
 
+  const entryWindowsEl = document.getElementById('spec-entry-windows');
+  if (entryWindowsEl) {
+    const windows = [['US', '美股'], ['KR', '韩股']].map(([market, label]) => {
+      const hours = sessionDef(market, dateRef).entryHours;
+      const fmt = h => String(h).padStart(2, '0');
+      return label + ' ' + hours.map(fmt).join('/') + ' → ' + hours.map(h => fmt(h + 1)).join('/');
+    });
+    entryWindowsEl.textContent = cfg ? windows.join('；') + ' UTC · K线起点 → 闭合评估' : '开仓时窗待同步';
+  }
+
   // 动态同步到 5 大策略规范卡片 (全部统一基于 cfg 是否可信渲染，缺关键参数一律未知)
   const factorDescEl = document.getElementById('spec-factor-desc');
   if (factorDescEl) {
     factorDescEl.textContent = cfg
-      ? `美股与韩股开盘前 ${cfg.hold_hours} 小时窗口量化捕捉`
+      ? `美股与韩股开盘突破 · 持仓上限 ${cfg.hold_hours} 小时`
       : '持仓捕捉窗口未知 (无可信配置)';
   }
   const trigRulesEl = document.getElementById('spec-trigger-rules');
@@ -1564,6 +1574,8 @@ function renderSignals() {
     const reasons = {
       'Circuit breaker stopped': '风控熔断，暂停开仓',
       'Daily dedup block': '当日已开过仓',
+      'Hold continuation is not a new breakout': '突破已过，延续信号不再开仓',
+      'Signal candle is not the immediately closed hour': '信号K线未闭合或已过期，禁止开仓',
       'EOD session block': '已到日终，禁止开仓',
       'Max positions reached': '持仓名额已满'
     };

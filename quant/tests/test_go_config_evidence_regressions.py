@@ -190,6 +190,25 @@ async function createDOMContext(initialHandler) {
 }
 
 async function runScenario() {
+
+  if (scenario === 'entry_clock_spec') {
+    const ctx = await createDOMContext();
+    const base = {
+      version: 'test', factor: 'breakout', leverage: 2,
+      factor_params: {hold_hours: 3, wick_threshold: .38, body_threshold: .55, enable_sweep: false},
+      risk_params: {fixed_sl: .03, trailing_sl: .015, be_threshold: .015, take_profit: .08, max_positions: 5}
+    };
+    ctx.evalInContext('DATA.config = ' + JSON.stringify(base));
+    const output = {};
+    for (const date of ['2026-10-30', '2026-11-02', '2027-03-15']) {
+      ctx.evalInContext('renderParams(new Date(' + JSON.stringify(date + 'T12:00:00Z') + '))');
+      output[date] = ctx.getEl('spec-entry-windows').textContent;
+    }
+    ctx.evalInContext('DATA.config = null; renderParams()');
+    output.unknown = ctx.getEl('spec-entry-windows').textContent;
+    console.log(JSON.stringify(output));
+    return;
+  }
   if (scenario === 'codex_cases') {
     const ctx = await createDOMContext();
     const base = {
@@ -803,3 +822,18 @@ with tempfile.TemporaryDirectory(dir=root / 'scratch', prefix='compat-runner-') 
     assert s_fail["equity"] == 785.76
     assert s_fail["openPositionsLen"] == 1
     assert "1 OPEN" in s_fail["tradesSub"]
+
+
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_entry_clock_spec_tracks_dst_and_explains_closed_bar_evaluation(target_js):
+    result = _run_node_scenario("entry_clock_spec", target_js=target_js)
+    assert "美股 14/15/16 → 15/16/17" in result["2026-10-30"]
+    assert "美股 15/16/17 → 16/17/18" in result["2026-11-02"]
+    assert "美股 14/15/16 → 15/16/17" in result["2027-03-15"]
+    for date in ("2026-10-30", "2026-11-02", "2027-03-15"):
+        assert "韩股 01/02/03 → 02/03/04" in result[date]
+        assert "UTC · K线起点 → 闭合评估" in result[date]
+    assert result["unknown"] == "开仓时窗待同步"
+    for template in (HTML_GO, HTML_PY):
+        with open(template, encoding="utf-8") as f:
+            assert 'id="spec-entry-windows">开仓时窗待同步</div>' in f.read()

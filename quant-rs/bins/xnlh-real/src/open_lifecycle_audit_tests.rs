@@ -784,7 +784,8 @@ async fn test_audit_case2_open_partial_fill_protected_and_retained() {
 async fn test_audit_case3_await_interrupted_restart_reconciled() {
     let path = taud01_db();
     let sym = "XYZ-INTERRUPT";
-    let now = Utc.with_ymd_and_hms(2026, 10, 8, 14, 0, 0).unwrap();
+    // The mock trigger bar starts at 14:00; like the real candle reader, evaluate only after it closes.
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
 
     // 阶段 1: 在真实发送 await 中断
     let db_path_clone = path.clone();
@@ -2842,4 +2843,308 @@ async fn codex_c3_unknown_status_with_fills_protects_existing_position() {
         db::get_inflight_entry(&engine.conn, sym).unwrap().is_some(),
         "Intent must be retained for unknown status"
     );
+}
+
+// Fresh trigger bars and hold-continuation bars must have different entry eligibility.
+fn entry_clock_bars(
+    sym: &str,
+    date: chrono::NaiveDate,
+    reference: u32,
+    trigger: u32,
+    dir: i32,
+) -> Vec<Bar> {
+    let start = date.and_hms_opt(0, 0, 0).unwrap().and_utc() - chrono::Duration::days(2);
+    let end = date.and_hms_opt(trigger, 0, 0).unwrap().and_utc();
+    let mut bars = Vec::new();
+    let mut t = start;
+    while t <= end {
+        let (open, high, low, close) = if t.date_naive() == date && t.hour() == reference {
+            (99.0, 100.0, 98.0, 99.0)
+        } else if t == end && dir == 1 {
+            (101.0, 103.05, 100.95, 103.0)
+        } else if t == end {
+            (97.0, 97.05, 94.95, 95.0)
+        } else {
+            (99.0, 100.0, 98.0, 99.0)
+        };
+        bars.push(Bar {
+            symbol: sym.into(),
+            timestamp: t,
+            open,
+            high,
+            low,
+            close,
+            volume: 1000.0,
+        });
+        t += chrono::Duration::hours(1);
+    }
+    bars
+}
+
+#[tokio::test]
+async fn test_entry_clock_rejected_trigger_never_opens_on_next_hour_hold() {
+    for (sym, date, reference, trigger) in [
+        ("KORU", (2026, 11, 2), 0, 3),
+        ("XYZ-ARM", (2026, 10, 30), 13, 16),
+        ("XYZ-ARM", (2026, 11, 2), 14, 17),
+    ] {
+        for dir in [1, -1] {
+            let date = chrono::NaiveDate::from_ymd_opt(date.0, date.1, date.2).unwrap();
+            let path = taud01_db();
+            let broker = Arc::new(AuditMockBroker::new());
+            let mut engine = RealTradingEngine::new(
+                broker.clone(),
+                signal_builder::BreakoutFactor::default(),
+                crate::pool::SqliteUniversePool,
+                db::open_db(&path).unwrap(),
+                &taud01_cfg(),
+            )
+            .await
+            .unwrap();
+            engine.active_pool = vec![sym.into()];
+            engine.incomplete_symbols.clear();
+            engine.metas.insert(sym.into(), AssetMeta::new(2, 4, 10.0));
+            let mut bars = entry_clock_bars(sym, date, reference, trigger, dir);
+            let now = bars.last().unwrap().timestamp + chrono::Duration::hours(1);
+            let mids = HashMap::from([(
+                sym.to_string(),
+                Price::new(if dir == 1 { 103.0 } else { 95.0 }).unwrap(),
+            )]);
+            broker.queue_place_result(Err(hl_client::OrderRejected(
+                "Invalid nonce: nonce too low".into(),
+            )
+            .into()));
+            engine
+                .evaluate_entries(
+                    &[],
+                    &mids,
+                    1000.0,
+                    now,
+                    &HashMap::from([(sym.to_string(), bars.clone())]),
+                    true,
+                    "ALLOWED",
+                    true,
+                    false,
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                broker.placed_orders.lock().unwrap().len(),
+                1,
+                "fresh trigger must reach order submission"
+            );
+            assert!(db::list_inflight_entries(&engine.conn)
+                .unwrap()
+                .valid_entries
+                .is_empty());
+            let mut hold_bar = bars.last().unwrap().clone();
+            hold_bar.timestamp += chrono::Duration::hours(1);
+            bars.push(hold_bar);
+            assert_eq!(
+                engine.factor.evaluate(sym, &bars).signal,
+                dir,
+                "hold signal must remain unchanged"
+            );
+            engine
+                .evaluate_entries(
+                    &[],
+                    &mids,
+                    1000.0,
+                    now + chrono::Duration::hours(1),
+                    &HashMap::from([(sym.to_string(), bars)]),
+                    true,
+                    "ALLOWED",
+                    true,
+                    false,
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                broker.placed_orders.lock().unwrap().len(),
+                1,
+                "{sym} {dir}: prior trigger must not place a new order in the next hour"
+            );
+            assert!(db::list_inflight_entries(&engine.conn)
+                .unwrap()
+                .valid_entries
+                .is_empty());
+            let (status, reason): (String, String) = engine.conn.query_row(
+                "SELECT status, reason FROM signals WHERE symbol=?1 ORDER BY rowid DESC LIMIT 1", [sym],
+                |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+            assert_eq!(status, "BLOCKED");
+            assert!(reason.contains("Hold continuation is not a new breakout"));
+            drop(engine);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_entry_clock_old_and_forming_trigger_bars_cannot_open() {
+    let date = chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+    for offset in [-1, 0, 2] {
+        let sym = "KORU";
+        let path = taud01_db();
+        let broker = Arc::new(AuditMockBroker::new());
+        let mut engine = RealTradingEngine::new(
+            broker.clone(),
+            signal_builder::BreakoutFactor::default(),
+            crate::pool::SqliteUniversePool,
+            db::open_db(&path).unwrap(),
+            &taud01_cfg(),
+        )
+        .await
+        .unwrap();
+        engine.active_pool = vec![sym.into()];
+        engine.incomplete_symbols.clear();
+        engine.metas.insert(sym.into(), AssetMeta::new(2, 4, 10.0));
+        let bars = entry_clock_bars(sym, date, 0, 3, 1);
+        let now = bars.last().unwrap().timestamp + chrono::Duration::hours(offset);
+        engine
+            .evaluate_entries(
+                &[],
+                &HashMap::from([(sym.to_string(), Price::new(103.0).unwrap())]),
+                1000.0,
+                now,
+                &HashMap::from([(sym.to_string(), bars)]),
+                true,
+                "ALLOWED",
+                true,
+                false,
+            )
+            .await
+            .unwrap();
+        assert!(
+            broker.placed_orders.lock().unwrap().is_empty(),
+            "offset {offset}: require the immediately closed hour"
+        );
+        drop(engine);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn test_entry_clock_late_confirmation_keeps_original_order_and_stop() {
+    let sym = "KORU";
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        signal_builder::BreakoutFactor::default(),
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+    engine.active_pool = vec![sym.into()];
+    engine.incomplete_symbols.clear();
+    engine.metas.insert(sym.into(), AssetMeta::new(2, 4, 10.0));
+    let mut bars = entry_clock_bars(
+        sym,
+        chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap(),
+        0,
+        3,
+        1,
+    );
+    let now = bars.last().unwrap().timestamp + chrono::Duration::hours(1);
+    let mids = HashMap::from([(sym.to_string(), Price::new(103.0).unwrap())]);
+    broker.queue_place_result(Err(anyhow::anyhow!("response timed out")));
+    engine
+        .evaluate_entries(
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &HashMap::from([(sym.to_string(), bars.clone())]),
+            true,
+            "ALLOWED",
+            true,
+            false,
+        )
+        .await
+        .unwrap();
+    let pending = db::list_inflight_entries(&engine.conn)
+        .unwrap()
+        .valid_entries
+        .remove(0);
+    let mut hold_bar = bars.last().unwrap().clone();
+    hold_bar.timestamp += chrono::Duration::hours(1);
+    bars.push(hold_bar);
+    // Unknown status still keeps the original intent; no replacement order is sent.
+    let later = now + chrono::Duration::hours(1);
+    let pool_bars = HashMap::from([(sym.to_string(), bars)]);
+    engine
+        .evaluate_entries(
+            &[],
+            &mids,
+            1000.0,
+            later,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
+        )
+        .await
+        .unwrap();
+    assert_eq!(broker.placed_orders.lock().unwrap().len(), 1);
+    assert_eq!(
+        db::list_inflight_entries(&engine.conn)
+            .unwrap()
+            .valid_entries
+            .len(),
+        1
+    );
+    broker.set_order_status(
+        &pending.cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 1234,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 103.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    let position = HlPosition {
+        entry_price: Price::new(103.0),
+        ..taud01_pos(sym, 1.0)
+    };
+    broker.set_positions(vec![position.clone()]);
+    engine
+        .evaluate_entries(
+            &[position],
+            &mids,
+            1000.0,
+            later,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
+        )
+        .await
+        .unwrap();
+    let orders = broker.placed_orders.lock().unwrap();
+    assert_eq!(
+        orders.iter().filter(|o| !o.reduce_only).count(),
+        1,
+        "never replace the original entry"
+    );
+    assert_eq!(
+        orders.iter().filter(|o| o.reduce_only).count(),
+        1,
+        "confirmed old fill still gets a protective stop"
+    );
+    assert!(db::list_inflight_entries(&engine.conn)
+        .unwrap()
+        .valid_entries
+        .is_empty());
+    assert_eq!(engine.cached_positions[0].size, 1.0);
+    drop(orders);
+    drop(engine);
+    std::fs::remove_file(path).unwrap();
 }
