@@ -1,0 +1,18 @@
+{
+  "source": "d1cca80b4992947e39168c2b1797ed085048bc8a",
+  "reviewer": "codex",
+  "delegation": false,
+  "result": "no blocking finding in bounded diff",
+  "checks": [
+    "ReduceOnly purpose has one production consumer: external-close lifecycle reconciliation; Entry parser quantity-consistency rules unchanged",
+    "Cancelled terminal status never fabricated as Filled; real lifecycle requires full balanced fills",
+    "unknown status and malformed identity/numerics remain Unknown",
+    "no engine/breaker/config/model/fee-policy production changes",
+    "real HTTP parsing plus actual-copy replay, missing/partial/error cases, restarts and unchanged capital verified"
+  ],
+  "limitations": [
+    "self-review, no independent agent",
+    "existing include-test file rustfmt differences retained: baseline21, candidate21; client source0",
+    "actual manual web fees differ from configured ledger fee; policy not changed"
+  ]
+}

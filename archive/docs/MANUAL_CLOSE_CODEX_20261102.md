@@ -25,7 +25,8 @@
 3. 引擎定向：多空×盈亏×两种撤单数量；配置费率、真实退出时间、连续亏损、重启幂等、无下单、无二次扣余额。补充撤销但无成交、仅部分成交及查询报错时保留pending/风险、不造账。
 4. 既有授权 after.db 的隔离复制重放：28→29笔，exit11.944、net0.610670634、fee0.052329366；重启仍29笔。原始下载副本摘要与前次发布收据一致：de2ff44f898e647ccdf75ea0439b77f1398c411e591424176964793c1c5f4ba7。真实源副本未改；测试只写独立临时数据库并清理。
 5. 受影响包 cargo test --locked -p hl-client -p xnlh-real：63+3+341通过；Clippy两包 -D warnings通过；契约审计实盘 ERROR0/WARN35。未扩大修改历史格式或测试风格。
-6. 全量发布门禁尚待本候选提交后实测；旧8b434e9的13/13不代替本修复验收。
+6. 新候选 d1cca80b4992947e39168c2b1797ed085048bc8a 重建 real/ops/backtest release 后，完整门禁13/13 PASS；子进程数字退出码0，内部103.45s，捕获总耗时108.18s；Python798通过/5跳过。开始/结束同一干净commit。日志及收据在 manual-close-20261102/full-gate-*，构建产物和私有输入摘要在 build-manifest.json。未复用旧门禁。
+7. 代码自审确认 ReduceOnly 查询在生产仅由外部平仓核验消费；识别撤销只打开真实流水核查路径，不绕过入账证明。格式比较：client.rs无格式差异，既有测试include文件21项差异与旧版本相同；未顺手修旧格式。详见 bounded-review.json / format-comparison.json。
 
 ## 分支与边界
 
