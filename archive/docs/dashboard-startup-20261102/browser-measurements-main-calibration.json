@@ -1,0 +1,1823 @@
+{
+  "browser": "Chrome/156.0.8078.79",
+  "scope": "actual source assets; synthetic HTTP/WS fixtures; headless desktop; no production API timing",
+  "results": [
+    {
+      "critical_ready_ms": 499.29999999701977,
+      "paint": [
+        {
+          "name": "first-paint",
+          "at": 520
+        },
+        {
+          "name": "first-contentful-paint",
+          "at": 520
+        }
+      ],
+      "longtasks": [
+        {
+          "start": 77.39999999850988,
+          "duration": 177
+        },
+        {
+          "start": 504.3999999985099,
+          "duration": 59
+        },
+        {
+          "start": 676.2000000029802,
+          "duration": 53
+        },
+        {
+          "start": 1315.1000000014901,
+          "duration": 77
+        },
+        {
+          "start": 2876.5,
+          "duration": 52
+        }
+      ],
+      "frame_intervals": {
+        "n": 552,
+        "p50": 6.900000000000546,
+        "p95": 7.199999999999818,
+        "over50": 7
+      },
+      "fetches": [
+        {
+          "url": "/api/position_monitor",
+          "at": 286.29999999701977
+        },
+        {
+          "url": "/api/risk_status",
+          "at": 297.1000000014901
+        },
+        {
+          "url": "/api/trades",
+          "at": 299.5
+        },
+        {
+          "url": "/api/trade_stats",
+          "at": 301.70000000298023
+        },
+        {
+          "url": "/api/pool",
+          "at": 475.3999999985099
+        },
+        {
+          "url": "/api/factors",
+          "at": 501.6000000014901
+        },
+        {
+          "url": "/api/system_status",
+          "at": 504.5
+        },
+        {
+          "url": "/api/engine_config",
+          "at": 600.3999999985099
+        },
+        {
+          "url": "/api/equity?limit=2000",
+          "at": 655
+        },
+        {
+          "url": "/api/signals",
+          "at": 736.1000000014901
+        },
+        {
+          "url": "/api/market_radar",
+          "at": 792.1000000014901
+        },
+        {
+          "url": "/api/price_history",
+          "at": 818.8999999985099
+        },
+        {
+          "url": "/api/data_status",
+          "at": 841.7000000029802
+        },
+        {
+          "url": "/api/fast_poll?signals=0",
+          "at": 3016.89999999851
+        }
+      ],
+      "polling_ready": true,
+      "blur_layers": 14,
+      "video": {
+        "width": 2560,
+        "height": 1440,
+        "paused": false,
+        "readyState": 4,
+        "currentTime": 4.2193,
+        "totalFrames": 256,
+        "droppedFrames": 3,
+        "error": null
+      },
+      "resources": [
+        {
+          "name": "panel.css?v=20260917_live_xyz",
+          "duration": 41.600000001490116,
+          "transfer": 26318,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.jpg",
+          "duration": 41.69999999552965,
+          "transfer": 339037,
+          "initiator": "video"
+        },
+        {
+          "name": "panel.js?v=20261026_timeline",
+          "duration": 39.69999999552965,
+          "transfer": 109445,
+          "initiator": "script"
+        },
+        {
+          "name": "css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap",
+          "duration": 1261.6000000014901,
+          "transfer": 1162,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.mp4",
+          "duration": 208.70000000298023,
+          "transfer": 4565197,
+          "initiator": "video"
+        },
+        {
+          "name": "position_monitor",
+          "duration": 171.80000000447035,
+          "transfer": 727,
+          "initiator": "fetch"
+        },
+        {
+          "name": "risk_status",
+          "duration": 170.89999999850988,
+          "transfer": 346,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trades",
+          "duration": 168.90000000596046,
+          "transfer": 1689,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trade_stats",
+          "duration": 166.69999999552965,
+          "transfer": 407,
+          "initiator": "fetch"
+        },
+        {
+          "name": "pool",
+          "duration": 176.79999999701977,
+          "transfer": 643,
+          "initiator": "fetch"
+        },
+        {
+          "name": "factors",
+          "duration": 153.79999999701977,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "system_status",
+          "duration": 211.39999999850988,
+          "transfer": 316,
+          "initiator": "fetch"
+        },
+        {
+          "name": "engine_config",
+          "duration": 155.20000000298023,
+          "transfer": 341,
+          "initiator": "fetch"
+        },
+        {
+          "name": "equity?limit=2000",
+          "duration": 172.5,
+          "transfer": 42100,
+          "initiator": "fetch"
+        },
+        {
+          "name": "signals",
+          "duration": 157.20000000298023,
+          "transfer": 3506,
+          "initiator": "fetch"
+        },
+        {
+          "name": "market_radar",
+          "duration": 166.19999999552965,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "price_history",
+          "duration": 158.10000000149012,
+          "transfer": 1548,
+          "initiator": "fetch"
+        },
+        {
+          "name": "data_status",
+          "duration": 165.89999999850988,
+          "transfer": 302,
+          "initiator": "fetch"
+        },
+        {
+          "name": "fast_poll?signals=0",
+          "duration": 154.70000000298023,
+          "transfer": 4698,
+          "initiator": "fetch"
+        }
+      ],
+      "nodes": 706,
+      "variant": "baseline",
+      "network": "fast",
+      "cpu_throttle": 4,
+      "errors": [],
+      "main_task_s": 1.992036,
+      "layout_s": 0.433964,
+      "recalc_style_s": 0.204647,
+      "js_heap_mb": 2.2691574096679688,
+      "hidden_simulation": {
+        "video_paused": false,
+        "time": 4.6456,
+        "after": {
+          "paused": false,
+          "time": 5.5594
+        }
+      }
+    },
+    {
+      "critical_ready_ms": 393.3999999985099,
+      "paint": [
+        {
+          "name": "first-paint",
+          "at": 296
+        },
+        {
+          "name": "first-contentful-paint",
+          "at": 296
+        }
+      ],
+      "longtasks": [
+        {
+          "start": 54.100000001490116,
+          "duration": 157
+        },
+        {
+          "start": 563.1000000014901,
+          "duration": 52
+        },
+        {
+          "start": 1397.3000000044703,
+          "duration": 69
+        },
+        {
+          "start": 3425,
+          "duration": 76
+        }
+      ],
+      "frame_intervals": {
+        "n": 567,
+        "p50": 7,
+        "p95": 7.199999999999989,
+        "over50": 5
+      },
+      "fetches": [
+        {
+          "url": "/api/position_monitor",
+          "at": 61.399999998509884
+        },
+        {
+          "url": "/api/risk_status",
+          "at": 70.5
+        },
+        {
+          "url": "/api/trades",
+          "at": 71.5
+        },
+        {
+          "url": "/api/trade_stats",
+          "at": 72.5
+        },
+        {
+          "url": "/api/pool",
+          "at": 372.70000000298023
+        },
+        {
+          "url": "/api/factors",
+          "at": 394
+        },
+        {
+          "url": "/api/system_status",
+          "at": 416
+        },
+        {
+          "url": "/api/engine_config",
+          "at": 454
+        },
+        {
+          "url": "/api/equity?limit=2000",
+          "at": 548.8999999985099
+        },
+        {
+          "url": "/api/signals",
+          "at": 622.8000000044703
+        },
+        {
+          "url": "/api/market_radar",
+          "at": 672.1000000014901
+        },
+        {
+          "url": "/api/price_history",
+          "at": 684.6000000014901
+        },
+        {
+          "url": "/api/data_status",
+          "at": 721.1000000014901
+        },
+        {
+          "url": "/api/fast_poll?signals=0",
+          "at": 2888.39999999851
+        }
+      ],
+      "polling_ready": true,
+      "blur_layers": 0,
+      "video": {
+        "width": 2560,
+        "height": 1440,
+        "paused": false,
+        "readyState": 4,
+        "currentTime": 4.3068,
+        "totalFrames": 262,
+        "droppedFrames": 0,
+        "error": null
+      },
+      "resources": [
+        {
+          "name": "panel.css?v=20260917_live_xyz",
+          "duration": 27.19999999552965,
+          "transfer": 26318,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.jpg",
+          "duration": 28.399999998509884,
+          "transfer": 339037,
+          "initiator": "video"
+        },
+        {
+          "name": "panel.js?v=20261026_timeline",
+          "duration": 27.100000001490116,
+          "transfer": 109445,
+          "initiator": "script"
+        },
+        {
+          "name": "css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap",
+          "duration": 1361.5,
+          "transfer": 1162,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.mp4",
+          "duration": 184.59999999403954,
+          "transfer": 4565197,
+          "initiator": "video"
+        },
+        {
+          "name": "position_monitor",
+          "duration": 294.70000000298023,
+          "transfer": 727,
+          "initiator": "fetch"
+        },
+        {
+          "name": "risk_status",
+          "duration": 294,
+          "transfer": 346,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trades",
+          "duration": 293.70000000298023,
+          "transfer": 1689,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trade_stats",
+          "duration": 293,
+          "transfer": 407,
+          "initiator": "fetch"
+        },
+        {
+          "name": "pool",
+          "duration": 172.79999999701977,
+          "transfer": 643,
+          "initiator": "fetch"
+        },
+        {
+          "name": "factors",
+          "duration": 153,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "system_status",
+          "duration": 191.89999999850988,
+          "transfer": 316,
+          "initiator": "fetch"
+        },
+        {
+          "name": "engine_config",
+          "duration": 154.39999999850988,
+          "transfer": 341,
+          "initiator": "fetch"
+        },
+        {
+          "name": "equity?limit=2000",
+          "duration": 166.10000000149012,
+          "transfer": 42100,
+          "initiator": "fetch"
+        },
+        {
+          "name": "signals",
+          "duration": 154.89999999850988,
+          "transfer": 3506,
+          "initiator": "fetch"
+        },
+        {
+          "name": "market_radar",
+          "duration": 164.39999999850988,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "price_history",
+          "duration": 153.90000000596046,
+          "transfer": 1548,
+          "initiator": "fetch"
+        },
+        {
+          "name": "data_status",
+          "duration": 160.70000000298023,
+          "transfer": 302,
+          "initiator": "fetch"
+        },
+        {
+          "name": "fast_poll?signals=0",
+          "duration": 154.19999999552965,
+          "transfer": 4698,
+          "initiator": "fetch"
+        }
+      ],
+      "nodes": 707,
+      "variant": "no_glass",
+      "network": "fast",
+      "cpu_throttle": 4,
+      "errors": [],
+      "main_task_s": 1.80045,
+      "layout_s": 0.397502,
+      "recalc_style_s": 0.208625,
+      "js_heap_mb": 3.6402816772460938
+    },
+    {
+      "critical_ready_ms": 370.79999999701977,
+      "paint": [
+        {
+          "name": "first-paint",
+          "at": 284
+        },
+        {
+          "name": "first-contentful-paint",
+          "at": 284
+        }
+      ],
+      "longtasks": [
+        {
+          "start": 115.5,
+          "duration": 130
+        },
+        {
+          "start": 540.6000000014901,
+          "duration": 52
+        },
+        {
+          "start": 1531.1000000014901,
+          "duration": 53
+        }
+      ],
+      "frame_intervals": {
+        "n": 590,
+        "p50": 7,
+        "p95": 7.100000000000364,
+        "over50": 4
+      },
+      "fetches": [
+        {
+          "url": "/api/position_monitor",
+          "at": 64.89999999850988
+        },
+        {
+          "url": "/api/risk_status",
+          "at": 74.5
+        },
+        {
+          "url": "/api/trades",
+          "at": 75.5
+        },
+        {
+          "url": "/api/trade_stats",
+          "at": 76.5
+        },
+        {
+          "url": "/api/pool",
+          "at": 349.3999999985099
+        },
+        {
+          "url": "/api/factors",
+          "at": 371.3999999985099
+        },
+        {
+          "url": "/api/system_status",
+          "at": 374.3999999985099
+        },
+        {
+          "url": "/api/engine_config",
+          "at": 413.79999999701977
+        },
+        {
+          "url": "/api/equity?limit=2000",
+          "at": 527.3999999985099
+        },
+        {
+          "url": "/api/signals",
+          "at": 599.2999999970198
+        },
+        {
+          "url": "/api/market_radar",
+          "at": 642.3999999985099
+        },
+        {
+          "url": "/api/price_history",
+          "at": 654.6000000014901
+        },
+        {
+          "url": "/api/data_status",
+          "at": 696.2999999970198
+        },
+        {
+          "url": "/api/fast_poll?signals=0",
+          "at": 2861.1999999955297
+        }
+      ],
+      "polling_ready": true,
+      "blur_layers": 14,
+      "video": {
+        "width": 2560,
+        "height": 1440,
+        "paused": false,
+        "readyState": 4,
+        "currentTime": 4.3681,
+        "totalFrames": 266,
+        "droppedFrames": 2,
+        "error": null
+      },
+      "resources": [
+        {
+          "name": "panel.css?v=20260917_live_xyz",
+          "duration": 27.899999998509884,
+          "transfer": 26318,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.jpg",
+          "duration": 29,
+          "transfer": 339037,
+          "initiator": "video"
+        },
+        {
+          "name": "panel.js?v=20261026_timeline",
+          "duration": 26.69999999552965,
+          "transfer": 109445,
+          "initiator": "script"
+        },
+        {
+          "name": "css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap",
+          "duration": 1492.5999999940395,
+          "transfer": 1162,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.mp4",
+          "duration": 67.89999999850988,
+          "transfer": 4565197,
+          "initiator": "video"
+        },
+        {
+          "name": "position_monitor",
+          "duration": 178.80000000447035,
+          "transfer": 727,
+          "initiator": "fetch"
+        },
+        {
+          "name": "risk_status",
+          "duration": 178,
+          "transfer": 346,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trades",
+          "duration": 177.69999999552965,
+          "transfer": 1689,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trade_stats",
+          "duration": 177.59999999403954,
+          "transfer": 407,
+          "initiator": "fetch"
+        },
+        {
+          "name": "pool",
+          "duration": 173.79999999701977,
+          "transfer": 643,
+          "initiator": "fetch"
+        },
+        {
+          "name": "factors",
+          "duration": 154.90000000596046,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "system_status",
+          "duration": 191.5,
+          "transfer": 316,
+          "initiator": "fetch"
+        },
+        {
+          "name": "engine_config",
+          "duration": 153.70000000298023,
+          "transfer": 341,
+          "initiator": "fetch"
+        },
+        {
+          "name": "equity?limit=2000",
+          "duration": 165,
+          "transfer": 42100,
+          "initiator": "fetch"
+        },
+        {
+          "name": "signals",
+          "duration": 158.5,
+          "transfer": 3506,
+          "initiator": "fetch"
+        },
+        {
+          "name": "market_radar",
+          "duration": 164.10000000149012,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "price_history",
+          "duration": 154,
+          "transfer": 1548,
+          "initiator": "fetch"
+        },
+        {
+          "name": "data_status",
+          "duration": 159.10000000149012,
+          "transfer": 302,
+          "initiator": "fetch"
+        },
+        {
+          "name": "fast_poll?signals=0",
+          "duration": 154.29999999701977,
+          "transfer": 4698,
+          "initiator": "fetch"
+        }
+      ],
+      "nodes": 705,
+      "variant": "no_snow",
+      "network": "fast",
+      "cpu_throttle": 4,
+      "errors": [],
+      "main_task_s": 1.319313,
+      "layout_s": 0.307561,
+      "recalc_style_s": 0.219077,
+      "js_heap_mb": 2.2601585388183594
+    },
+    {
+      "critical_ready_ms": 395.5,
+      "paint": [
+        {
+          "name": "first-paint",
+          "at": 228
+        },
+        {
+          "name": "first-contentful-paint",
+          "at": 228
+        }
+      ],
+      "longtasks": [
+        {
+          "start": 53.399999998509884,
+          "duration": 136
+        },
+        {
+          "start": 563.1000000014901,
+          "duration": 52
+        },
+        {
+          "start": 1291.5,
+          "duration": 53
+        },
+        {
+          "start": 4121.60000000149,
+          "duration": 59
+        }
+      ],
+      "frame_intervals": {
+        "n": 594,
+        "p50": 6.900000000000091,
+        "p95": 7.199999999999818,
+        "over50": 5
+      },
+      "fetches": [
+        {
+          "url": "/api/position_monitor",
+          "at": 199.39999999850988
+        },
+        {
+          "url": "/api/risk_status",
+          "at": 208.20000000298023
+        },
+        {
+          "url": "/api/trades",
+          "at": 209
+        },
+        {
+          "url": "/api/trade_stats",
+          "at": 210.20000000298023
+        },
+        {
+          "url": "/api/pool",
+          "at": 378
+        },
+        {
+          "url": "/api/factors",
+          "at": 396.5
+        },
+        {
+          "url": "/api/system_status",
+          "at": 399
+        },
+        {
+          "url": "/api/engine_config",
+          "at": 461.70000000298023
+        },
+        {
+          "url": "/api/equity?limit=2000",
+          "at": 551.3000000044703
+        },
+        {
+          "url": "/api/signals",
+          "at": 623.5
+        },
+        {
+          "url": "/api/market_radar",
+          "at": 665.5
+        },
+        {
+          "url": "/api/price_history",
+          "at": 684.7000000029802
+        },
+        {
+          "url": "/api/data_status",
+          "at": 720.3999999985099
+        },
+        {
+          "url": "/api/fast_poll?signals=0",
+          "at": 2889
+        }
+      ],
+      "polling_ready": true,
+      "blur_layers": 14,
+      "video": null,
+      "resources": [
+        {
+          "name": "panel.css?v=20260917_live_xyz",
+          "duration": 26.80000000447035,
+          "transfer": 26318,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.jpg",
+          "duration": 28.5,
+          "transfer": 339037,
+          "initiator": "img"
+        },
+        {
+          "name": "panel.js?v=20261026_timeline",
+          "duration": 25.80000000447035,
+          "transfer": 109445,
+          "initiator": "script"
+        },
+        {
+          "name": "css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap",
+          "duration": 1256.4000000059605,
+          "transfer": 1162,
+          "initiator": "link"
+        },
+        {
+          "name": "position_monitor",
+          "duration": 162.70000000298023,
+          "transfer": 727,
+          "initiator": "fetch"
+        },
+        {
+          "name": "risk_status",
+          "duration": 161.79999999701977,
+          "transfer": 346,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trades",
+          "duration": 161.5,
+          "transfer": 1689,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trade_stats",
+          "duration": 161,
+          "transfer": 407,
+          "initiator": "fetch"
+        },
+        {
+          "name": "pool",
+          "duration": 170.29999999701977,
+          "transfer": 643,
+          "initiator": "fetch"
+        },
+        {
+          "name": "factors",
+          "duration": 154.29999999701977,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "system_status",
+          "duration": 187.70000000298023,
+          "transfer": 316,
+          "initiator": "fetch"
+        },
+        {
+          "name": "engine_config",
+          "duration": 153.79999999701977,
+          "transfer": 341,
+          "initiator": "fetch"
+        },
+        {
+          "name": "equity?limit=2000",
+          "duration": 163.90000000596046,
+          "transfer": 42100,
+          "initiator": "fetch"
+        },
+        {
+          "name": "signals",
+          "duration": 157.5,
+          "transfer": 3506,
+          "initiator": "fetch"
+        },
+        {
+          "name": "market_radar",
+          "duration": 163.79999999701977,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "price_history",
+          "duration": 153.89999999850988,
+          "transfer": 1548,
+          "initiator": "fetch"
+        },
+        {
+          "name": "data_status",
+          "duration": 161.10000000149012,
+          "transfer": 302,
+          "initiator": "fetch"
+        },
+        {
+          "name": "fast_poll?signals=0",
+          "duration": 153.10000000149012,
+          "transfer": 4698,
+          "initiator": "fetch"
+        }
+      ],
+      "nodes": 705,
+      "variant": "poster_control",
+      "network": "fast",
+      "cpu_throttle": 4,
+      "errors": [],
+      "main_task_s": 1.568814,
+      "layout_s": 0.36234,
+      "recalc_style_s": 0.19192,
+      "js_heap_mb": 3.107177734375
+    },
+    {
+      "critical_ready_ms": 422.80000000447035,
+      "paint": [
+        {
+          "name": "first-paint",
+          "at": 224
+        },
+        {
+          "name": "first-contentful-paint",
+          "at": 224
+        }
+      ],
+      "longtasks": [
+        {
+          "start": 61.400000005960464,
+          "duration": 133
+        },
+        {
+          "start": 594.4000000059605,
+          "duration": 58
+        },
+        {
+          "start": 3418.60000000149,
+          "duration": 59
+        }
+      ],
+      "frame_intervals": {
+        "n": 587,
+        "p50": 6.900000000000091,
+        "p95": 7.199999999999818,
+        "over50": 5
+      },
+      "fetches": [
+        {
+          "url": "/api/position_monitor",
+          "at": 225.80000000447035
+        },
+        {
+          "url": "/api/risk_status",
+          "at": 234.40000000596046
+        },
+        {
+          "url": "/api/trades",
+          "at": 235.70000000298023
+        },
+        {
+          "url": "/api/trade_stats",
+          "at": 236.70000000298023
+        },
+        {
+          "url": "/api/pool",
+          "at": 404.6000000014901
+        },
+        {
+          "url": "/api/factors",
+          "at": 423.40000000596046
+        },
+        {
+          "url": "/api/system_status",
+          "at": 443.6000000014901
+        },
+        {
+          "url": "/api/engine_config",
+          "at": 483.80000000447035
+        },
+        {
+          "url": "/api/equity?limit=2000",
+          "at": 580.2000000029802
+        },
+        {
+          "url": "/api/signals",
+          "at": 654.2000000029802
+        },
+        {
+          "url": "/api/market_radar",
+          "at": 696.1000000014901
+        },
+        {
+          "url": "/api/price_history",
+          "at": 707.9000000059605
+        },
+        {
+          "url": "/api/data_status",
+          "at": 751.9000000059605
+        },
+        {
+          "url": "/api/fast_poll?signals=0",
+          "at": 2918.5
+        }
+      ],
+      "polling_ready": true,
+      "blur_layers": 14,
+      "video": {
+        "width": 1920,
+        "height": 1080,
+        "paused": false,
+        "readyState": 4,
+        "currentTime": 4.3735,
+        "totalFrames": 135,
+        "droppedFrames": 0,
+        "error": null
+      },
+      "resources": [
+        {
+          "name": "panel.css?v=20260917_live_xyz",
+          "duration": 27.700000002980232,
+          "transfer": 26318,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.jpg",
+          "duration": 28.600000001490116,
+          "transfer": 339037,
+          "initiator": "video"
+        },
+        {
+          "name": "panel.js?v=20261026_timeline",
+          "duration": 25.799999997019768,
+          "transfer": 109445,
+          "initiator": "script"
+        },
+        {
+          "name": "css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap",
+          "duration": 1555.9000000059605,
+          "transfer": 1162,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.mp4",
+          "duration": 28.5,
+          "transfer": 1555560,
+          "initiator": "video"
+        },
+        {
+          "name": "position_monitor",
+          "duration": 161.69999999552965,
+          "transfer": 727,
+          "initiator": "fetch"
+        },
+        {
+          "name": "risk_status",
+          "duration": 160.60000000149012,
+          "transfer": 346,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trades",
+          "duration": 160.39999999850988,
+          "transfer": 1689,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trade_stats",
+          "duration": 160.10000000149012,
+          "transfer": 407,
+          "initiator": "fetch"
+        },
+        {
+          "name": "pool",
+          "duration": 170.29999999701977,
+          "transfer": 643,
+          "initiator": "fetch"
+        },
+        {
+          "name": "factors",
+          "duration": 153,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "system_status",
+          "duration": 191.39999999850988,
+          "transfer": 316,
+          "initiator": "fetch"
+        },
+        {
+          "name": "engine_config",
+          "duration": 154,
+          "transfer": 341,
+          "initiator": "fetch"
+        },
+        {
+          "name": "equity?limit=2000",
+          "duration": 166.29999999701977,
+          "transfer": 42100,
+          "initiator": "fetch"
+        },
+        {
+          "name": "signals",
+          "duration": 155,
+          "transfer": 3506,
+          "initiator": "fetch"
+        },
+        {
+          "name": "market_radar",
+          "duration": 163.20000000298023,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "price_history",
+          "duration": 153.60000000149012,
+          "transfer": 1548,
+          "initiator": "fetch"
+        },
+        {
+          "name": "data_status",
+          "duration": 159.80000000447035,
+          "transfer": 302,
+          "initiator": "fetch"
+        },
+        {
+          "name": "fast_poll?signals=0",
+          "duration": 153.30000000447035,
+          "transfer": 4698,
+          "initiator": "fetch"
+        }
+      ],
+      "nodes": 706,
+      "variant": "lighter_media",
+      "network": "fast",
+      "cpu_throttle": 4,
+      "errors": [],
+      "main_task_s": 1.578009,
+      "layout_s": 0.342315,
+      "recalc_style_s": 0.18224,
+      "js_heap_mb": 3.4496612548828125
+    },
+    {
+      "critical_ready_ms": 1200.5,
+      "paint": [
+        {
+          "name": "first-paint",
+          "at": 652
+        },
+        {
+          "name": "first-contentful-paint",
+          "at": 652
+        }
+      ],
+      "longtasks": [
+        {
+          "start": 463.3999999985099,
+          "duration": 145
+        },
+        {
+          "start": 1607.6000000014901,
+          "duration": 64
+        }
+      ],
+      "frame_intervals": {
+        "n": 645,
+        "p50": 6.900000000000546,
+        "p95": 7.199999999999932,
+        "over50": 4
+      },
+      "fetches": [
+        {
+          "url": "/api/position_monitor",
+          "at": 992.7000000029802
+        },
+        {
+          "url": "/api/risk_status",
+          "at": 1001.7999999970198
+        },
+        {
+          "url": "/api/trades",
+          "at": 1002.7999999970198
+        },
+        {
+          "url": "/api/trade_stats",
+          "at": 1003.6000000014901
+        },
+        {
+          "url": "/api/pool",
+          "at": 1167.2999999970198
+        },
+        {
+          "url": "/api/factors",
+          "at": 1187
+        },
+        {
+          "url": "/api/system_status",
+          "at": 1209.5
+        },
+        {
+          "url": "/api/engine_config",
+          "at": 1248.5
+        },
+        {
+          "url": "/api/equity?limit=2000",
+          "at": 1337.5
+        },
+        {
+          "url": "/api/signals",
+          "at": 1397.8999999985099
+        },
+        {
+          "url": "/api/market_radar",
+          "at": 1443.5
+        },
+        {
+          "url": "/api/price_history",
+          "at": 1455.6000000014901
+        },
+        {
+          "url": "/api/data_status",
+          "at": 1597.7000000029802
+        },
+        {
+          "url": "/api/fast_poll?signals=0",
+          "at": 3793.7000000029802
+        }
+      ],
+      "polling_ready": true,
+      "blur_layers": 14,
+      "video": {
+        "width": 2560,
+        "height": 1440,
+        "paused": false,
+        "readyState": 3,
+        "currentTime": 2.775,
+        "totalFrames": 168,
+        "droppedFrames": 6,
+        "error": null
+      },
+      "resources": [
+        {
+          "name": "panel.css?v=20260917_live_xyz",
+          "duration": 323.1000000014901,
+          "transfer": 26318,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.jpg",
+          "duration": 1890.1999999955297,
+          "transfer": 339037,
+          "initiator": "video"
+        },
+        {
+          "name": "css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap",
+          "duration": 1448.3999999985099,
+          "transfer": 1162,
+          "initiator": "link"
+        },
+        {
+          "name": "panel.js?v=20261026_timeline",
+          "duration": 824.8000000044703,
+          "transfer": 109445,
+          "initiator": "script"
+        },
+        {
+          "name": "position_monitor",
+          "duration": 167.10000000149012,
+          "transfer": 727,
+          "initiator": "fetch"
+        },
+        {
+          "name": "risk_status",
+          "duration": 161.70000000298023,
+          "transfer": 346,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trades",
+          "duration": 184.69999999552965,
+          "transfer": 1689,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trade_stats",
+          "duration": 177.29999999701977,
+          "transfer": 407,
+          "initiator": "fetch"
+        },
+        {
+          "name": "pool",
+          "duration": 166.80000000447035,
+          "transfer": 643,
+          "initiator": "fetch"
+        },
+        {
+          "name": "factors",
+          "duration": 178,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "system_status",
+          "duration": 194.60000000149012,
+          "transfer": 316,
+          "initiator": "fetch"
+        },
+        {
+          "name": "engine_config",
+          "duration": 163.39999999850988,
+          "transfer": 341,
+          "initiator": "fetch"
+        },
+        {
+          "name": "equity?limit=2000",
+          "duration": 443.6000000014901,
+          "transfer": 42100,
+          "initiator": "fetch"
+        },
+        {
+          "name": "signals",
+          "duration": 196.89999999850988,
+          "transfer": 3506,
+          "initiator": "fetch"
+        },
+        {
+          "name": "market_radar",
+          "duration": 166.30000000447035,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "price_history",
+          "duration": 164.79999999701977,
+          "transfer": 1548,
+          "initiator": "fetch"
+        },
+        {
+          "name": "data_status",
+          "duration": 165.60000000149012,
+          "transfer": 302,
+          "initiator": "fetch"
+        },
+        {
+          "name": "fast_poll?signals=0",
+          "duration": 177.89999999850988,
+          "transfer": 4698,
+          "initiator": "fetch"
+        }
+      ],
+      "nodes": 706,
+      "variant": "baseline",
+      "network": "constrained",
+      "cpu_throttle": 4,
+      "errors": [],
+      "main_task_s": 1.782157,
+      "layout_s": 0.337754,
+      "recalc_style_s": 0.201102,
+      "js_heap_mb": 2.5471954345703125
+    },
+    {
+      "critical_ready_ms": 1183.1999999955297,
+      "paint": [
+        {
+          "name": "first-paint",
+          "at": 648
+        },
+        {
+          "name": "first-contentful-paint",
+          "at": 648
+        }
+      ],
+      "longtasks": [
+        {
+          "start": 476.19999999552965,
+          "duration": 130
+        },
+        {
+          "start": 1521.6999999955297,
+          "duration": 54
+        },
+        {
+          "start": 4804.60000000149,
+          "duration": 62
+        }
+      ],
+      "frame_intervals": {
+        "n": 641,
+        "p50": 6.900000000000546,
+        "p95": 7.199999999999818,
+        "over50": 4
+      },
+      "fetches": [
+        {
+          "url": "/api/position_monitor",
+          "at": 991.3999999985099
+        },
+        {
+          "url": "/api/risk_status",
+          "at": 999.6999999955297
+        },
+        {
+          "url": "/api/trades",
+          "at": 1000.7999999970198
+        },
+        {
+          "url": "/api/trade_stats",
+          "at": 1001.6999999955297
+        },
+        {
+          "url": "/api/pool",
+          "at": 1165.1999999955297
+        },
+        {
+          "url": "/api/factors",
+          "at": 1193.5
+        },
+        {
+          "url": "/api/system_status",
+          "at": 1195.2999999970198
+        },
+        {
+          "url": "/api/engine_config",
+          "at": 1231.2999999970198
+        },
+        {
+          "url": "/api/equity?limit=2000",
+          "at": 1351.3999999985099
+        },
+        {
+          "url": "/api/signals",
+          "at": 1412.1999999955297
+        },
+        {
+          "url": "/api/market_radar",
+          "at": 1451.7999999970198
+        },
+        {
+          "url": "/api/price_history",
+          "at": 1463.8999999985099
+        },
+        {
+          "url": "/api/data_status",
+          "at": 1615.6999999955297
+        },
+        {
+          "url": "/api/fast_poll?signals=0",
+          "at": 3809
+        }
+      ],
+      "polling_ready": true,
+      "blur_layers": 14,
+      "video": {
+        "width": 1920,
+        "height": 1080,
+        "paused": false,
+        "readyState": 4,
+        "currentTime": 3.9965,
+        "totalFrames": 124,
+        "droppedFrames": 0,
+        "error": null
+      },
+      "resources": [
+        {
+          "name": "panel.css?v=20260917_live_xyz",
+          "duration": 341.70000000298023,
+          "transfer": 26318,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.jpg",
+          "duration": 1894.7999999970198,
+          "transfer": 339037,
+          "initiator": "video"
+        },
+        {
+          "name": "css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap",
+          "duration": 1371.3000000044703,
+          "transfer": 1162,
+          "initiator": "link"
+        },
+        {
+          "name": "panel.js?v=20261026_timeline",
+          "duration": 826.2000000029802,
+          "transfer": 109445,
+          "initiator": "script"
+        },
+        {
+          "name": "wallpaper.mp4",
+          "duration": 4347.79999999702,
+          "transfer": 1555560,
+          "initiator": "video"
+        },
+        {
+          "name": "position_monitor",
+          "duration": 163.10000000149012,
+          "transfer": 727,
+          "initiator": "fetch"
+        },
+        {
+          "name": "risk_status",
+          "duration": 176.89999999850988,
+          "transfer": 346,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trades",
+          "duration": 183.19999999552965,
+          "transfer": 1689,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trade_stats",
+          "duration": 175.60000000149012,
+          "transfer": 407,
+          "initiator": "fetch"
+        },
+        {
+          "name": "pool",
+          "duration": 181.30000000447035,
+          "transfer": 643,
+          "initiator": "fetch"
+        },
+        {
+          "name": "factors",
+          "duration": 158.70000000298023,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "system_status",
+          "duration": 199.70000000298023,
+          "transfer": 316,
+          "initiator": "fetch"
+        },
+        {
+          "name": "engine_config",
+          "duration": 163.59999999403954,
+          "transfer": 341,
+          "initiator": "fetch"
+        },
+        {
+          "name": "equity?limit=2000",
+          "duration": 444.69999999552965,
+          "transfer": 42100,
+          "initiator": "fetch"
+        },
+        {
+          "name": "signals",
+          "duration": 198.60000000149012,
+          "transfer": 3506,
+          "initiator": "fetch"
+        },
+        {
+          "name": "market_radar",
+          "duration": 174.60000000149012,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "price_history",
+          "duration": 179,
+          "transfer": 1548,
+          "initiator": "fetch"
+        },
+        {
+          "name": "data_status",
+          "duration": 165.20000000298023,
+          "transfer": 302,
+          "initiator": "fetch"
+        },
+        {
+          "name": "fast_poll?signals=0",
+          "duration": 174.10000000149012,
+          "transfer": 4698,
+          "initiator": "fetch"
+        }
+      ],
+      "nodes": 706,
+      "variant": "lighter_media",
+      "network": "constrained",
+      "cpu_throttle": 4,
+      "errors": [],
+      "main_task_s": 1.731406,
+      "layout_s": 0.332671,
+      "recalc_style_s": 0.194286,
+      "js_heap_mb": 3.1168556213378906
+    },
+    {
+      "critical_ready_ms": 428.3999999985099,
+      "paint": [
+        {
+          "name": "first-paint",
+          "at": 232
+        },
+        {
+          "name": "first-contentful-paint",
+          "at": 232
+        }
+      ],
+      "longtasks": [
+        {
+          "start": 59.5,
+          "duration": 146
+        },
+        {
+          "start": 437.29999999701977,
+          "duration": 60
+        },
+        {
+          "start": 598.8999999985099,
+          "duration": 56
+        },
+        {
+          "start": 5467,
+          "duration": 53
+        }
+      ],
+      "frame_intervals": {
+        "n": 987,
+        "p50": 6.900000000000546,
+        "p95": 7.199999999999818,
+        "over50": 6
+      },
+      "fetches": [
+        {
+          "url": "/api/position_monitor",
+          "at": 233.39999999850988
+        },
+        {
+          "url": "/api/risk_status",
+          "at": 242.19999999552965
+        },
+        {
+          "url": "/api/trades",
+          "at": 243
+        },
+        {
+          "url": "/api/trade_stats",
+          "at": 243.79999999701977
+        },
+        {
+          "url": "/api/pool",
+          "at": 411.1000000014901
+        },
+        {
+          "url": "/api/factors",
+          "at": 435.1000000014901
+        },
+        {
+          "url": "/api/system_status",
+          "at": 437.5
+        },
+        {
+          "url": "/api/engine_config",
+          "at": 498.6000000014901
+        },
+        {
+          "url": "/api/equity?limit=2000",
+          "at": 583.5
+        },
+        {
+          "url": "/api/signals",
+          "at": 661.6999999955297
+        },
+        {
+          "url": "/api/market_radar",
+          "at": 666.5
+        },
+        {
+          "url": "/api/price_history",
+          "at": 758.7999999970198
+        },
+        {
+          "url": "/api/data_status",
+          "at": 820.6000000014901
+        }
+      ],
+      "polling_ready": true,
+      "blur_layers": 14,
+      "video": {
+        "width": 2560,
+        "height": 1440,
+        "paused": false,
+        "readyState": 4,
+        "currentTime": 0.1262,
+        "totalFrames": 431,
+        "droppedFrames": 0,
+        "error": null
+      },
+      "resources": [
+        {
+          "name": "panel.css?v=20260917_live_xyz",
+          "duration": 29.69999999552965,
+          "transfer": 26318,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.jpg",
+          "duration": 31,
+          "transfer": 339037,
+          "initiator": "video"
+        },
+        {
+          "name": "panel.js?v=20261026_timeline",
+          "duration": 28,
+          "transfer": 109445,
+          "initiator": "script"
+        },
+        {
+          "name": "css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap",
+          "duration": 5426.79999999702,
+          "transfer": 1162,
+          "initiator": "link"
+        },
+        {
+          "name": "wallpaper.mp4",
+          "duration": 173,
+          "transfer": 4565197,
+          "initiator": "video"
+        },
+        {
+          "name": "position_monitor",
+          "duration": 162.10000000149012,
+          "transfer": 727,
+          "initiator": "fetch"
+        },
+        {
+          "name": "risk_status",
+          "duration": 162.10000000149012,
+          "transfer": 346,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trades",
+          "duration": 161.59999999403954,
+          "transfer": 1689,
+          "initiator": "fetch"
+        },
+        {
+          "name": "trade_stats",
+          "duration": 161.30000000447035,
+          "transfer": 407,
+          "initiator": "fetch"
+        },
+        {
+          "name": "pool",
+          "duration": 169.69999999552965,
+          "transfer": 643,
+          "initiator": "fetch"
+        },
+        {
+          "name": "factors",
+          "duration": 153.60000000149012,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "system_status",
+          "duration": 213.29999999701977,
+          "transfer": 316,
+          "initiator": "fetch"
+        },
+        {
+          "name": "engine_config",
+          "duration": 6004.10000000149,
+          "transfer": 341,
+          "initiator": "fetch"
+        },
+        {
+          "name": "equity?limit=2000",
+          "duration": 168.69999999552965,
+          "transfer": 42100,
+          "initiator": "fetch"
+        },
+        {
+          "name": "signals",
+          "duration": 156.10000000149012,
+          "transfer": 3506,
+          "initiator": "fetch"
+        },
+        {
+          "name": "market_radar",
+          "duration": 164.19999999552965,
+          "transfer": 638,
+          "initiator": "fetch"
+        },
+        {
+          "name": "price_history",
+          "duration": 159.89999999850988,
+          "transfer": 1548,
+          "initiator": "fetch"
+        },
+        {
+          "name": "data_status",
+          "duration": 153.29999999701977,
+          "transfer": 302,
+          "initiator": "fetch"
+        }
+      ],
+      "nodes": 706,
+      "variant": "slow_metadata",
+      "network": "fast",
+      "cpu_throttle": 4,
+      "errors": [],
+      "main_task_s": 2.143885,
+      "layout_s": 0.313539,
+      "recalc_style_s": 0.291679,
+      "js_heap_mb": 3.748706817626953
+    }
+  ]
+}

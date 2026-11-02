@@ -1,0 +1,23 @@
+from pathlib import Path
+import subprocess,json,time
+OUT=Path(__file__).resolve().parent
+remote=r"""
+from pathlib import Path
+import subprocess,json,hashlib,datetime,re,collections
+name='xnlh-dashboard';p=subprocess.run(['systemctl','show',name,'-p','MainPID','-p','ActiveState','-p','SubState','-p','NRestarts','-p','ExecMainStartTimestamp','-p','MemoryCurrent','-p','CPUUsageNSec','-p','TasksCurrent'],capture_output=True,text=True,timeout=20);assert p.returncode==0,p.stderr
+service=dict(l.split('=',1) for l in p.stdout.splitlines() if '=' in l)
+files={}
+for rel in ['templates/terminal_v6.html','static/js/panel.js','static/css/panel.css','static/video/wallpaper.mp4','static/img/wallpaper.jpg','gunicorn.conf.py']:
+ p=Path('/opt/xnlh/quant/dashboard')/rel
+ if p.is_file():files[rel]={'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+logs=subprocess.run(['journalctl','-u','xnlh-dashboard','--since','30 minutes ago','-n','150','--no-pager','-o','cat'],text=True,capture_output=True,timeout=20)
+status_counts=collections.Counter()
+for line in logs.stdout.splitlines():
+ m=re.search(r'HTTP/1.[01]" (\d{3}) ',line)
+ if m:status_counts[m.group(1)]+=1
+print(json.dumps({'observed_at_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'service':service,'static_files':files,'recent_access_statuses':dict(status_counts),'journal_returncode':logs.returncode,'journal_error_excerpt':[l[:400] for l in logs.stdout.splitlines() if any(k in l.lower() for k in ['traceback','exception','worker timeout'])][-5:],'scope':'service/static metadata/logs only; no database or credentials'},ensure_ascii=False))
+"""
+args=['ssh','-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun','python3 -B -']
+p=subprocess.run(args,input=remote,text=True,capture_output=True,timeout=75)
+(OUT/'server-transport.json').write_text(json.dumps({'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr},ensure_ascii=False,indent=2)+'\n');assert p.returncode==0,p.stderr
+(OUT/'server-metadata.json').write_text(json.dumps(json.loads(p.stdout),ensure_ascii=False,indent=2)+'\n');print(p.stdout)
