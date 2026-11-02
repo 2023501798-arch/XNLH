@@ -1,0 +1,10 @@
+{
+  "source_commit": "8b434e9a9e5cae9684a0c061b26e6ae6530fce61",
+  "merged_source_main": "24dcfbcb618066fe9d3113d9484a8cc73da639ba",
+  "raw_sha256": "6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189",
+  "raw_bytes": 7611512,
+  "gzip_sha256": "66fc40e74d02d9476cf10cdecba82aadecf9102016193cc1886ec57b4927b498",
+  "gzip_bytes": 3574576,
+  "old_sha256": "f288a940c2136f6b49a4da1a72ecf992911d0e93264bfe57401c8e2a0d403b56",
+  "scope": "real only; latest user message: 执行 real 部署"
+}

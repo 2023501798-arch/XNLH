@@ -3,6 +3,18 @@
 > 整理：2026-11-01；维护者 codex。依据已合主干9b38e65汇总；下方原始决定保留其批准人、时间、条件、证据和当时状态。
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
+
+<a id="decision-dec-20261102-01-real-nonce-entry-clock"></a>
+
+## [DEC-20261102-01] nonce与突破入场修复仅发布real（codex）
+
+- **背景**：11-02旧SDK空闲后首次签名返回旧nonce，且拒单后可把持仓延续值用于下一小时开仓；两份修复已联合13/13、Rust430通过并随24dcfbc合入。
+- **决策/批准**：user明确“执行 real 部署”，授权留底2026-11-02 08:23:30 UTC；本批副本另获“允许本批前后取副本核查并清理”。只替换/停启real，面板两件留待发布，不扩大为dashboard或collector重启。
+- **影响**：新real来源8b434e9，nonce当次返回正确保留值，新单只认新触发且刚闭合小时；原突破公式/阈值、已有持仓退出保护保持。KORU手动平仓未决不清除、不擅自补账。
+- **验证**：旧进程/磁盘f288a940一致，停服inactive/PID0且无残留后原子替换；新运行/磁盘SHA均6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189。前后副本双层SHA与只读复核通过，equity=capital762.743071、FLAT0、peak805.651642、熔断0/连亏0/GateOFF、trades28、KORU未决1项归属保持。dashboard/collector进程和面板SHA未变。
+- **部署**：2026-11-02 08:25:59 UTC启动新real，PID3068210，后检至08:34:51 active/running、NRestarts0，WS/首周期/连续心跳及参数签名bd92ed9d核实；08:35:12远端暂存CLEAN。旧件保留 /opt/xnlh/backup/deploy-nonce-entry-clock-8b434e9/bin/xnlh-real；未执行回滚。后检SSH两次握手超时只重试取证，不重复停启。
+- **证据**：[完整收据、前后基线及有效回退命令](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md#real-only实际部署完成收据)。本决定记录在独立发布记录分支，尚未合主干。
+
 ## 阅读入口
 
 - 查目前沿用的决定：看[主题汇总](#current-decision-summary)。查历史批准与理由：看[完整编号索引](#decision-id-index)，再跳原文。

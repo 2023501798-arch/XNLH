@@ -1,17 +1,25 @@
 # XNLH 运行与版本状态
 
-> 文档整理：2026-11-01，codex。仓内版本本轮已核；下列生产信息沿用原记录时点，本轮未连接服务器或核查财务数据库。
+> 更新：2026-11-02，codex。本批real发布及前后获准副本已核；当前观察窗口至08:35:12 UTC，下方历史记录保留原时点。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
 ## 版本一览
 
 | 层次 | 版本 / 位置 | 时间与含义 |
 |---|---|---|
-| 已获取的远程主干 | origin/main：9b38e65 | 2026-11-01 本地 fetch 核对；最新提交是观察项归档，不是新生产二进制 |
-| 最近已记录的生产 real | 业务源 22b0b02；发布记录 4172372；运行/磁盘摘要 f288a940… | 2026-10-30 05:52 UTC 核查；下方保留完整摘要，不能据本页视为此刻仍正常 |
+| 已记录的源码合入 | origin/main：24dcfbc；业务源8b434e9 | 本批联合修复已合；实际发布记录位于独立分支，详见本页当前锚点 |
+| 最近已记录的生产 real | 业务源8b434e9；运行/磁盘6cfdbae3…；PID3068210 | 2026-11-02 08:25:59 UTC启动；后检至08:34:51，08:35:12暂存清理完成，非持续在线保证 |
 | 已交付的共同底座 | U1/U2/U3 来源 02defae；10-29 发布 | 详见[部署执行收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)；常规 DST 后续另有发布 |
 | 本地业务候选 | agy/T-FEAT-20261031-multi-dex-rebase：5139141 | 2026-11-01 本地工作树核对；M1–M3 整合候选未进入当前主干，不作为线上版本 |
 | 本批维护候选 | codex/T-CLOSE-20261101-maintenance | 文档导航、本地环境检查、独立运行概览与门禁收据已归集；尚未合入/采用，联合13/13已通过，见[收尾记录](../../archive/docs/MAINTENANCE_CLOSEOUT_CODEX_20261101.md)；不代表云端更新 |
+
+
+## 本批生产锚点（2026-11-02，real-only）
+
+- 新real于08:25:59 UTC启动：PID3068210，active/running、NRestarts0；运行与磁盘SHA256均为 `6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189`。nonce与新触发/闭合bar入口修复已发布。
+- 后检副本权益/仓位同拍08:34:47 UTC：equity=capital762.743071，FLAT0；peak805.651642、熔断0、连亏0、GateOFF/B0.2571；trades28和KORU外部平仓未决1项保留，手动平仓对账未因本次发布自动修复。
+- dashboard PID3059329、collector PID2976573及启动时间均保持；面板JS/HTML未换，日期时窗说明修复仍待发布。没有手动试单、改参数、开Gate或回滚。
+- 远端批次暂存08:35:12 UTC已清理；有效旧件回退 `/opt/xnlh/backup/deploy-nonce-entry-clock-8b434e9/bin/xnlh-real`（旧SHA f288a940…）。[本批完整收据](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md#real-only实际部署完成收据)，发布记录在独立分支待合。
 
 ## 当前功能状态
 

@@ -5,11 +5,11 @@
 
 ## 当前工作
 
-- T-REL-20261102-NONCE-ENTRY-CLOCK · codex · merged_main_24dcfbc_baseline_verified_pending_switch_execution：a81e6a0与482aef8已联合为8b434e9，Rust430通过、完整13/13（798通过/5跳过、直接退出0）；新real 6cfdbae3和面板JS/HTML三件包已准备。[联合验收与发布计划](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md)。用户明确同批合入/部署，已合入24dcfbc；本批生产副本已获准且核查通过、远端暂存CLEAN，权益/本金762.743071、FLAT0、熔断0/连亏0/GateOFF；KORU外部平仓未决1项保留。三件替换与real/dashboard停启待最终执行确认；采集器保持。
+- T-REL-20261102-NONCE-ENTRY-CLOCK · codex · real_deployed_verified_frontend_pending：业务已合24dcfbc，联合13/13、Rust430通过；用户最终“执行 real 部署”，08:25:59 UTC新real 6cfdbae3/PID3068210上线，前后资金762.743071/FLAT0/风控与KORU未决1项保持、运行磁盘双SHA一致，08:35:12远端CLEAN、旧real回退保留。[实际收据](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md#real-only实际部署完成收据)。面板两件已合未发布，dashboard/collector未动；发布记录在独立分支待合。
 
-- T-FIX-20261102-SDK-NONCE · codex · combined_full_gate_passed：CAS修复当次nonce，SDK15/hl-client63通过；原单项历史失败按[原报告](../../archive/docs/SDK_NONCE_FIX_CODEX_20261102.md)保留，本轮联合引擎338、完整13/13通过。用户已授权与时窗修复同批合入/发布，见上方联合任务；尚未写入生产。
+- T-FIX-20261102-SDK-NONCE · codex · production_real_deployed_verified：CAS nonce修复已随real 6cfdbae3/PID3068210上线；联合测试与发布证据见上方，不手动补单或重放信号。
 
-- T-FIX-20261102-ENTRY-CLOCK · codex · combined_full_gate_passed：规范卡片按日期区分K线起点/闭合评估；入口禁止旧突破延续值跨小时新开仓，保留已有持仓与未决单保护。[单项范围](../../archive/docs/ENTRY_CLOCK_FIX_CODEX_20261102.md)与nonce候选已联合完整13/13通过，用户已批准同批合入/发布，见上方任务；尚未写入生产。
+- T-FIX-20261102-ENTRY-CLOCK · codex · runtime_deployed_frontend_pending：防延续信号跨小时追单与刚闭合bar守卫已随real上线；面板日期时窗/闭合评估说明源码已合，尚未发布。已有持仓与未知订单保护保留；KORU reduceOnlyCanceled对账另为未决事实，未修复或补账。
 
 - T-FIX-20261101-FRONTEND-PERFORMANCE · codex · full_gate_passed_pending_user_merge：请求共享/分组轮询、内容绘制、连接代次/报价范围、隐藏页与字体动效、WSGI 缓存并发已修；[交付与证据](../../archive/docs/FRONTEND_PERFORMANCE_FIX_CODEX_20261101.md)。受测 9f6b882，定向118通过、完整13/13（795通过/6跳过，直接退出0）；保留布局/壁纸与真实失败语义，未合入/部署/操作生产/启用子代理。
 

@@ -1,0 +1,7 @@
+{
+  "actor": "user",
+  "message_exact": "执行 real 部署",
+  "recorded_at_utc": "2026-11-02 08:23:30",
+  "scope": "real only; dashboard and collector untouched",
+  "source_commit": "8b434e9a9e5cae9684a0c061b26e6ae6530fce61"
+}
