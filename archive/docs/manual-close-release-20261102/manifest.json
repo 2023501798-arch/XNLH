@@ -1,0 +1,11 @@
+{
+  "source_commit": "d1cca80b4992947e39168c2b1797ed085048bc8a",
+  "merged_commit": "198e444d6dbf4db13808605375a91cbb3fc86747",
+  "raw_sha256": "0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad",
+  "raw_bytes": 7612216,
+  "gzip_sha256": "c4cec6e5d9f483b974ab42d401350ff2832634996072097d9b874a17535426bc",
+  "gzip_bytes": 3574879,
+  "old_sha256": "6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189",
+  "remote_dir": "/tmp/xnlh-deploy-manual-close-d1cca80",
+  "backup_dir": "/opt/xnlh/backup/deploy-manual-close-20261102-d1cca80"
+}

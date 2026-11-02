@@ -1,0 +1,55 @@
+from pathlib import Path
+import subprocess,json,hashlib,gzip,datetime,time,ast
+ROOT=Path(__file__).resolve().parents[1]
+OUT=ROOT/'scratch/manual-close-release'
+MAN=json.loads((OUT/'manifest.json').read_text())
+tree=ast.parse((ROOT/'archive/docs/nonce-entry-clock-release-20261102/real-only/deploy_real_only.py.txt').read_text())
+COMMON=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='COMMON' for t in n.targets))
+SSH=['ssh','-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun']
+SCP=['scp','-O','-C','-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p']
+script=COMMON+'\nMAN='+repr(MAN)+r"""
+FOLDER=Path(MAN['remote_dir'])
+assert not FOLDER.exists(), 'batch folder already exists; inspect before resuming'
+services=svcset();pid=services['xnlh-real']['MainPID']
+assert all(v['ActiveState']=='active' and v['SubState']=='running' for v in services.values()),services
+assert pid!='0' and digest(TARGET)==MAN['old_sha256'] and digest('/proc/'+pid+'/exe')==MAN['old_sha256']
+FOLDER.mkdir(mode=0o700)
+p=snapshot(FOLDER,'preflight');state=inspect(p)
+assert state['latest_equity']['positions']==0
+positions=state['latest_position_batch']
+assert len(positions)==1 and positions[0]['symbol']=='__FLAT__' and positions[0]['size']==0
+assert_baseline(state,state)
+assert state['risk']['kill_switch_stopped']=='0'
+pending=state['pending_and_protection']
+assert list(pending)==['external_close_pending_KORU'],pending
+koru=json.loads(pending['external_close_pending_KORU'])
+assert koru['quantity']==25.5 and koru['entry_price']==11.918 and koru['direction']==1
+assert koru['stop_reference']=='0x059bcef219f23251769edbf12df60bee'
+assert state['trade_count']==28
+c=sqlite3.connect(p.as_uri()+'?mode=ro&immutable=1',uri=True);c.row_factory=sqlite3.Row
+try: cadence=[dict(x) for x in c.execute('SELECT ts,equity,capital,positions FROM equity ORDER BY rowid DESC LIMIT 8')]
+finally:c.close()
+logs=Path('/opt/xnlh/data/logs/trading.log').read_text(errors='replace').splitlines()[-90:]
+result={'utc':utc(),'services':services,'state':state,'cadence':cadence,'backup':pack(p),'old_sha256':digest(TARGET),'running_sha256':digest('/proc/'+pid+'/exe'),'old_bytes':TARGET.stat().st_size,'trading_log_tail':logs,'panel_sha256':digest('/opt/xnlh/quant/dashboard/static/js/panel.js'),'html_sha256':digest('/opt/xnlh/quant/dashboard/templates/terminal_v6.html')}
+print(json.dumps(result,ensure_ascii=False))
+"""
+start=time.monotonic()
+proc=subprocess.run(SSH+['python3 -B -'],input=script,capture_output=True,text=True,timeout=120)
+(OUT/'preflight-transport.json').write_text(json.dumps({'returncode':proc.returncode,'elapsed_s':time.monotonic()-start,'stdout':proc.stdout,'stderr':proc.stderr},ensure_ascii=False,indent=2)+'\n')
+assert proc.returncode==0,proc.stderr+proc.stdout
+pre=json.loads(proc.stdout)
+(OUT/'preflight.json').write_text(json.dumps(pre,ensure_ascii=False,indent=2)+'\n')
+b=pre['backup'];z=OUT/'preflight.db.gz'
+p=subprocess.run(SCP+['xnlh-aliyun:'+b['gzip_path'],str(z)],capture_output=True,text=True,timeout=360)
+(OUT/'preflight-transfer.json').write_text(json.dumps({'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr},ensure_ascii=False,indent=2)+'\n')
+assert p.returncode==0,p.stderr
+assert z.stat().st_size==b['gzip_bytes'] and hashlib.sha256(z.read_bytes()).hexdigest()==b['gzip_sha256']
+raw=OUT/'preflight.db'
+with gzip.open(z,'rb') as src,raw.open('xb') as dest:
+ for block in iter(lambda:src.read(1024*1024),b''):dest.write(block)
+assert raw.stat().st_size==b['raw_bytes'] and hashlib.sha256(raw.read_bytes()).hexdigest()==b['raw_sha256']
+context={};exec(COMMON,context)
+local=context['inspect'](raw)
+context['assert_baseline'](local,pre['state'],fresh=False)
+(OUT/'preflight-local-verified.json').write_text(json.dumps(local,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps({'utc':pre['utc'],'services':pre['services'],'state':local,'cadence':pre['cadence'],'old_sha256':pre['old_sha256'],'running_sha256':pre['running_sha256'],'snapshot':b},ensure_ascii=False,indent=2),flush=True)

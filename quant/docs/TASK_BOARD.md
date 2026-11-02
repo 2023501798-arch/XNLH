@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-FIX-20261102-MANUAL-CLOSE · codex · full_gate_passed_pending_user_merge：用户要求将手动平仓计入记录，修复reduceOnlyCanceled阻断及已公布撤销终态解析，复用真实成交对账/原子入账/幂等链；不直接改生产账本，不把撤单当成交。基于origin/main@24dcfbc并保留待合发布记录964496e；本轮不连接生产、不启用子代理。真实HTTP与既有本地副本重放28→29、重启不重复，受影响Rust407项通过；[修复与费用口径](../../archive/docs/MANUAL_CLOSE_CODEX_20261102.md)，候选d1cca80重建后13/13、直接退出0、源码前后干净同SHA；未合未部署，线上未决保持。
+- T-FIX-20261102-MANUAL-CLOSE · codex · merged_main_198e444_pending_deploy_execution：用户要求将手动平仓计入记录，修复reduceOnlyCanceled阻断及已公布撤销终态解析，复用真实成交对账/原子入账/幂等链；不直接改生产账本，不把撤单当成交。基于origin/main@24dcfbc并保留待合发布记录964496e；本轮不连接生产、不启用子代理。真实HTTP与既有本地副本重放28→29、重启不重复，受影响Rust407项通过；[修复与费用口径](../../archive/docs/MANUAL_CLOSE_CODEX_20261102.md)，候选d1cca80重建后13/13、直接退出0、源码前后干净同SHA；user已批准合入部署，198e444已快进合main；新鲜副本确认762.743071/FLAT0/旧real6cfdbae3/KORU未决1项，精确清单已备，替换待报备后执行确认。[发布清单](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md)。
 
 - T-REL-20261102-NONCE-ENTRY-CLOCK · codex · real_deployed_verified_frontend_pending：业务已合24dcfbc，联合13/13、Rust430通过；用户最终“执行 real 部署”，08:25:59 UTC新real 6cfdbae3/PID3068210上线，前后资金762.743071/FLAT0/风控与KORU未决1项保持、运行磁盘双SHA一致，08:35:12远端CLEAN、旧real回退保留。[实际收据](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md#real-only实际部署完成收据)。面板两件已合未发布，dashboard/collector未动；发布记录在独立分支待合。
 

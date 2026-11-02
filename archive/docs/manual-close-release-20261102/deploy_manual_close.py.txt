@@ -1,0 +1,241 @@
+from pathlib import Path
+import subprocess,json,hashlib,gzip,datetime,time,concurrent.futures,os,sys,tarfile
+ROOT=Path(__file__).resolve().parents[1]
+OUT=ROOT/'scratch/manual-close-release'
+MAN=json.loads((OUT/'manifest.json').read_text())
+BASE=json.loads((OUT/'preflight-local-verified.json').read_text())
+SSH=['ssh','-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun']
+SCP=['scp','-O','-C','-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p']
+REMOTE_DIR=MAN['remote_dir']
+BACKUP=MAN['backup_dir']
+AUTH='user: 合入 部署; same-batch backup/download/cleanup authorized; exact cutover confirmation required'
+COMMON=r"""
+from pathlib import Path
+import subprocess,json,hashlib,gzip,sqlite3,datetime,time,os
+TARGET=Path('/opt/xnlh/bin/xnlh-real')
+def utc():return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+def digest(p):
+ h=hashlib.sha256()
+ with open(p,'rb') as f:
+  for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+ return h.hexdigest()
+def command(args,timeout=40):
+ p=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
+ if p.returncode:raise RuntimeError(str(args)+': '+p.stderr+' '+p.stdout)
+ return p.stdout.strip()
+def service(name):
+ text=command(['systemctl','show',name,'-p','MainPID','-p','ActiveState','-p','SubState','-p','NRestarts','-p','ExecMainStartTimestamp'])
+ return dict(l.split('=',1) for l in text.splitlines() if '=' in l)
+def svcset():return {s:service(s) for s in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']}
+def snapshot(folder,name):
+ p=folder/(name+'.db');assert not p.exists()
+ start=time.monotonic()
+ def progress(status,remaining,total):
+  if time.monotonic()-start>50:raise TimeoutError('SQLite backup deadline exceeded')
+ source=sqlite3.connect('file:/opt/xnlh/data/trading_log.db?mode=ro',uri=True,timeout=8)
+ try:
+  with sqlite3.connect(p) as dest:source.backup(dest,pages=256,progress=progress,sleep=0.05)
+ finally:source.close()
+ os.chmod(p,0o600)
+ return p
+def pack(p):
+ z=p.with_suffix(p.suffix+'.gz')
+ with open(p,'rb') as src,open(z,'xb') as raw:
+  with gzip.GzipFile(filename='',mode='wb',fileobj=raw,mtime=0) as dst:
+   for b in iter(lambda:src.read(1024*1024),b''):dst.write(b)
+ os.chmod(z,0o600)
+ return {'raw_path':str(p),'raw_bytes':p.stat().st_size,'raw_sha256':digest(p),'gzip_path':str(z),'gzip_bytes':z.stat().st_size,'gzip_sha256':digest(z)}
+def inspect(p):
+ c=sqlite3.connect(p.as_uri()+'?mode=ro&immutable=1',uri=True);c.row_factory=sqlite3.Row
+ try:
+  assert [x[0] for x in c.execute('PRAGMA integrity_check')]==['ok']
+  eq=dict(c.execute('SELECT * FROM equity ORDER BY rowid DESC LIMIT 1').fetchone())
+  positions=[dict(x) for x in c.execute('SELECT * FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots) ORDER BY symbol')]
+  state={x['key']:x['value'] for x in c.execute('SELECT key,value FROM shadow_state')}
+  risk={k:state.get(k) for k in ['peak_equity','kill_switch_stopped','kill_switch_reason','consecutive_losses','day_start_equity','daily_anchor_day','exposure_pct','capital','breadth_gate_state']}
+  pending={k:v for k,v in state.items() if any(x in k for x in ['entry_inflight_','sl_inflight_','pending_sl_cancel_','sl_cloid_','external_close_','external_reduction_','pending_external'])}
+  return {'checked_at_utc':utc(),'latest_equity':eq,'latest_position_batch':positions,'risk':risk,'pending_and_protection':pending,'trade_count':c.execute('SELECT COUNT(*) FROM trades').fetchone()[0]}
+ finally:c.close()
+def normalized_pending(pending):
+ out={}
+ for k,v in pending.items():
+  if k.startswith('external_close_pending_'):
+   v=json.loads(v);v.pop('last_query',None)
+  out[k]=v
+ return out
+def assert_baseline(actual,expected,fresh=True):
+ for k in ['equity','capital','positions']:assert actual['latest_equity'][k]==expected['latest_equity'][k],('equity drift',k,actual['latest_equity'],expected['latest_equity'])
+ assert actual['latest_equity']['positions']==0
+ pos=actual['latest_position_batch'];assert len(pos)==1 and pos[0]['symbol']=='__FLAT__' and pos[0]['size']==0 and pos[0]['notional']==0,('not flat',pos)
+ assert actual['risk']==expected['risk'],('risk drift',actual['risk'],expected['risk'])
+ assert actual['trade_count']==expected['trade_count'],('trade count drift',actual['trade_count'])
+ assert normalized_pending(actual['pending_and_protection'])==normalized_pending(expected['pending_and_protection']),('pending drift',actual['pending_and_protection'])
+ if fresh:
+  stamp=datetime.datetime.strptime(actual['latest_equity']['ts'],'%Y-%m-%d %H:%M:%S').replace(tzinfo=datetime.timezone.utc)
+  age=(datetime.datetime.now(datetime.timezone.utc)-stamp).total_seconds();assert 0<=age<=180,('stale equity',age)
+  assert abs((datetime.datetime.strptime(pos[0]['ts'],'%Y-%m-%d %H:%M:%S')-datetime.datetime.strptime(actual['latest_equity']['ts'],'%Y-%m-%d %H:%M:%S')).total_seconds())<=10
+
+def assert_after(actual,expected):
+ target=json.loads(json.dumps(expected))
+ target['trade_count']+=1
+ del target['pending_and_protection']['external_close_pending_KORU']
+ assert_baseline(actual,target)
+def recovered_trade(p):
+ c=sqlite3.connect(p.as_uri()+'?mode=ro&immutable=1',uri=True);c.row_factory=sqlite3.Row
+ try:
+  rows=[dict(x) for x in c.execute("SELECT * FROM trades WHERE symbol='KORU' AND exit_time='2026-11-02 05:51:54'")]
+  assert len(rows)==1,('expected exactly one recovered KORU close',rows)
+  row=rows[0]
+  assert row['exit_type']=='external_close',row
+  for name,value in [('entry_price',11.918),('exit_price',11.944),('pnl',0.610670634),('fee_total',0.052329366)]:
+   assert abs(row[name]-value)<1e-8,(name,row[name],value)
+  return row
+ finally:c.close()
+"""
+def remote(label,action,timeout=100):
+ script=COMMON+'\nMAN='+repr(MAN)+'\nBASE='+repr(BASE)+'\nFOLDER=Path('+repr(REMOTE_DIR)+')\nBACKUP=Path('+repr(BACKUP)+')\n'+action
+ start=time.monotonic()
+ try:
+  p=subprocess.run(SSH+['python3 -B -'],input=script,capture_output=True,text=True,timeout=timeout)
+  record={'label':label,'returncode':p.returncode,'elapsed_s':time.monotonic()-start,'stdout':p.stdout,'stderr':p.stderr}
+  (OUT/(label+'-transport.json')).write_text(json.dumps(record,ensure_ascii=False,indent=2)+'\n')
+  if p.returncode:raise RuntimeError(label+': '+p.stderr+' '+p.stdout)
+  data=json.loads(p.stdout)
+  (OUT/(label+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+  return data
+ except subprocess.TimeoutExpired:
+  (OUT/(label+'-transport.json')).write_text(json.dumps({'label':label,'returncode':None,'timeout_s':timeout,'elapsed_s':time.monotonic()-start},indent=2)+'\n')
+  raise
+
+def transfer(label,args,timeout=360):
+ start=time.monotonic()
+ try:
+  p=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
+  (OUT/(label+'.json')).write_text(json.dumps({'returncode':p.returncode,'elapsed_s':time.monotonic()-start,'stdout':p.stdout,'stderr':p.stderr},indent=2)+'\n')
+  if p.returncode:raise RuntimeError(label+': '+p.stderr)
+ except subprocess.TimeoutExpired:
+  (OUT/(label+'.json')).write_text(json.dumps({'returncode':None,'timeout_s':timeout},indent=2)+'\n');raise
+
+def fetch_snapshot(label,info):
+ z=OUT/Path(info['gzip_path']).name
+ transfer(label,SCP+['xnlh-aliyun:'+info['gzip_path'],str(z)])
+ assert z.stat().st_size==info['gzip_bytes'] and hashlib.sha256(z.read_bytes()).hexdigest()==info['gzip_sha256']
+ p=OUT/Path(info['raw_path']).name
+ with gzip.open(z,'rb') as src,open(p,'xb') as dst:
+  for b in iter(lambda:src.read(1024*1024),b''):dst.write(b)
+ assert p.stat().st_size==info['raw_bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==info['raw_sha256']
+ context={};exec(COMMON,context);result=context['inspect'](p)
+ if label=='download-after':
+  target=json.loads(json.dumps(BASE));target['trade_count']+=1;del target['pending_and_protection']['external_close_pending_KORU']
+  context['assert_baseline'](result,target,fresh=False)
+  result['recovered_trade']=context['recovered_trade'](p)
+ else:context['assert_baseline'](result,BASE,fresh=False)
+ (OUT/(label+'-verified.json')).write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+ return result
+
+approval=json.loads((OUT/'cutover-approval.json').read_text())
+assert approval['actor']=='user' and approval['message_exact']=='执行本批 real 部署'
+print('1/5: Refreshing authorized production backup and old-version guards',flush=True)
+assert hashlib.sha256((OUT/'xnlh-real').read_bytes()).hexdigest()==MAN['raw_sha256']
+assert hashlib.sha256((OUT/'xnlh-real.gz').read_bytes()).hexdigest()==MAN['gzip_sha256']
+p=subprocess.run(['git','diff',MAN['source_commit'],'--','quant-rs','quant/dashboard','quant-go','quant/tests'],cwd=ROOT,capture_output=True)
+assert p.returncode==0 and not p.stdout
+(OUT/'execution-authorization.json').write_text(json.dumps({'actor':'user','message_exact':approval['message_exact'],'recorded_at_utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'scope':'real only; dashboard and collector untouched','source_commit':MAN['source_commit']},ensure_ascii=False,indent=2)+'\n')
+pre=remote('before',r"""
+assert not TARGET.is_symlink() and TARGET.is_file()
+services=svcset();pid=services['xnlh-real']['MainPID']
+assert all(v['ActiveState']=='active' and v['SubState']=='running' for v in services.values()),services
+assert pid!='0' and digest(TARGET)==MAN['old_sha256'] and digest('/proc/'+pid+'/exe')==MAN['old_sha256']
+assert FOLDER.is_dir() and not FOLDER.is_symlink()
+p=snapshot(FOLDER,'before');state=inspect(p);assert_baseline(state,BASE)
+print(json.dumps({'utc':utc(),'services':services,'state':state,'backup':pack(p),'old_sha256':digest(TARGET),'running_sha256':digest('/proc/'+pid+'/exe'),'panel_sha256':digest('/opt/xnlh/quant/dashboard/static/js/panel.js'),'html_sha256':digest('/opt/xnlh/quant/dashboard/templates/terminal_v6.html')},ensure_ascii=False))
+""")
+print('2/5: Downloading the fresh backup and uploading only the real binary',flush=True)
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+ a=pool.submit(fetch_snapshot,'download-before',pre['backup'])
+ b=pool.submit(transfer,'upload-real',SCP+[str(OUT/'xnlh-real.gz'),'xnlh-aliyun:'+REMOTE_DIR+'/xnlh-real.gz'])
+ for f in [a,b]:f.result()
+print('3/5: Backing up old real, staging and switching the one service',flush=True)
+switch=remote('switch',r"""
+packed=FOLDER/'xnlh-real.gz'
+assert packed.is_file() and not packed.is_symlink()
+assert packed.stat().st_size==MAN['gzip_bytes'] and digest(packed)==MAN['gzip_sha256']
+raw=FOLDER/'xnlh-real'
+with gzip.open(packed,'rb') as src,open(raw,'xb') as dst:
+ total=0
+ for chunk in iter(lambda:src.read(1024*1024),b''):
+  total+=len(chunk);assert total<=MAN['raw_bytes'];dst.write(chunk)
+assert total==MAN['raw_bytes'] and digest(raw)==MAN['raw_sha256']
+services_before=svcset();pid=services_before['xnlh-real']['MainPID']
+assert services_before['xnlh-real']['ActiveState']=='active' and pid!='0'
+assert digest(TARGET)==MAN['old_sha256'] and digest('/proc/'+pid+'/exe')==MAN['old_sha256']
+p=snapshot(FOLDER,'cutover');state=inspect(p);assert_baseline(state,BASE)
+# Keep the old version once; never overwrite an existing rollback copy.
+exists=subprocess.run(['sudo','-n','test','-e',str(BACKUP/'bin/xnlh-real')]).returncode
+assert exists in [0,1]
+if exists==1:
+ command(['sudo','-n','install','-d','-m','0700',str(BACKUP)])
+ command(['sudo','-n','install','-d','-m','0700',str(BACKUP/'bin')])
+ command(['sudo','-n','install','-o','root','-g','root','-m','0755',str(TARGET),str(BACKUP/'bin/xnlh-real')])
+assert command(['sudo','-n','sha256sum',str(BACKUP/'bin/xnlh-real')]).split()[0]==MAN['old_sha256']
+stage=TARGET.parent/'.xnlh-real.stage-manual-close-d1cca80'
+assert not stage.exists()
+command(['sudo','-n','install','-o','root','-g','root','-m','0755',str(raw),str(stage)])
+assert digest(stage)==MAN['raw_sha256'] and stage.stat().st_uid==0 and stage.stat().st_gid==0 and stage.stat().st_mode&0o777==0o755
+assert stage.stat().st_dev==TARGET.parent.stat().st_dev
+# Recheck immediately before stop, even when an old backup already existed.
+pid=service('xnlh-real')['MainPID'];assert pid!='0' and digest('/proc/'+pid+'/exe')==MAN['old_sha256'] and digest(TARGET)==MAN['old_sha256']
+log=Path('/opt/xnlh/data/logs/trading.log');offset=log.stat().st_size;inode=log.stat().st_ino
+command(['sudo','-n','systemctl','stop','xnlh-real'],timeout=120)
+stopped=service('xnlh-real');assert stopped['ActiveState']=='inactive' and stopped['MainPID']=='0',stopped
+proc=subprocess.run(['pgrep','-x','xnlh-real'],capture_output=True,text=True);assert proc.returncode==1,('residual real process',proc.stdout)
+assert digest(TARGET)==MAN['old_sha256'] and digest(stage)==MAN['raw_sha256']
+command(['sudo','-n','mv','-T',str(stage),str(TARGET)])
+assert digest(TARGET)==MAN['raw_sha256']
+started_at=utc();command(['sudo','-n','systemctl','start','xnlh-real'],timeout=60)
+deadline=time.monotonic()+120
+while True:
+ current=service('xnlh-real');pid=current['MainPID']
+ if current['ActiveState']=='active' and current['SubState']=='running' and pid!='0':
+  assert digest('/proc/'+pid+'/exe')==MAN['raw_sha256']
+  with open(log,'r',encoding='utf-8',errors='replace') as f:
+   if log.stat().st_ino==inode:f.seek(offset)
+   else:f.seek(max(0,log.stat().st_size-1000000))
+   new_logs=f.read()
+  beats=[l for l in new_logs.splitlines() if '[Heartbeat]' in l]
+  if beats and 'bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85' in new_logs:break
+ if time.monotonic()>deadline:raise TimeoutError('new real service/heartbeat/hash validation timeout; no automatic rollback')
+ time.sleep(2)
+assert 'panic' not in new_logs.lower() and '[ERROR]' not in new_logs and 'Invalid nonce:' not in new_logs
+services_after=svcset()
+for name in ['xnlh-dashboard','xnlh-market-collector']:
+ for key in ['MainPID','NRestarts','ExecMainStartTimestamp','ActiveState','SubState']:assert services_after[name][key]==services_before[name][key],('other service drift',name,key)
+print(json.dumps({'utc':utc(),'started_at_utc':started_at,'services_before':services_before,'stopped':stopped,'services_after':services_after,'cutover_state':state,'backup_path':str(BACKUP/'bin/xnlh-real'),'running_sha256':digest('/proc/'+pid+'/exe'),'disk_sha256':digest(TARGET),'new_log_excerpt':new_logs[-35000:],'panel_sha256':digest('/opt/xnlh/quant/dashboard/static/js/panel.js'),'html_sha256':digest('/opt/xnlh/quant/dashboard/templates/terminal_v6.html')},ensure_ascii=False))
+""",timeout=260)
+print('4/5: Capturing and downloading the post-deployment backup',flush=True)
+post=remote('after',r"""
+time.sleep(35)
+services=svcset();pid=services['xnlh-real']['MainPID']
+assert services['xnlh-real']['ActiveState']=='active' and services['xnlh-real']['SubState']=='running' and pid!='0'
+assert digest(TARGET)==MAN['raw_sha256'] and digest('/proc/'+pid+'/exe')==MAN['raw_sha256']
+p=snapshot(FOLDER,'after');state=inspect(p);assert_after(state,BASE);trade=recovered_trade(p)
+lines=command(['tail','-n','100','/opt/xnlh/data/logs/trading.log']).splitlines()
+print(json.dumps({'utc':utc(),'services':services,'state':state,'backup':pack(p),'disk_sha256':digest(TARGET),'running_sha256':digest('/proc/'+pid+'/exe'),'recent_heartbeats':[l for l in lines if '[Heartbeat]' in l][-3:],'recovered_trade':trade,'recent_reconciliation':[l for l in lines if 'KORU' in l][-3:]},ensure_ascii=False))
+""",timeout=140)
+fetch_snapshot('download-after',post['backup'])
+assert post['services']['xnlh-real']['MainPID']==switch['services_after']['xnlh-real']['MainPID']
+assert post['services']['xnlh-real']['NRestarts']==switch['services_after']['xnlh-real']['NRestarts']=='0'
+for key in ['panel_sha256','html_sha256']:assert switch[key]==pre[key],key
+for name in ['xnlh-dashboard','xnlh-market-collector']:
+ for key in ['MainPID','NRestarts','ExecMainStartTimestamp','ActiveState','SubState']:assert post['services'][name][key]==pre['services'][name][key],(name,key)
+print('5/5: Cleaning only this release temporary directory; old real backup retained',flush=True)
+clean=remote('cleanup',r"""
+assert str(FOLDER.resolve())=='/tmp/xnlh-deploy-manual-close-d1cca80'
+expected={'preflight.db','preflight.db.gz','before.db','before.db.gz','cutover.db','after.db','after.db.gz','xnlh-real','xnlh-real.gz'}
+assert {p.name for p in FOLDER.iterdir()}==expected
+for p in FOLDER.iterdir():assert p.is_file() and not p.is_symlink();p.unlink()
+FOLDER.rmdir();assert not FOLDER.exists()
+assert not Path('/opt/xnlh/bin/.xnlh-real.stage-manual-close-d1cca80').exists()
+print(json.dumps({'utc':utc(),'status':'CLEAN','real':service('xnlh-real'),'backup_retained':str(BACKUP/'bin/xnlh-real')},ensure_ascii=False))
+""")
+print(json.dumps({'status':'deployed_verified','real_main_pid':post['services']['xnlh-real']['MainPID'],'new_sha256':MAN['raw_sha256'],'equity':post['state']['latest_equity'],'pending':list(post['state']['pending_and_protection']),'other_services_unchanged':True,'panel_files_unchanged':True,'remote_cleanup':clean['status']},ensure_ascii=False,indent=2),flush=True)

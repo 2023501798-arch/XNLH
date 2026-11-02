@@ -1,0 +1,218 @@
+{
+  "utc": "2026-11-02 11:12:41",
+  "services": {
+    "xnlh-real": {
+      "MainPID": "3068210",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-11-02 08:25:59 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "3059329",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-11-01 15:41:26 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "2976573",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Thu 2026-10-29 08:45:00 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "state": {
+    "checked_at_utc": "2026-11-02 11:12:41",
+    "latest_equity": {
+      "ts": "2026-11-02 11:12:38",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    "latest_position_batch": [
+      {
+        "id": 122101,
+        "ts": "2026-11-02 11:12:38",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 762.743071
+      }
+    ],
+    "risk": {
+      "peak_equity": "805.651642",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "consecutive_losses": "0",
+      "day_start_equity": "762.25447",
+      "daily_anchor_day": "2026-11-02",
+      "exposure_pct": "0",
+      "capital": "762.743071",
+      "breadth_gate_state": "{\"asof\":\"2026-11-02 06:00:00\",\"day\":\"2026-11-02\",\"n_elig\":70,\"b_now\":0.2571,\"b_ref_7d\":0.3857,\"drop_pp\":-12.9,\"new_trigger\":false,\"state\":\"OFF\",\"cycle\":null,\"needs_human\":false,\"reason\":null}"
+    },
+    "pending_and_protection": {
+      "external_close_pending_KORU": "{\"symbol\":\"KORU\",\"entry_time\":\"2026-11-02T05:00:01.875346619Z\",\"detected_at\":\"2026-11-02T05:51:55.875650464Z\",\"direction\":1,\"quantity\":25.5,\"entry_price\":11.918,\"stop_reference\":\"0x059bcef219f23251769edbf12df60bee\",\"last_query\":\"2026-11-02T11:12:35.703169251Z\",\"risk_streak_before\":0,\"risk_row_before\":28,\"risk_anchor_id\":\"TRD_AMD_20261030_192826\"}"
+    },
+    "trade_count": 28
+  },
+  "cadence": [
+    {
+      "ts": "2026-11-02 11:12:38",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:12:05",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:11:32",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:11:02",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:10:29",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:09:56",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:09:22",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:08:51",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    }
+  ],
+  "backup": {
+    "raw_path": "/tmp/xnlh-deploy-manual-close-d1cca80/preflight.db",
+    "raw_bytes": 26656768,
+    "raw_sha256": "b605652860d82121a5d4123228ff34826e7aa62e36907c452d6769598b1cc6af",
+    "gzip_path": "/tmp/xnlh-deploy-manual-close-d1cca80/preflight.db.gz",
+    "gzip_bytes": 4093460,
+    "gzip_sha256": "ba88b2157f4b0afa4653a4ba4b7f1cffe0fe1ac4aa7ab5e3615cc5a52c38ff03"
+  },
+  "old_sha256": "6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189",
+  "running_sha256": "6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189",
+  "old_bytes": 7611512,
+  "trading_log_tail": [
+    "2026-11-02 10:57:30 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 10:58:01 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793616912018 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated; revision=181 input_digest=26ab61630d6270c45b7f003290c77daf1c09218e7a10870d3e48644f4a6b5c4f; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=5a0b040311521c0a82c147896bc0eb00fa612207211ea3f6a25f2da249bf1927 window=1793613312018..1793616912018 collected_ms=1793616972204; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 10:58:04 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 10:58:04 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 10:58:34 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 10:58:35 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793616912018 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated; revision=181 input_digest=26ab61630d6270c45b7f003290c77daf1c09218e7a10870d3e48644f4a6b5c4f; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=5a0b040311521c0a82c147896bc0eb00fa612207211ea3f6a25f2da249bf1927 window=1793613312018..1793616912018 collected_ms=1793616972204; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 10:58:35 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 10:59:06 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793616912018 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated; revision=181 input_digest=26ab61630d6270c45b7f003290c77daf1c09218e7a10870d3e48644f4a6b5c4f; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=5a0b040311521c0a82c147896bc0eb00fa612207211ea3f6a25f2da249bf1927 window=1793613312018..1793616912018 collected_ms=1793616972204; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 10:59:09 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 10:59:09 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 10:59:39 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 10:59:40 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793616912018 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated; revision=181 input_digest=26ab61630d6270c45b7f003290c77daf1c09218e7a10870d3e48644f4a6b5c4f; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=5a0b040311521c0a82c147896bc0eb00fa612207211ea3f6a25f2da249bf1927 window=1793613312018..1793616912018 collected_ms=1793616972204; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 10:59:40 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:00:01 ",
+    "[Hourly Trigger] Hour boundary reached: 2026-11-02 11:00:01 (UTC). Syncing candles & evaluating entries.",
+    "2026-11-02 11:00:01 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-11-02 11:00:01 UTC ===",
+    "2026-11-02 11:00:02 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\"AMD\", \"CRWV\", \"KORU\", \"NBIS\", \"NET\"]",
+    "2026-11-02 11:00:02 [Entry] External close execution evidence pending; new entries blocked.",
+    "2026-11-02 11:00:11 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793616912018 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated; revision=181 input_digest=26ab61630d6270c45b7f003290c77daf1c09218e7a10870d3e48644f4a6b5c4f; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=5a0b040311521c0a82c147896bc0eb00fa612207211ea3f6a25f2da249bf1927 window=1793613312018..1793616912018 collected_ms=1793616972204; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:00:15 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:00:16 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:00:45 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:00:46 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793616912018 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated; revision=181 input_digest=26ab61630d6270c45b7f003290c77daf1c09218e7a10870d3e48644f4a6b5c4f; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: exit has no unique engine quantity evidence; external/legacy cost unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=5a0b040311521c0a82c147896bc0eb00fa612207211ea3f6a25f2da249bf1927 window=1793613312018..1793616912018 collected_ms=1793616972204; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:00:46 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:01:17 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:01:20 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:01:21 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:01:50 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:01:51 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:01:52 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:02:22 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:02:26 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:02:26 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:02:55 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:02:56 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:02:56 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:03:29 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:03:29 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:03:29 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:03:59 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:04:02 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:04:02 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:04:32 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:04:33 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:04:33 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:05:04 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:05:07 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:05:08 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:05:37 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:05:38 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:05:38 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:06:09 [Collector] source=userFillsByTime observed_ms=1793617212029 incomplete=false issues=0 (query traversal only); cost=unallocated: ambiguous same-millisecond fill ordering; revision=9 input_digest=cf36e24138bcd15904660c2a00c0bee84116d89d6c12cb8e77d12c1df2531f4c; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"ambiguous same-millisecond fill ordering\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:06:12 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:06:12 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:06:43 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:06:43 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:06:43 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:07:14 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:07:17 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:07:17 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:07:47 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:07:47 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:07:47 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:08:18 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:08:21 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:08:21 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:08:51 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:08:51 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:08:51 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:09:22 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:09:25 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:09:25 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:09:56 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:09:56 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:09:56 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:10:29 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:10:29 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:10:29 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:11:02 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:11:02 [Collector] source=userFunding observed_ms=1793617512030 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793388507014; revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_AMD_20261030_160000\" revision=10 input_digest=3072955118df92c39310681edd266bbfb564031e53d19cbeba7cf33d08e726da compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_AMD_20261030_192826\",\"decided_at_utc\":\"2026-10-30 19:28:26\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":0.611,\"gross_pnl\":0.6171099999999944,\"decision_fee\":0.05263900642,\"decision_net\":0.5644709935799944,\"allocated_opening_fee\":0.026468,\"allocated_closing_fee\":0.026415,\"fee_adjusted_pnl_excluding_funding\":0.5642269999999944,\"difference_from_decision\":-0.0002439935800000459,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:11:02 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:11:32 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793617812039 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793387433592; revision=8 input_digest=46a623e65d3c5f011c38ec56b85608219613fa094377fc47148e476c842d0466; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_NBIS_20261030_160000\" revision=8 input_digest=46a623e65d3c5f011c38ec56b85608219613fa094377fc47148e476c842d0466 compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_NBIS_20261030_191032\",\"decided_at_utc\":\"2026-10-30 19:10:32\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":2.0,\"gross_pnl\":0.7599999999999909,\"decision_fee\":0.05254256,\"decision_net\":0.7074574399999909,\"allocated_opening_fee\":0.026426,\"allocated_closing_fee\":0.02636,\"fee_adjusted_pnl_excluding_funding\":0.7072139999999909,\"difference_from_decision\":-0.00024343999999998367,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=22c85a5812bacbb340cb54db8d70674b9bd9b4d6888f767569f1237760271016 window=1793616912018..1793617812039 collected_ms=1793617872213; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:11:35 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:11:35 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:12:05 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:12:05 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793617812039 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793387433592; revision=8 input_digest=46a623e65d3c5f011c38ec56b85608219613fa094377fc47148e476c842d0466; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_NBIS_20261030_160000\" revision=8 input_digest=46a623e65d3c5f011c38ec56b85608219613fa094377fc47148e476c842d0466 compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_NBIS_20261030_191032\",\"decided_at_utc\":\"2026-10-30 19:10:32\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":2.0,\"gross_pnl\":0.7599999999999909,\"decision_fee\":0.05254256,\"decision_net\":0.7074574399999909,\"allocated_opening_fee\":0.026426,\"allocated_closing_fee\":0.02636,\"fee_adjusted_pnl_excluding_funding\":0.7072139999999909,\"difference_from_decision\":-0.00024343999999998367,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=22c85a5812bacbb340cb54db8d70674b9bd9b4d6888f767569f1237760271016 window=1793616912018..1793617812039 collected_ms=1793617872213; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:12:05 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:12:38 [Reconcile] External execution for KORU remains unknown: owned stop status unknown: unrecognized order status: reduceOnlyCanceled. No trade/streak update.",
+    "2026-11-02 11:12:38 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793617812039 incomplete=false issues=0 (query traversal only); cost=fees-only slices=1 through_ms=1793387433592; revision=8 input_digest=46a623e65d3c5f011c38ec56b85608219613fa094377fc47148e476c842d0466; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison lifecycle=\"TRD_NBIS_20261030_160000\" revision=8 input_digest=46a623e65d3c5f011c38ec56b85608219613fa094377fc47148e476c842d0466 compared=1 unavailable=0 loss_sign_changes=0 example={\"Compared\":{\"exit_trade_id\":\"TRD_NBIS_20261030_191032\",\"decided_at_utc\":\"2026-10-30 19:10:32\",\"parameter_hash\":\"bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\",\"risk_audit_version\":1,\"decision_cost_basis\":\"ConfiguredTakerFundingUnallocatedV1\",\"quantity\":2.0,\"gross_pnl\":0.7599999999999909,\"decision_fee\":0.05254256,\"decision_net\":0.7074574399999909,\"allocated_opening_fee\":0.026426,\"allocated_closing_fee\":0.02636,\"fee_adjusted_pnl_excluding_funding\":0.7072139999999909,\"difference_from_decision\":-0.00024343999999998367,\"loss_sign_changed\":false,\"transition\":{\"before\":0,\"after\":0,\"write\":\"Persisted\"},\"commit_mode\":\"LegacySeparateWrites\",\"decision_mode\":\"Immediate\",\"risk_store_matched_at_decision\":true,\"funding\":\"NotAttributed\",\"settlement\":\"Unproven\",\"risk_use\":\"Ineligible\"}}; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=22c85a5812bacbb340cb54db8d70674b9bd9b4d6888f767569f1237760271016 window=1793616912018..1793617812039 collected_ms=1793617872213; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+    "2026-11-02 11:12:39 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+  ],
+  "panel_sha256": "9fbae3aa1fefb859fc8dd98e3eefd977d193cd542c0238241835c9306c5697fc",
+  "html_sha256": "8d06b5a5349f69158d5127e24eaf839e0c853fb3899f6eb2afa3107208cdaba2"
+}
