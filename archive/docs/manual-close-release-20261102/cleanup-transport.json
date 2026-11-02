@@ -1,0 +1,7 @@
+{
+  "label": "cleanup",
+  "returncode": 0,
+  "elapsed_s": 5.151256470000021,
+  "stdout": "{\"utc\": \"2026-11-02 11:37:02\", \"status\": \"CLEAN\", \"real\": {\"MainPID\": \"3070170\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Mon 2026-11-02 11:35:16 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"backup_retained\": \"/opt/xnlh/backup/deploy-manual-close-20261102-d1cca80/bin/xnlh-real\"}\n",
+  "stderr": ""
+}

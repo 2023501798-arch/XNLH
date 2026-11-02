@@ -2,7 +2,7 @@
 
 ## 已批准与当前停止点
 
-user 明确“合入 部署”，候选198e444已快进合origin/main（24dcfbc→198e444）。生产 .backup 下载与本批临时目录清理另获“允许本批前后取副本核查并清理”。当前仅完成前基线只读副本核验；未上传二进制、未stage、未停服或替换，按AGENTS §3报备本清单后等待用户“执行本批 real 部署”。
+user 明确“合入 部署”，候选198e444已快进合origin/main（24dcfbc→198e444）。生产 .backup 下载与本批临时目录清理另获“允许本批前后取副本核查并清理”。user在本清单报备后明确“执行本批 real 部署”；已完成下方实际发布核验。下述前基线与固定清单保留为当时依据，不当作尚未执行的状态。
 
 ## 固定发布物
 
@@ -44,4 +44,17 @@ sudo -n mv -T /opt/xnlh/bin/.xnlh-real.rollback-manual-close-d1cca80 /opt/xnlh/b
 sudo -n systemctl start xnlh-real
 ```
 
-原始收据与脚本保存在 manual-close-release-20261102/；生产数据库副本与二进制只在scratch本地留存，不入Git。当前版本不是已部署结论。
+原始收据与脚本保存在 manual-close-release-20261102/；生产数据库副本与二进制只在scratch本地留存，不入Git。实际发布结果见下一节。
+
+
+## 实际发布完成收据
+
+- **批准**：user明确“执行本批 real 部署”，记录于 2026-11-02 11:33:47 UTC；原始回复尾部标点保留在 cutover-approval.json，不改变授权动作。副本下载/清理另已获准。
+- **停服与替换**：切换前运行/磁盘旧SHA均6cfdbae3…且账面FLAT0/资金762.743071、trades28/KORU未决1项。旧件备份并核验后，同目录stage新件；停服实测inactive/dead、MainPID0、无残余real进程，再mv -T原子替换。未强杀、未回滚。
+- **新进程**：2026-11-02 11:35:16 UTC启动，PID3070170；运行与磁盘SHA均0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad，active/running、NRestarts0；参数签名bd92ed9d…保持。独占锁、5标的、WS和初周期取数按新日志核实。
+- **真实自动补记**：引擎日志11:36:01确认KORU external execution inserted=true；后检副本trades28→29，交易ID EXT_KORU_20261102_050001，实际退出05:51:54、均价11.944、exit_type=external_close。external_close_pending_KORU清除，无新增在途键。只记一次，不是手工SQL补账。
+- **账本与资金**：该笔按现行配置费记net0.610670634、fee0.052329366；公开实际费用后的0.488601仍是另一口径，不把前者冒称实际净额。账户equity/capital仍762.743071、持仓0；peak805.651642、kill0、连亏0、day_start762.25447与GateOFF/B0.2571均保持，未二次扣款。
+- **下载验证**：before/after .backup本地下载、两层摘要与回环解压通过；后检只读副本复核29笔及唯一KORU记录、真实退出时间/均价/净额/费率、pending为空。原件和压缩包摘要见before.json、after.json，副本不入Git。
+- **连续运行与未动范围**：最终 2026-11-02 11:38:38 UTC 核查仍为同PID/运行磁盘同SHA/NRestarts0，连续心跳正常；本观察窗口未见panic/[ERROR]/Invalid nonce或KORU remains unknown。dashboard PID3059329、collector PID2976573及启动时间和面板JS/HTML摘要保持。本批未发布前端，既有日期时窗面板文件仍待另批发布。
+- **清理与回退**：2026-11-02 11:37:02 UTC本批/tmp目录清理实测CLEAN；stage不存在；旧real保留 /opt/xnlh/backup/deploy-manual-close-20261102-d1cca80/bin/xnlh-real，最终再次核验旧SHA6cfdbae3…。回退未执行，不回滚已补记财务记录。
+- **记录状态**：业务已合main@198e444；本发布记录在codex/T-DEP-20261102-manual-close分支待合。未重复运行纯文档全量门禁，未启用子代理。

@@ -1,0 +1,41 @@
+{
+  "utc": "2026-11-02 11:38:38",
+  "services": {
+    "xnlh-real": {
+      "MainPID": "3070170",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-11-02 11:35:16 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "3059329",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-11-01 15:41:26 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "2976573",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Thu 2026-10-29 08:45:00 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "running_sha256": "0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad",
+  "disk_sha256": "0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad",
+  "recent_heartbeats": [
+    "2026-11-02 11:36:31 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:37:05 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:37:36 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+    "2026-11-02 11:38:08 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+  ],
+  "recovered_close_log": [
+    "2026-11-02 11:36:01 [Reconcile] Confirmed external execution KORU at 11.9440; inserted=true"
+  ],
+  "errors_since_start": [],
+  "remote_temp_absent": true,
+  "old_backup_sha256": "6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189",
+  "other_services_and_panel_unchanged": true
+}

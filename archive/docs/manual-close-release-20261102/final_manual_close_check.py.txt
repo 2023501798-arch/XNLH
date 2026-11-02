@@ -1,0 +1,28 @@
+from pathlib import Path
+import ast,json,subprocess,time
+ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'scratch/manual-close-release'
+s=ast.parse((ROOT/'scratch/deploy_manual_close.py').read_text())
+COMMON=next(ast.literal_eval(n.value) for n in s.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='COMMON' for t in n.targets))
+MAN=json.loads((OUT/'manifest.json').read_text());SW=json.loads((OUT/'switch.json').read_text())
+script=COMMON+'\nMAN='+repr(MAN)+'\nSW='+repr(SW)+r"""
+services=svcset();real=services['xnlh-real'];pid=real['MainPID']
+assert real['ActiveState']=='active' and real['SubState']=='running' and real['NRestarts']=='0' and pid==SW['services_after']['xnlh-real']['MainPID'],services
+assert digest(TARGET)==digest('/proc/'+pid+'/exe')==MAN['raw_sha256']
+for name in ['xnlh-dashboard','xnlh-market-collector']:assert services[name]==SW['services_before'][name],(name,services[name])
+assert digest('/opt/xnlh/quant/dashboard/static/js/panel.js')==SW['panel_sha256']
+assert digest('/opt/xnlh/quant/dashboard/templates/terminal_v6.html')==SW['html_sha256']
+assert not Path(MAN['remote_dir']).exists()
+assert not TARGET.with_name('.xnlh-real.stage-manual-close-d1cca80').exists()
+assert command(['sudo','-n','sha256sum',MAN['backup_dir']+'/bin/xnlh-real']).split()[0]==MAN['old_sha256']
+lines=command(['tail','-n','200','/opt/xnlh/data/logs/trading.log']).splitlines()
+new=[l for l in lines if len(l)>=19 and l[:19]>=SW['started_at_utc'] and l[:4]=='2026']
+beats=[l for l in new if '[Heartbeat]' in l];assert len(beats)>=2,beats
+errors=[l for l in new if any(x in l.lower() for x in ['panic','[error]','invalid nonce:','koru remains unknown'])]
+assert not errors,errors
+print(json.dumps({'utc':utc(),'services':services,'running_sha256':digest('/proc/'+pid+'/exe'),'disk_sha256':digest(TARGET),'recent_heartbeats':beats[-4:],'recovered_close_log':[l for l in new if 'Confirmed external execution KORU' in l],'errors_since_start':errors,'remote_temp_absent':True,'old_backup_sha256':MAN['old_sha256'],'other_services_and_panel_unchanged':True},ensure_ascii=False))
+"""
+ssh=['ssh','-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun','python3 -B -']
+start=time.monotonic();p=subprocess.run(ssh,input=script,text=True,capture_output=True,timeout=80)
+(OUT/'final-check-transport.json').write_text(json.dumps({'returncode':p.returncode,'elapsed_s':time.monotonic()-start,'stdout':p.stdout,'stderr':p.stderr},ensure_ascii=False,indent=2)+'\n')
+assert p.returncode==0,p.stderr+p.stdout
+d=json.loads(p.stdout);(OUT/'final-check.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n');print(json.dumps(d,ensure_ascii=False,indent=2))

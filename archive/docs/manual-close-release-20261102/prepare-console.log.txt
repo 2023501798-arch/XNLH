@@ -1,0 +1,123 @@
+{
+  "utc": "2026-11-02 11:12:41",
+  "services": {
+    "xnlh-real": {
+      "MainPID": "3068210",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-11-02 08:25:59 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "3059329",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-11-01 15:41:26 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "2976573",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Thu 2026-10-29 08:45:00 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "state": {
+    "checked_at_utc": "2026-11-02 11:13:52",
+    "latest_equity": {
+      "ts": "2026-11-02 11:12:38",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    "latest_position_batch": [
+      {
+        "id": 122101,
+        "ts": "2026-11-02 11:12:38",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 762.743071
+      }
+    ],
+    "risk": {
+      "peak_equity": "805.651642",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "consecutive_losses": "0",
+      "day_start_equity": "762.25447",
+      "daily_anchor_day": "2026-11-02",
+      "exposure_pct": "0",
+      "capital": "762.743071",
+      "breadth_gate_state": "{\"asof\":\"2026-11-02 06:00:00\",\"day\":\"2026-11-02\",\"n_elig\":70,\"b_now\":0.2571,\"b_ref_7d\":0.3857,\"drop_pp\":-12.9,\"new_trigger\":false,\"state\":\"OFF\",\"cycle\":null,\"needs_human\":false,\"reason\":null}"
+    },
+    "pending_and_protection": {
+      "external_close_pending_KORU": "{\"symbol\":\"KORU\",\"entry_time\":\"2026-11-02T05:00:01.875346619Z\",\"detected_at\":\"2026-11-02T05:51:55.875650464Z\",\"direction\":1,\"quantity\":25.5,\"entry_price\":11.918,\"stop_reference\":\"0x059bcef219f23251769edbf12df60bee\",\"last_query\":\"2026-11-02T11:12:35.703169251Z\",\"risk_streak_before\":0,\"risk_row_before\":28,\"risk_anchor_id\":\"TRD_AMD_20261030_192826\"}"
+    },
+    "trade_count": 28
+  },
+  "cadence": [
+    {
+      "ts": "2026-11-02 11:12:38",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:12:05",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:11:32",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:11:02",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:10:29",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:09:56",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:09:22",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    },
+    {
+      "ts": "2026-11-02 11:08:51",
+      "equity": 762.743071,
+      "capital": 762.743071,
+      "positions": 0
+    }
+  ],
+  "old_sha256": "6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189",
+  "running_sha256": "6cfdbae3cae1289506c6574a1d23ad4773abf935e9a00ab8dd5a1e65d553e189",
+  "snapshot": {
+    "raw_path": "/tmp/xnlh-deploy-manual-close-d1cca80/preflight.db",
+    "raw_bytes": 26656768,
+    "raw_sha256": "b605652860d82121a5d4123228ff34826e7aa62e36907c452d6769598b1cc6af",
+    "gzip_path": "/tmp/xnlh-deploy-manual-close-d1cca80/preflight.db.gz",
+    "gzip_bytes": 4093460,
+    "gzip_sha256": "ba88b2157f4b0afa4653a4ba4b7f1cffe0fe1ac4aa7ab5e3615cc5a52c38ff03"
+  }
+}

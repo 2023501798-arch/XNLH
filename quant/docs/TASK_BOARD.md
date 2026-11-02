@@ -5,13 +5,13 @@
 
 ## 当前工作
 
-- T-FIX-20261102-MANUAL-CLOSE · codex · merged_main_198e444_pending_deploy_execution：用户要求将手动平仓计入记录，修复reduceOnlyCanceled阻断及已公布撤销终态解析，复用真实成交对账/原子入账/幂等链；不直接改生产账本，不把撤单当成交。基于origin/main@24dcfbc并保留待合发布记录964496e；本轮不连接生产、不启用子代理。真实HTTP与既有本地副本重放28→29、重启不重复，受影响Rust407项通过；[修复与费用口径](../../archive/docs/MANUAL_CLOSE_CODEX_20261102.md)，候选d1cca80重建后13/13、直接退出0、源码前后干净同SHA；user已批准合入部署，198e444已快进合main；新鲜副本确认762.743071/FLAT0/旧real6cfdbae3/KORU未决1项，精确清单已备，替换待报备后执行确认。[发布清单](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md)。
+- T-FIX-20261102-MANUAL-CLOSE · codex · production_deployed_verified_records_pending_merge：业务198e444已合main；11:35:16 UTC新real0f095a4a/PID3070170上线，原子替换/运行磁盘双SHA、前后副本与后续心跳核验通过。KORU真实人工平仓由引擎自动补记，trades28→29、pending清除、账户762.743071/FLAT0/风控保持，不重复扣款；配置净额0.610670634与实际费后0.488601分列。[修复](../../archive/docs/MANUAL_CLOSE_CODEX_20261102.md) / [实际发布收据](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md#实际发布完成收据)。本批只发布real，面板/采集器未动，暂存CLEAN/旧件保留；发布记录独立分支待合，无子代理。
 
-- T-REL-20261102-NONCE-ENTRY-CLOCK · codex · real_deployed_verified_frontend_pending：业务已合24dcfbc，联合13/13、Rust430通过；用户最终“执行 real 部署”，08:25:59 UTC新real 6cfdbae3/PID3068210上线，前后资金762.743071/FLAT0/风控与KORU未决1项保持、运行磁盘双SHA一致，08:35:12远端CLEAN、旧real回退保留。[实际收据](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md#real-only实际部署完成收据)。面板两件已合未发布，dashboard/collector未动；发布记录在独立分支待合。
+- T-REL-20261102-NONCE-ENTRY-CLOCK · codex · real_deployed_verified_frontend_pending：业务已合24dcfbc，联合13/13、Rust430通过；用户最终“执行 real 部署”，08:25:59 UTC新real 6cfdbae3/PID3068210上线，前后资金762.743071/FLAT0/风控与KORU未决1项保持、运行磁盘双SHA一致，08:35:12远端CLEAN、旧real回退保留。[实际收据](../../archive/docs/NONCE_ENTRY_CLOCK_RELEASE_CODEX_20261102.md#real-only实际部署完成收据)。面板两件已合未发布，dashboard/collector未动；该批发布记录已随198e444合入；real后续由本页手动平仓修复替代，面板仍待发。
 
 - T-FIX-20261102-SDK-NONCE · codex · production_real_deployed_verified：CAS nonce修复已随real 6cfdbae3/PID3068210上线；联合测试与发布证据见上方，不手动补单或重放信号。
 
-- T-FIX-20261102-ENTRY-CLOCK · codex · runtime_deployed_frontend_pending：防延续信号跨小时追单与刚闭合bar守卫已随real上线；面板日期时窗/闭合评估说明源码已合，尚未发布。已有持仓与未知订单保护保留；KORU reduceOnlyCanceled对账另为未决事实，未修复或补账。
+- T-FIX-20261102-ENTRY-CLOCK · codex · runtime_deployed_frontend_pending：防延续信号跨小时追单与刚闭合bar守卫已随real上线；面板日期时窗/闭合评估说明源码已合，尚未发布。已有持仓与未知订单保护保留；KORU后续已由本页手动平仓修复发布恢复入账；此处原时窗模型逻辑未再修改。
 
 - T-FIX-20261101-FRONTEND-PERFORMANCE · codex · full_gate_passed_pending_user_merge：请求共享/分组轮询、内容绘制、连接代次/报价范围、隐藏页与字体动效、WSGI 缓存并发已修；[交付与证据](../../archive/docs/FRONTEND_PERFORMANCE_FIX_CODEX_20261101.md)。受测 9f6b882，定向118通过、完整13/13（795通过/6跳过，直接退出0）；保留布局/壁纸与真实失败语义，未合入/部署/操作生产/启用子代理。
 

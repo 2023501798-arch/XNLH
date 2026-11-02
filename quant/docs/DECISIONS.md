@@ -4,6 +4,16 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261102-02-manual-close"></a>
+
+## [DEC-20261102-02] 手动平仓自动补记修复发布real（codex）
+
+- **背景**：KORU人工平仓后旧解析器不认识reduceOnlyCanceled，原止损已撤销却阻断真实成交核验，导致28笔账本漏记该笔。
+- **决策/批准**：user“合入 部署”批准业务合入198e444；本批副本另获“允许本批前后取副本核查并清理”；精确前基线和回退报备后，user“执行本批 real 部署”（2026-11-02 11:33:47 UTC留底）。仅替换/停启real，其他服务与前端不动。
+- **影响**：仅hl-client显式撤销终态与ReduceOnly解析调整，复用原有真实流水证明/事务/幂等，未直接改生产库；模型、阈值、固定费率即时风险政策不变。真实引擎自动补记KORU，29笔/未决清除；配置净额0.610670634不等于实际费后0.488601。
+- **验证**：新候选13/13、Rust407通过；切换前后副本均资金762.743071、FLAT0、peak805.651642/kill0/连亏0/GateOFF保持。运行/磁盘新SHA均0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad；实际KORU退出05:51:54/均价11.944只补一次，账户不再扣费。面板与采集器PID/启动时间未变。
+- **部署**：2026-11-02 11:35:16 UTC新PID3070170，后检至2026-11-02 11:38:38 UTC active/running/NRestarts0；2026-11-02 11:37:02 UTC暂存CLEAN。旧件回退 /opt/xnlh/backup/deploy-manual-close-20261102-d1cca80/bin/xnlh-real（6cfdbae3…），未自动或手动回滚。[完整收据](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md#实际发布完成收据)。本记录独立分支待合。
+
 <a id="decision-dec-20261102-01-real-nonce-entry-clock"></a>
 
 ## [DEC-20261102-01] nonce与突破入场修复仅发布real（codex）
