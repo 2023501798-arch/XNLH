@@ -5,9 +5,9 @@
 
 ## 当前工作
 
-- T-FIX-20261103-DASHBOARD-DATA · codex · targeted_passed_full_gate_pending：user明确“修复”，仅修账户重复历史查询、交易池重型统计、聚合等待与初始化刷新门闩；背景/视频/落雪/样式不动。已实现账户独立刷新、轻量池和WAL感知历史复用；定向与浏览器已验证，[交付与边界](../../archive/docs/DASHBOARD_DATA_FIX_CODEX_20261103.md)。使用既有本地副本与离线夹具，先写反例再实现，不启用子代理，不连接生产/读库/部署。候选分支codex/T-FIX-20261103-dashboard-data，基于origin/main@e1feecd并保留本人的前序调查材料。
+- T-FIX-20261103-DASHBOARD-DATA · codex · full_gate_passed_13_of_13_pending_user_merge：user明确“修复”，仅修账户重复历史查询、交易池重型统计、聚合等待与初始化刷新门闩；背景/视频/落雪/样式不动。已实现账户独立刷新、轻量池和WAL感知历史复用；定向与浏览器已验证，最终受测b1c39bd完整13/13（805通过/7跳过，直接退出0）；既有采集器SIGINT测试波动按报告保留，未冒称已修复，[交付与边界](../../archive/docs/DASHBOARD_DATA_FIX_CODEX_20261103.md)。使用既有本地副本与离线夹具，先写反例再实现，不启用子代理，不连接生产/读库/部署。候选分支codex/T-FIX-20261103-dashboard-data，基于origin/main@e1feecd并保留本人的前序调查材料。
 
-- T-AUD-20261102-DASHBOARD-STARTUP · codex · data_profiled_plan_ready_background_unchanged：user明确问题在数据，背景/视频/落雪/样式均不动。已用既有本地副本调用真实Flask/SQLite并核对有效账户路径：权益历史重复扫描、交易池全市场重复统计、fast聚合顺序等待和初始化门闩已定位；受控延迟证明账户已好仍被指标拖住。单轮本地耗时不当作线上时延；默认页数据中心已有隐藏跳过，未误判。下一批只优化数据查询复用/首屏优先级/持续刷新。[完整调查与数据修复计划](../../archive/docs/DASHBOARD_STARTUP_AUDIT_CODEX_20261102.md)。本轮业务源码零改动，无读生产库/凭据/下单/停启/部署，无子代理。
+- T-AUD-20261102-DASHBOARD-STARTUP · codex · completed_followup_in_T_FIX_20261103_DASHBOARD_DATA：user明确问题在数据，背景/视频/落雪/样式均不动。已用既有本地副本调用真实Flask/SQLite并核对有效账户路径：权益历史重复扫描、交易池全市场重复统计、fast聚合顺序等待和初始化门闩已定位；受控延迟证明账户已好仍被指标拖住。单轮本地耗时不当作线上时延；默认页数据中心已有隐藏跳过，未误判。下一批只优化数据查询复用/首屏优先级/持续刷新。[完整调查与数据修复计划](../../archive/docs/DASHBOARD_STARTUP_AUDIT_CODEX_20261102.md)。本轮业务源码零改动，无读生产库/凭据/下单/停启/部署，无子代理。
 
 - T-FIX-20261102-MANUAL-CLOSE · codex · production_deployed_verified_records_closed：业务198e444已合main；11:35:16 UTC新real0f095a4a/PID3070170上线，原子替换/运行磁盘双SHA、前后副本与后续心跳核验通过。KORU真实人工平仓由引擎自动补记，trades28→29、pending清除、账户762.743071/FLAT0/风控保持，不重复扣款；配置净额0.610670634与实际费后0.488601分列。[修复](../../archive/docs/MANUAL_CLOSE_CODEX_20261102.md) / [实际发布收据](../../archive/docs/MANUAL_CLOSE_RELEASE_CODEX_20261102.md#实际发布完成收据)。本批只发布real，面板/采集器未动，暂存CLEAN/旧件保留；发布记录由user本轮明确“合入”批准归集主干；本批收尾，未启用子代理。
 

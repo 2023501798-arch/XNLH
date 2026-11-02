@@ -29,3 +29,13 @@
 [数据修复材料](dashboard-startup-20261102/data-fix/)含反例、定向输出、回放原文和摘要；前序完整调查在[启动调查](DASHBOARD_STARTUP_AUDIT_CODEX_20261102.md)。临时执行脚本归档原文后删除，数据库副本只留本地，不入库。
 
 若后续获批发布，生产需要更新Flask app.py和共享panel.js；当前HTML/视频无需替换，也无需重启Rust或采集器。共享JS基于当前主干，包含此前已合未发的时窗说明，实际发布时仍须核对该已有差异。本轮没有合入、生产读库、上传、重启、下单或部署授权。
+
+
+## 最终完整检查与候选收口
+
+- 最终受测提交b1c39bd，业务实现be1aedd未再扩改；自动收据确认执行前后该提交一致且工作树无修改。
+- 第四轮完整检查13/13 PASS，直接捕获proc_returncode=0；TESTS 805 passed / 7 skipped。第三轮原12/13与第四轮13/13全部保留，源JSON/输出字节和SHA不改写。
+- 命令为既有code_check.py --full --report-dir scratch/dashboard-data-full；XNLH_DATA_DIR指向本批既有本地私有副本，BASELINE_DATA_DIR显式指向此前封存并经原manifest校验的combined-input/baseline。最后一轮另通过PYTEST_ADDOPTS保存JUnit XML用于诊断，不跳测试、不放宽判定。
+- 最终收据：[full-gate-attempt-4.json](dashboard-startup-20261102/data-fix/full-gate-attempt-4.json)；完整日志原字节封装：[full-gate-output-4.json](dashboard-startup-20261102/data-fix/full-gate-output-4.json)；[JUnit摘要与跳过原因](dashboard-startup-20261102/data-fix/final-junit-summary.json)；[资金函数/背景同源复核](dashboard-startup-20261102/data-fix/semantic-review.json)。
+- 采集器SIGINT停止测试曾在第一/第三轮并发完整检查失败，孤立重跑及第四轮完整检查通过；未取得前两次失败的完整堆栈，原因尚未确定，不把它宣称为已修复的生产问题。本批未改采集器或它的停止断言；该波动作为验证限制留档，不扩成本批面板修复。
+- 待合候选分支codex/T-FIX-20261103-dashboard-data。本轮未合入main、未连接生产/读生产库/读取凭据/上传/重启/部署，未启用子代理。当前worktree保留用于待合候选复核，合入后再注销。
