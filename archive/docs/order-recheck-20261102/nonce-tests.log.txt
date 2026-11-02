@@ -1,0 +1,19 @@
+   Compiling chrono v0.4.45
+   Compiling uuid v1.26.1
+   Compiling ethers-core v2.0.14
+   Compiling ethers-signers v2.0.14
+   Compiling hyperliquid_rust_sdk v0.6.0 (/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant-rs/vendor/hyperliquid_rust_sdk)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.34s
+     Running unittests src/lib.rs (/home/man_shan_ji/.cargo_target_cache/xnlh-entry-clock-20261102/debug/deps/hyperliquid_rust_sdk-71c44db98f49f2c6)
+
+running 7 tests
+test helpers::nonce_tests::backward_clock_never_reuses_or_rewinds_nonce ... ok
+test helpers::nonce_tests::gap_shorter_than_old_five_minute_threshold_is_also_current ... ok
+test helpers::nonce_tests::idle_first_call_returns_current_nonce ... ok
+test helpers::nonce_tests::exhausted_counter_rejects_without_wrapping ... ok
+test helpers::nonce_tests::same_millisecond_calls_are_strictly_increasing ... ok
+test helpers::nonce_tests::real_next_nonce_entrypoint_is_current_and_unique ... ok
+test helpers::nonce_tests::concurrent_callers_reserve_unique_nonces ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.01s
+

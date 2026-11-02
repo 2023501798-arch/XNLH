@@ -1,0 +1,112 @@
+   Compiling quant-core v1.0.0 (/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant-rs/crates/quant-core)
+   Compiling hyperliquid_rust_sdk v0.6.0 (/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant-rs/vendor/hyperliquid_rust_sdk)
+   Compiling signal-builder v1.0.0 (/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant-rs/crates/signal-builder)
+   Compiling sltp-engine v1.0.0 (/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant-rs/crates/sltp-engine)
+   Compiling hl-client v1.0.0 (/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant-rs/crates/hl-client)
+   Compiling xnlh-real v1.0.0 (/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary/quant-rs/bins/xnlh-real)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.95s
+     Running unittests src/main.rs (/home/man_shan_ji/.cargo_target_cache/xnlh-entry-clock-20261102/debug/deps/xnlh_real-5f6b42ad53ecda1c)
+
+running 3 tests
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2 pool symbol(s): 2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+{"2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+SNDK", "SPCX"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2 pool symbol(s): {"SPCX2026-11-02 12:37:07 [Entry] Signal for KORU BLOCKED | Reason: Signal candle is not the immediately closed hour
+", 2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+"SNDK"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2 pool symbol(s): {"2026-11-02 12:37:07 [Entry] SIGNAL DETECTED [dual_mode_1h]: Buy KORU | Qty: 3.88 | Price: $103.0000 | Reason: momentum_breakout_long
+SNDK", "SPCX"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2026-11-02 12:37:07 [Entry] Order placement error for KORU: 2026-11-02 12:37:07 [Entry] SIGNAL DETECTED [dual_mode_1h]: Buy KORU | Qty: 3.88 | Price: $103.0000 | Reason: momentum_breakout_long
+Invalid nonce: nonce too low.
+2026-11-02 12:37:07 [Entry] Order placement error for 2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+KORU: response timed out2026-11-02 12:37:07 [Entry] Signal for KORU BLOCKED | Reason: Hold continuation is not a new breakout
+.
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [EntryReconcile] Order NotFound for KORU cloid 0xc24040aabc299f55622059d48c494632. Retaining inflight entry until terminal proof is found.
+2026-11-02 12:37:07 [Entry] Signal for KORU BLOCKED | Reason: Pending fill lock active (awaiting confirmation)
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [EntryReconcile] Order filled for KORU cloid 0xc24040aabc299f55622059d48c494632: qty 1 @ 103.0000 (oid=1234)
+2026-11-02 12:37:07 [SL-Guard] Exchange-side SL armed for KORU: trigger 100.6970 qty 1.0000
+2026-11-02 12:37:07 [Entry] Signal for KORU HOLDING | Reason: Already holding position
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"test engine::tests::test_entry_clock_late_confirmation_keeps_original_order_and_stop ... okSNDK"
+, "SPCX"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2026-11-02 12:37:07 [Entry] Signal for KORU BLOCKED | Reason: Signal candle is not the immediately closed hour
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"SNDK", "SPCX"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2026-11-02 12:37:07 [Entry] SIGNAL DETECTED [dual_mode_1h]: Sell KORU | Qty: 4.21 | Price: $95.0000 | Reason: momentum_breakout_short
+2026-11-02 12:37:07 [Entry] Order placement error for KORU: Invalid nonce: nonce too low.
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Entry] Signal for KORU BLOCKED | Reason: Hold continuation is not a new breakout
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"SNDK", "SPCX"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2026-11-02 12:37:07 [Entry] Signal for KORU BLOCKED | Reason: Signal candle is not the immediately closed hour
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+test engine::tests::test_entry_clock_old_and_forming_trigger_bars_cannot_open ... ok
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"SPCX", "SNDK"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2026-11-02 12:37:07 [Entry] SIGNAL DETECTED [dual_mode_1h]: Buy XYZ-ARM | Qty: 3.88 | Price: $103.0000 | Reason: momentum_breakout_long
+2026-11-02 12:37:07 [Entry] Order placement error for XYZ-ARM: Invalid nonce: nonce too low.
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Entry] Signal for XYZ-ARM BLOCKED | Reason: Hold continuation is not a new breakout
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"SPCX", "SNDK"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2026-11-02 12:37:07 [Entry] SIGNAL DETECTED [dual_mode_1h]: Sell XYZ-ARM | Qty: 4.21 | Price: $95.0000 | Reason: momentum_breakout_short
+2026-11-02 12:37:07 [Entry] Order placement error for XYZ-ARM: Invalid nonce: nonce too low.
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Entry] Signal for XYZ-ARM BLOCKED | Reason: Hold continuation is not a new breakout
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"SNDK", "SPCX"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2026-11-02 12:37:07 [Entry] SIGNAL DETECTED [dual_mode_1h]: Buy XYZ-ARM | Qty: 3.88 | Price: $103.0000 | Reason: momentum_breakout_long
+2026-11-02 12:37:07 [Entry] Order placement error for XYZ-ARM: Invalid nonce: nonce too low.
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Entry] Signal for XYZ-ARM BLOCKED | Reason: Hold continuation is not a new breakout
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-11-02 12:37:07 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-11-02 12:37:07 [Engine] 方向范围: 双向 (多 + 空)
+2026-11-02 12:37:07 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"SNDK", "SPCX"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-11-02 12:37:07 [Engine] Initial account equity: $1000.00
+2026-11-02 12:37:07 [Entry] SIGNAL DETECTED [dual_mode_1h]: Sell XYZ-ARM | Qty: 4.21 | Price: $95.0000 | Reason: momentum_breakout_short
+2026-11-02 12:37:07 [Entry] Order placement error for XYZ-ARM: Invalid nonce: nonce too low.
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+2026-11-02 12:37:07 [Entry] Signal for XYZ-ARM BLOCKED | Reason: Hold continuation is not a new breakout
+2026-11-02 12:37:07 [Signal] Persisted 1 signal records to trading_log.db
+test engine::tests::test_entry_clock_rejected_trigger_never_opens_on_next_hour_hold ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.16s
+

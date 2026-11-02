@@ -1,0 +1,61 @@
+from pathlib import Path
+import subprocess,time,json
+OUT=Path(__file__).resolve().parent
+REMOTE=r"""
+from pathlib import Path
+import subprocess,hashlib,json,datetime,gzip,re,collections
+now=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+def command(args):
+ p=subprocess.run(args,text=True,capture_output=True,timeout=20)
+ assert p.returncode==0,(args,p.stderr)
+ return p.stdout.strip()
+def sha(p):
+ h=hashlib.sha256()
+ with open(p,'rb') as f:
+  for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+ return h.hexdigest()
+units={}
+for name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:
+ text=command(['systemctl','show',name,'-p','MainPID','-p','ActiveState','-p','SubState','-p','NRestarts','-p','ExecMainStartTimestamp'])
+ units[name]=dict(l.split('=',1) for l in text.splitlines() if '=' in l)
+pid=units['xnlh-real']['MainPID'];assert pid!='0'
+patterns={
+ 'nonce':re.compile(r'invalid nonce|nonce.*(invalid|error|expired|too (?:old|low|high))|nonce.*429',re.I),
+ 'entry_attempt':re.compile(r'\[Entry\]|\[EntryReconcile\]|\[E01|\bplace_order\b|\bplacing order\b|\bopening (?:long|short)\b',re.I),
+ 'rejection':re.compile(r'reject|order.*(?:fail|error)|failed.*(?:order|entry)|error.*(?:order|entry)|insufficient|minimum.*(?:notional|size)|invalid.*(?:price|size)|IOC.*(?:cancel|fail)|not immediately',re.I),
+ 'rate_limit':re.compile(r'\b429\b|rate.?limit|too many requests',re.I),
+ 'execution':re.compile(r'\[Trade\]|\[Fill\]|entry.*filled|opened.*(?:position|long|short)|(?:position|entry).*opened|(?:confirmed|executed).*entry',re.I),
+ 'error':re.compile(r'panic|\[ERROR\]|\bCRITICAL\b',re.I),
+ 'heartbeat':re.compile(r'\[Heartbeat\]'),
+ 'signal':re.compile(r'\[Signal\]|\[Breakout\]|fresh.trigger|stale.*bar|closed.bar|signal.*(?:long|short|trigger)',re.I)}
+results={k:[] for k in patterns};files=[]
+for path in sorted(Path('/opt/xnlh/data/logs').glob('trading.log*')):
+ if not path.is_file():continue
+ st=path.stat();files.append({'path':str(path),'bytes':st.st_size,'mtime_utc':datetime.datetime.fromtimestamp(st.st_mtime,datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')})
+ # Bound older rotations; active file is always checked. No databases or credentials are opened.
+ if path.name!='trading.log' and st.st_mtime<datetime.datetime(2026,11,2,tzinfo=datetime.timezone.utc).timestamp():continue
+ opener=gzip.open if path.suffix=='.gz' else open
+ last_time=''
+ with opener(path,'rt',encoding='utf-8',errors='replace') as stream:
+  for num,line in enumerate(stream,1):
+   line=line.rstrip('\r\n');match=re.match(r'^(2026-\d{2}-\d{2} \d{2}:\d{2}:\d{2})',line)
+   if match:last_time=match.group(1)
+   if not last_time.startswith('2026-11-02'):continue
+   for kind,pattern in patterns.items():
+    if pattern.search(line):results[kind].append({'ts':last_time,'explicit_timestamp':bool(match),'file':path.name,'line':num,'text':line[:5000]})
+for value in results.values():value.sort(key=lambda x:(x['ts'],x['file'],x['line']))
+intervals={'whole_day':('2026-11-02 00:00:00',now),'after_nonce_release':('2026-11-02 08:25:59',now),'current_real':(units['xnlh-real']['ExecMainStartTimestamp'],now)}
+counts={}
+for label,start in [('whole_day','2026-11-02 00:00:00'),('after_nonce_release','2026-11-02 08:25:59'),('after_manual_release','2026-11-02 11:35:16')]:
+ counts[label]={k:sum(e['ts']>=start for e in value) for k,value in results.items()}
+out={'observed_at_utc':now,'services':units,'running_sha256':sha('/proc/'+pid+'/exe'),'disk_sha256':sha('/opt/xnlh/bin/xnlh-real'),'clock':command(['timedatectl','show','-p','Timezone','-p','NTPSynchronized']),'files':files,'counts':counts,'events':{k:(v if k in ['nonce','rejection','execution','error'] else v[-50:]) for k,v in results.items()},'scope':'read-only service, process binary and trading log; no DB/env/orders'}
+print(json.dumps(out,ensure_ascii=False))
+"""
+ssh=['ssh','-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p','xnlh-aliyun','python3 -B -']
+start=time.monotonic();p=subprocess.run(ssh,input=REMOTE,capture_output=True,text=True,timeout=110)
+(OUT/'runtime-transport.json').write_text(json.dumps({'returncode':p.returncode,'elapsed_s':time.monotonic()-start,'stdout':p.stdout,'stderr':p.stderr},ensure_ascii=False,indent=2)+'\n')
+assert p.returncode==0,p.stderr+p.stdout
+d=json.loads(p.stdout);(OUT/'runtime.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps({k:d[k] for k in ['observed_at_utc','services','running_sha256','disk_sha256','clock','files','counts']},ensure_ascii=False,indent=2))
+for k in ['nonce','rejection','execution','error']:
+ print(k+'\n'+'\n'.join(e['ts']+' '+e['text'] for e in d['events'][k][-25:]))

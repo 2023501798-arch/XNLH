@@ -1,0 +1,19 @@
+{
+  "observed_at_utc": "2026-11-02 12:32:53",
+  "production_binary_verified": true,
+  "ntp_synchronized": true,
+  "entry_submissions_today": 2,
+  "entry_rejections_today": 1,
+  "entry_fills_today": 1,
+  "new_entry_submissions_after_nonce_release": 0,
+  "nonce_errors_after_release": 0,
+  "rejections_after_release": 0,
+  "rate_limit_logs_after_release": 0,
+  "last_unknown_guard_log_utc": "2026-11-02 11:35:28",
+  "last_signal_persistence_log_utc": "2026-11-02 12:00:03",
+  "latest_heartbeat": "2026-11-02 12:32:44 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+  "offline_nonce_tests_passed": 7,
+  "offline_entry_clock_tests_passed": 3,
+  "verdict": "same nonce defect not observed after release; actual new-entry execution since release has not occurred and is not live-validated",
+  "scope": "read-only logs/services/binary; no production DB/env read, writes, test orders or subagents"
+}

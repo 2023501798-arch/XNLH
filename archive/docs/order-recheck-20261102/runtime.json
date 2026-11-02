@@ -1,0 +1,799 @@
+{
+  "observed_at_utc": "2026-11-02 12:32:53",
+  "services": {
+    "xnlh-real": {
+      "MainPID": "3070170",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-11-02 11:35:16 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "3059329",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-11-01 15:41:26 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "2976573",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Thu 2026-10-29 08:45:00 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "running_sha256": "0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad",
+  "disk_sha256": "0f095a4ae237c1b502a08ef2b3510c7bda9e3d96c9c63ed7084b450b20da24ad",
+  "clock": "Timezone=Etc/UTC\nNTPSynchronized=yes",
+  "files": [
+    {
+      "path": "/opt/xnlh/data/logs/trading.log",
+      "bytes": 4325539,
+      "mtime_utc": "2026-11-02 12:32:44"
+    },
+    {
+      "path": "/opt/xnlh/data/logs/trading.log.1",
+      "bytes": 16425345,
+      "mtime_utc": "2026-11-01 00:00:02"
+    },
+    {
+      "path": "/opt/xnlh/data/logs/trading.log.2.gz",
+      "bytes": 144766,
+      "mtime_utc": "2026-10-25 00:00:02"
+    },
+    {
+      "path": "/opt/xnlh/data/logs/trading.log.3.gz",
+      "bytes": 92337,
+      "mtime_utc": "2026-10-18 00:00:01"
+    },
+    {
+      "path": "/opt/xnlh/data/logs/trading.log.4.gz",
+      "bytes": 64794,
+      "mtime_utc": "2026-10-11 00:00:00"
+    }
+  ],
+  "counts": {
+    "whole_day": {
+      "nonce": 1,
+      "entry_attempt": 12,
+      "rejection": 10,
+      "rate_limit": 16,
+      "execution": 1,
+      "error": 0,
+      "heartbeat": 1398,
+      "signal": 9
+    },
+    "after_nonce_release": {
+      "nonce": 0,
+      "entry_attempt": 5,
+      "rejection": 0,
+      "rate_limit": 0,
+      "execution": 0,
+      "error": 0,
+      "heartbeat": 460,
+      "signal": 1
+    },
+    "after_manual_release": {
+      "nonce": 0,
+      "entry_attempt": 1,
+      "rejection": 0,
+      "rate_limit": 0,
+      "execution": 0,
+      "error": 0,
+      "heartbeat": 108,
+      "signal": 1
+    }
+  },
+  "events": {
+    "nonce": [
+      {
+        "ts": "2026-11-02 04:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6457,
+        "text": "2026-11-02 04:00:02 [Entry] Order placement error for KORU: Hyperliquid rejected order for KORU: Invalid nonce: nonce too low 1793388506457 < 1793419322415."
+      }
+    ],
+    "entry_attempt": [
+      {
+        "ts": "2026-11-02 04:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6456,
+        "text": "2026-11-02 04:00:02 [Entry] SIGNAL DETECTED [dual_mode_1h]: Buy KORU | Qty: 25.8 | Price: $11.7825 | Reason: momentum_breakout_long"
+      },
+      {
+        "ts": "2026-11-02 04:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6457,
+        "text": "2026-11-02 04:00:02 [Entry] Order placement error for KORU: Hyperliquid rejected order for KORU: Invalid nonce: nonce too low 1793388506457 < 1793419322415."
+      },
+      {
+        "ts": "2026-11-02 05:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6687,
+        "text": "2026-11-02 05:00:02 [Entry] SIGNAL DETECTED [dual_mode_1h]: Buy KORU | Qty: 25.5 | Price: $11.9135 | Reason: momentum_breakout_long"
+      },
+      {
+        "ts": "2026-11-02 05:00:03",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6688,
+        "text": "2026-11-02 05:00:03 [Entry] Order placed and filled for KORU: qty 25.5 @ 11.9180"
+      },
+      {
+        "ts": "2026-11-02 06:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6968,
+        "text": "2026-11-02 06:00:02 [Entry] External close execution evidence pending; new entries blocked."
+      },
+      {
+        "ts": "2026-11-02 07:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 7306,
+        "text": "2026-11-02 07:00:02 [Entry] External close execution evidence pending; new entries blocked."
+      },
+      {
+        "ts": "2026-11-02 08:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 7647,
+        "text": "2026-11-02 08:00:02 [Entry] External close execution evidence pending; new entries blocked."
+      },
+      {
+        "ts": "2026-11-02 08:26:11",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 7820,
+        "text": "2026-11-02 08:26:11 [Entry] External close execution evidence pending; new entries blocked."
+      },
+      {
+        "ts": "2026-11-02 09:00:03",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 8012,
+        "text": "2026-11-02 09:00:03 [Entry] External close execution evidence pending; new entries blocked."
+      },
+      {
+        "ts": "2026-11-02 10:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 8353,
+        "text": "2026-11-02 10:00:02 [Entry] External close execution evidence pending; new entries blocked."
+      },
+      {
+        "ts": "2026-11-02 11:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 8691,
+        "text": "2026-11-02 11:00:02 [Entry] External close execution evidence pending; new entries blocked."
+      },
+      {
+        "ts": "2026-11-02 11:35:28",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 8921,
+        "text": "2026-11-02 11:35:28 [Entry] External close execution evidence pending; new entries blocked."
+      }
+    ],
+    "rejection": [
+      {
+        "ts": "2026-11-02 04:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6457,
+        "text": "2026-11-02 04:00:02 [Entry] Order placement error for KORU: Hyperliquid rejected order for KORU: Invalid nonce: nonce too low 1793388506457 < 1793419322415."
+      },
+      {
+        "ts": "2026-11-02 05:07:57",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6720,
+        "text": "2026-11-02 05:07:57 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:07:59",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6724,
+        "text": "2026-11-02 05:07:59 [SL-Guard] Warning: Failed to query open orders for SL alive verification: rate limited: frontendOpenOrders shared rate-limit cooldown active. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:21:58",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6778,
+        "text": "2026-11-02 05:21:58 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:22:01",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6782,
+        "text": "2026-11-02 05:22:01 [SL-Guard] Warning: Failed to query open orders for SL alive verification: rate limited: frontendOpenOrders shared rate-limit cooldown active. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:26:57",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6806,
+        "text": "2026-11-02 05:26:57 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:27:00",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6809,
+        "text": "2026-11-02 05:27:00 [SL-Guard] Warning: Failed to query open orders for SL alive verification: rate limited: frontendOpenOrders shared rate-limit cooldown active. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:30:51",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6828,
+        "text": "2026-11-02 05:30:51 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:30:51",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6830,
+        "text": "2026-11-02 05:30:51 [SL-Guard] Warning: Failed to query open orders for SL alive verification: rate limited: frontendOpenOrders shared rate-limit cooldown active. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:30:58",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6836,
+        "text": "2026-11-02 05:30:58 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      }
+    ],
+    "rate_limit": [
+      {
+        "ts": "2026-11-02 05:07:45",
+        "explicit_timestamp": false,
+        "file": "trading.log",
+        "line": 6719,
+        "text": "[HL Client] [T-OBS-21] 429 rate limited — short-circuit immediately without sleep"
+      },
+      {
+        "ts": "2026-11-02 05:07:57",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6720,
+        "text": "2026-11-02 05:07:57 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:07:59",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6724,
+        "text": "2026-11-02 05:07:59 [SL-Guard] Warning: Failed to query open orders for SL alive verification: rate limited: frontendOpenOrders shared rate-limit cooldown active. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:21:32",
+        "explicit_timestamp": false,
+        "file": "trading.log",
+        "line": 6777,
+        "text": "[HL Client] [T-OBS-21] 429 rate limited — short-circuit immediately without sleep"
+      },
+      {
+        "ts": "2026-11-02 05:21:58",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6778,
+        "text": "2026-11-02 05:21:58 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:22:01",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6782,
+        "text": "2026-11-02 05:22:01 [SL-Guard] Warning: Failed to query open orders for SL alive verification: rate limited: frontendOpenOrders shared rate-limit cooldown active. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:26:42",
+        "explicit_timestamp": false,
+        "file": "trading.log",
+        "line": 6805,
+        "text": "[HL Client] [T-OBS-21] 429 rate limited — short-circuit immediately without sleep"
+      },
+      {
+        "ts": "2026-11-02 05:26:57",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6806,
+        "text": "2026-11-02 05:26:57 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:27:00",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6809,
+        "text": "2026-11-02 05:27:00 [SL-Guard] Warning: Failed to query open orders for SL alive verification: rate limited: frontendOpenOrders shared rate-limit cooldown active. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:30:44",
+        "explicit_timestamp": false,
+        "file": "trading.log",
+        "line": 6827,
+        "text": "[HL Client] [T-OBS-21] 429 rate limited — short-circuit immediately without sleep"
+      },
+      {
+        "ts": "2026-11-02 05:30:51",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6828,
+        "text": "2026-11-02 05:30:51 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:30:51",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6830,
+        "text": "2026-11-02 05:30:51 [SL-Guard] Warning: Failed to query open orders for SL alive verification: rate limited: frontendOpenOrders shared rate-limit cooldown active. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      },
+      {
+        "ts": "2026-11-02 05:30:51",
+        "explicit_timestamp": false,
+        "file": "trading.log",
+        "line": 6832,
+        "text": "[HL Client] [T-OBS-21] 429 rate limited — short-circuit immediately without sleep"
+      },
+      {
+        "ts": "2026-11-02 05:30:51",
+        "explicit_timestamp": false,
+        "file": "trading.log",
+        "line": 6833,
+        "text": "[Positions] WARN: clearinghouseState (dex=None) 429 rate limited (1/2)"
+      },
+      {
+        "ts": "2026-11-02 05:30:58",
+        "explicit_timestamp": false,
+        "file": "trading.log",
+        "line": 6835,
+        "text": "[HL Client] [T-OBS-21] 429 rate limited — short-circuit immediately without sleep"
+      },
+      {
+        "ts": "2026-11-02 05:30:58",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6836,
+        "text": "2026-11-02 05:30:58 [SL-Guard] Warning: Failed to query open orders for SL alive verification: frontendOpenOrders scan stopped on rate limit. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming."
+      }
+    ],
+    "execution": [
+      {
+        "ts": "2026-11-02 05:00:03",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6688,
+        "text": "2026-11-02 05:00:03 [Entry] Order placed and filled for KORU: qty 25.5 @ 11.9180"
+      }
+    ],
+    "error": [],
+    "heartbeat": [
+      {
+        "ts": "2026-11-02 12:06:28",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9044,
+        "text": "2026-11-02 12:06:28 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:07:00",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9046,
+        "text": "2026-11-02 12:07:00 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:07:32",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9048,
+        "text": "2026-11-02 12:07:32 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:08:05",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9050,
+        "text": "2026-11-02 12:08:05 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:08:36",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9052,
+        "text": "2026-11-02 12:08:36 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:09:09",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9054,
+        "text": "2026-11-02 12:09:09 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:09:40",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9056,
+        "text": "2026-11-02 12:09:40 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:10:14",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9058,
+        "text": "2026-11-02 12:10:14 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:10:45",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9060,
+        "text": "2026-11-02 12:10:45 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:11:19",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9062,
+        "text": "2026-11-02 12:11:19 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:11:50",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9064,
+        "text": "2026-11-02 12:11:50 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:12:23",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9066,
+        "text": "2026-11-02 12:12:23 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:12:54",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9068,
+        "text": "2026-11-02 12:12:54 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:13:27",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9070,
+        "text": "2026-11-02 12:13:27 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:13:59",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9072,
+        "text": "2026-11-02 12:13:59 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:14:30",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9074,
+        "text": "2026-11-02 12:14:30 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:15:04",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9076,
+        "text": "2026-11-02 12:15:04 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:15:35",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9078,
+        "text": "2026-11-02 12:15:35 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:16:09",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9080,
+        "text": "2026-11-02 12:16:09 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:16:39",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9082,
+        "text": "2026-11-02 12:16:39 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:17:11",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9084,
+        "text": "2026-11-02 12:17:11 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:17:45",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9086,
+        "text": "2026-11-02 12:17:45 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:18:16",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9088,
+        "text": "2026-11-02 12:18:16 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:18:49",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9090,
+        "text": "2026-11-02 12:18:49 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:19:22",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9092,
+        "text": "2026-11-02 12:19:22 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:19:52",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9094,
+        "text": "2026-11-02 12:19:52 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:20:26",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9096,
+        "text": "2026-11-02 12:20:26 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:20:57",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9098,
+        "text": "2026-11-02 12:20:57 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:21:29",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9100,
+        "text": "2026-11-02 12:21:29 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:22:01",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9102,
+        "text": "2026-11-02 12:22:01 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:22:34",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9104,
+        "text": "2026-11-02 12:22:34 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:23:07",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9106,
+        "text": "2026-11-02 12:23:07 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:23:38",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9108,
+        "text": "2026-11-02 12:23:38 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:24:10",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9110,
+        "text": "2026-11-02 12:24:10 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:24:44",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9112,
+        "text": "2026-11-02 12:24:44 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:25:14",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9114,
+        "text": "2026-11-02 12:25:14 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:25:48",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9116,
+        "text": "2026-11-02 12:25:48 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:26:18",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9118,
+        "text": "2026-11-02 12:26:18 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:26:51",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9120,
+        "text": "2026-11-02 12:26:51 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:27:22",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9122,
+        "text": "2026-11-02 12:27:22 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:27:55",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9124,
+        "text": "2026-11-02 12:27:55 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:28:26",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9126,
+        "text": "2026-11-02 12:28:26 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:29:00",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9128,
+        "text": "2026-11-02 12:29:00 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:29:31",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9130,
+        "text": "2026-11-02 12:29:31 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:30:05",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9132,
+        "text": "2026-11-02 12:30:05 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:30:35",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9134,
+        "text": "2026-11-02 12:30:35 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:31:08",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9136,
+        "text": "2026-11-02 12:31:08 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:31:40",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9138,
+        "text": "2026-11-02 12:31:40 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:32:13",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9140,
+        "text": "2026-11-02 12:32:13 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      },
+      {
+        "ts": "2026-11-02 12:32:44",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9142,
+        "text": "2026-11-02 12:32:44 [Heartbeat] Equity: $762.74 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+      }
+    ],
+    "signal": [
+      {
+        "ts": "2026-11-02 00:00:04",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 5532,
+        "text": "2026-11-02 00:00:04 [Signal] Persisted 5 signal records to trading_log.db"
+      },
+      {
+        "ts": "2026-11-02 01:00:03",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 5764,
+        "text": "2026-11-02 01:00:03 [Signal] Persisted 5 signal records to trading_log.db"
+      },
+      {
+        "ts": "2026-11-02 02:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 5993,
+        "text": "2026-11-02 02:00:02 [Signal] Persisted 5 signal records to trading_log.db"
+      },
+      {
+        "ts": "2026-11-02 03:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6225,
+        "text": "2026-11-02 03:00:02 [Signal] Persisted 5 signal records to trading_log.db"
+      },
+      {
+        "ts": "2026-11-02 04:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6456,
+        "text": "2026-11-02 04:00:02 [Entry] SIGNAL DETECTED [dual_mode_1h]: Buy KORU | Qty: 25.8 | Price: $11.7825 | Reason: momentum_breakout_long"
+      },
+      {
+        "ts": "2026-11-02 04:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6458,
+        "text": "2026-11-02 04:00:02 [Signal] Persisted 5 signal records to trading_log.db"
+      },
+      {
+        "ts": "2026-11-02 05:00:02",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6687,
+        "text": "2026-11-02 05:00:02 [Entry] SIGNAL DETECTED [dual_mode_1h]: Buy KORU | Qty: 25.5 | Price: $11.9135 | Reason: momentum_breakout_long"
+      },
+      {
+        "ts": "2026-11-02 05:00:04",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 6690,
+        "text": "2026-11-02 05:00:04 [Signal] Persisted 5 signal records to trading_log.db"
+      },
+      {
+        "ts": "2026-11-02 12:00:03",
+        "explicit_timestamp": true,
+        "file": "trading.log",
+        "line": 9020,
+        "text": "2026-11-02 12:00:03 [Signal] Persisted 5 signal records to trading_log.db"
+      }
+    ]
+  },
+  "scope": "read-only service, process binary and trading log; no DB/env/orders"
+}
