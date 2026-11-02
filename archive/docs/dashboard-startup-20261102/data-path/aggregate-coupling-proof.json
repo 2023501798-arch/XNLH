@@ -1,0 +1,25 @@
+{
+  "kind": "controlled local replay: add 300ms to factors only, no production changes",
+  "events": [
+    {
+      "event": "account_ready",
+      "ms": 857.8941389999954,
+      "valid": true
+    },
+    {
+      "event": "factor_start",
+      "ms": 857.8973929999734
+    },
+    {
+      "event": "factor_end",
+      "ms": 1223.5418899999786
+    },
+    {
+      "event": "aggregate_response",
+      "ms": 1278.144091999991,
+      "status": 200,
+      "account_valid": true
+    }
+  ],
+  "account_wait_after_ready_ms": 420.24995299999546
+}

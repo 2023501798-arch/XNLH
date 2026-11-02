@@ -1,0 +1,36 @@
+from pathlib import Path
+import os,sqlite3,json,time,hashlib,sys,base64,functools,threading,concurrent.futures,collections
+from datetime import datetime,timedelta,timezone
+ROOT=Path('/mnt/d/XNLH-wt/codex-T-DOC-20261101-decisions-summary');OUT=Path(__file__).resolve().parent;DATA=OUT/'private-data';DATA.mkdir(exist_ok=True)
+
+with sqlite3.connect((DATA/'trading_log.db').as_uri()+'?mode=ro&immutable=1',uri=True) as c:stamp=c.execute('SELECT ts FROM equity ORDER BY rowid DESC LIMIT 1').fetchone()[0]
+os.environ.update({'PYTHON_DOTENV_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1','XNLH_DATA_DIR':str(DATA),'DASHBOARD_USER':'local-fixture','DASHBOARD_PASS':'local-fixture-pass'})
+sys.path[:0]=[str(ROOT),str(ROOT/'quant')]
+import dashboard.app as dash
+# Align one local replay clock to the backup; never change machine or stored event times.
+asof=datetime.strptime(stamp,'%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)+timedelta(seconds=3)
+class SnapshotClock(datetime):
+ @classmethod
+ def now(cls,tz=None):return asof.astimezone(tz) if tz else asof.replace(tzinfo=None)
+import datetime as clock_module
+clock_module.datetime=SnapshotClock
+dash.datetime=SnapshotClock;dash.UNIVERSE_DB=str(DATA/'universe.db');dash._ensure_price_thread=lambda:None;dash.PRICE_CACHE={'data':{},'last_updated':0}
+headers={'Authorization':'Basic '+base64.b64encode(b'local-fixture:local-fixture-pass').decode()}
+
+
+events=[];beg=time.perf_counter()
+original_pm=dash._get_position_monitor_data;original_factors=dash._get_factors_data
+def measured_pm():
+ result=original_pm();events.append({'event':'account_ready','ms':(time.perf_counter()-beg)*1000,'valid':result.get('valid')});return result
+def delayed_factors():
+ events.append({'event':'factor_start','ms':(time.perf_counter()-beg)*1000})
+ time.sleep(.3)
+ result=original_factors()
+ events.append({'event':'factor_end','ms':(time.perf_counter()-beg)*1000});return result
+dash._get_position_monitor_data=measured_pm;dash._get_factors_data=delayed_factors
+with dash.app.test_client() as client:
+ response=client.get('/api/fast_poll?signals=0',headers=headers)
+ events.append({'event':'aggregate_response','ms':(time.perf_counter()-beg)*1000,'status':response.status_code,'account_valid':response.get_json()['position_monitor'].get('valid')})
+proof={'kind':'controlled local replay: add 300ms to factors only, no production changes','events':events,'account_wait_after_ready_ms':events[-1]['ms']-events[0]['ms']}
+(OUT/'aggregate-coupling-proof.json').write_text(json.dumps(proof,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps(proof,ensure_ascii=False))
