@@ -61,3 +61,9 @@ done
 - 原始输入与 SHA256 清单在独立环境的 inputs/ 与 raw/，结果在 outputs/。收益对照等待同源分钟数据及开盘区间对齐。禁止把本地小时行情直接拼接到另一来源的分钟数据中，也禁止丢弃 KORU 或 SOXL 来绕过冻结样本。正式盲测保持封存。
 
 复现脚本 [range_reentry_inputs.py](range_reentry_inputs.py) 使用独立环境的 Python，参数 --root 指向上文的研究目录。输出 historical-minute-requests.json、nbis-sample-5m.csv、input-qa.json。测试覆盖窗口合并、倒序时点、盲测截止线与 UTC 分桶边界。
+
+## KORU 目标窗口取数
+
+- 请求 2026-07-30 00:00–03:05 UTC 的 xyz:KORU 5 分钟线。Hyperliquid 返回 HTTP 200 和空数组。Vike 返回 401，研究环境未配置该服务的 key。Tardis 同日逐笔下载返回 401，匿名下载只开放每月 1 日。 [Hyperliquid K 线接口](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint#candle-snapshot) · [Vike 行情接口](https://vike.io/docs/data/hyperliquid/endpoints/ohlcv) · [Tardis 数据说明](https://docs.tardis.dev/historical-data-details/hyperliquid)
+- Tardis 公开目录的可用起点为 KORU 2026-08-05、SOXL 2026-08-06。留存的交易所小时数据中，两者最早分别出现于 2026-08-05 16:00、2026-08-06 17:00 UTC。两个来源都缺少对应的更早回测窗口。覆盖起点不能直接当作上架时间。 [Tardis 合约覆盖目录](https://api.tardis.dev/v1/exchanges/hyperliquid)
+- 固定实验的逐标的 manifest 将 KORU、SOXL 指向历史工作树内的 hyperliquid_1h.db。该记录是文件路径证据，不能证明窗口内原生逐笔身份。原路径现已不存在。本轮未取得目标行情，也未作付费下载或收益计算。现有冻结候选保留。后续先找原数据来源，或另立规格，以身份和覆盖可证的合约窗口重建基线。
