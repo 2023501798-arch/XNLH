@@ -126,7 +126,8 @@ def test_real_init_navigation_and_open_state_failure_recovery(relative,client):
     harness=NODE_HARNESS_JS.replace(
         '      addEventListener: () => {},',
         "      handlers:{}, addEventListener:function(e,f){(this.handlers[e] ||= []).push(f)}, click:function(){for(const f of (this.handlers.click||[]))f({target:this})},",1)
-    harness=harness.replace('      dataset: {},',"      dataset:id==='nav-signals'?{auditTab:'siglog'}:id==='nav-specs'?{auditTab:'specs'}:{},",1)
+    harness=harness.replace('      dataset: {},',
+        "      setAttribute:()=>{},dataset:id==='nav-signals'?{auditTab:'siglog'}:id==='nav-specs'?{auditTab:'specs'}:{},",1)
     harness=harness.replace('      children: [],',"      children:[],appendChild:function(c){this.children.push(c)},remove:()=>{},",1)
     harness=harness.replace("        add: () => {},\n        remove: () => {},\n        contains: () => false,","        values:new Set(),add:function(x){this.values.add(x)},remove:function(x){this.values.delete(x)},contains:function(x){return this.values.has(x)},toggle:function(x,on){if(on)this.values.add(x);else this.values.delete(x)},",1)
     harness=harness.replace("    getElementById: (id) => getEl(id),\n    querySelectorAll: () => [],",

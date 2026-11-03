@@ -78,6 +78,44 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
  try {
   for(const f of ['static/js/panel.js','static/css/panel.css','templates/terminal_v6.html'])result.hashes[f]=crypto.createHash('sha256').update(fs.readFileSync(path.join(base,f))).digest('hex');
   const main=await open(browser);await ready(main.page);const page=main.page;
+  const specs = page.getByRole('tab', {name:'策略执行规范'});
+  await specs.focus();
+  await specs.press('ArrowRight');
+  const system = page.getByRole('tab', {name:'系统与存储监控'});
+  assert.equal(await system.getAttribute('aria-selected'), 'true');
+  assert.equal(await system.evaluate(el => el === document.activeElement), true);
+  result.cases.safe_render = await page.evaluate(() => {
+   const payload = '<img src=x onerror="window.__injected=true">';
+   DATA.system = {services:[{name:'breadth-gate',status:'unexpected',gate_b:payload},
+    {name:payload,status:null}]};
+   DATA.dataCenter = [{name:payload,size_mb:-8,tables:3,rows:12}];
+   renderSystemInfo();renderDataCenter();
+   const systemBody = document.querySelector('#audit-tab-system');
+   const gateUnknown = systemBody.textContent.includes('未知') && !systemBody.textContent.includes('仅此门禁放行');
+   const storageCount = systemBody.textContent.includes('3 tbls');
+   const systemMarkup = systemBody.querySelectorAll('img').length;
+
+   const poolTab = document.querySelector('[data-audit-tab="pool"]');
+   poolTab.click();
+   const symbol = 'XYZ"[]<&';
+   DATA.pool = {pool:[{symbol,source:payload}],rotation:{next:payload}};
+   marketRadarData = [{symbol,badge:payload}];
+   DATA.priceHistory[symbol] = [100,101];
+   renderPool();renderMarkets();showToast('info', payload, payload);
+   const poolRow = document.querySelector('#pool-body tr');
+   renderPool();
+   const stable = poolRow === document.querySelector('#pool-body tr');
+   const displayed = Array.from(document.querySelectorAll('#markets-signals-body [data-sym]'), el => el.dataset.sym);
+   const gradient = document.querySelector('#matrix-tbody linearGradient');
+   const safeGradient = /^mktGrad_[0-9a-f-]+$/.test(gradient?.id);
+   const injected = document.querySelectorAll('#pool-body img,#pool-meta-grid img,#markets-signals-body img,#toast-container img').length;
+   return {gateUnknown,storageCount,systemMarkup,stable,displayed,safeGradient,injected};
+  });
+  assert.deepEqual(result.cases.safe_render, {
+   gateUnknown:true,storageCount:true,systemMarkup:0,stable:true,displayed:['XYZ"[]<&','XYZ"[]<&'],safeGradient:true,injected:0
+  });
+  await specs.click();
+  await page.evaluate(async()=>{await fetchPool();renderMarkets();});
   const hold=deferred();main.state.holds.set('/api/position_monitor',hold);
   result.cases.pending_monitor=await page.evaluate(async()=>{
    window.__pending=Promise.all([fetchPositionMonitor(),fetchPositionMonitor()]);await Promise.resolve();renderEquity();renderPositions();

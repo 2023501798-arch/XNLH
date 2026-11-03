@@ -307,33 +307,31 @@ function renderPool() {
   if (document.hidden || !auditTabVisible('pool')) return;
   const d = DATA.pool;
   if (!d) {
-    document.getElementById('pool-body').innerHTML = '<tr><td colspan=8>交易池未知 / 未同步</td></tr>';
-    document.getElementById('pool-meta-grid').textContent = '未取得当前交易池证据';
+    setHTMLIfChanged(document.getElementById('pool-body'), '<tr><td colspan=8>交易池未知 / 未同步</td></tr>');
+    setHTMLIfChanged(document.getElementById('pool-meta-grid'), '未取得当前交易池证据');
     return;
   }
-  const score = {};
-  (d.production || []).forEach(p => { score[p.sym] = p; });
+  const score = new Map((d.production || []).map(p => [p.sym, p]));
   const tb = document.getElementById('pool-body');
   if (tb) {
     const rows = (d.pool || []).map(p => {
-      const u = score[p.symbol] || {};
+      const u = score.get(p.symbol) || {};
       const w = p.weight != null ? (p.weight * 100).toFixed(0) + '%' : '--';
       const exp = u.exp != null ? (u.exp >= 0 ? '+' : '') + Number(u.exp).toFixed(2) + '%' : '--';
       const expCol = u.exp != null ? (u.exp >= 0 ? 'var(--green-soft)' : 'var(--red-soft)') : '';
       return `<tr>
         <td><b style="color:var(--text)">${esc(p.symbol)}</b></td>
         <td><span style="color:var(--cyan)">${w}</span></td>
-        <td>${p.step_size || '--'}</td>
-        <td>${p.min_qty || '--'}</td>
-        <td style="color:var(--text3)">${p.source || '--'}</td>
-        <td>${u.q != null ? u.q : '--'}</td>
+        <td>${esc(p.step_size || '--')}</td>
+        <td>${esc(p.min_qty || '--')}</td>
+        <td style="color:var(--text3)">${esc(p.source || '--')}</td>
+        <td>${esc(u.q != null ? u.q : '--')}</td>
         <td style="color:${expCol}">${exp}</td>
-        <td style="color:var(--text3)">${u.lc || '--'}</td>
+        <td style="color:var(--text3)">${esc(u.lc || '--')}</td>
       </tr>`;
     }).join('');
-    tb.innerHTML = rows || '<tr><td colspan="8" style="opacity:.6">未桥接 — 引擎运行代码默认池 SNDK/SPCX</td></tr>';
+    setHTMLIfChanged(tb, rows || '<tr><td colspan="8" style="opacity:.6">未桥接 — 引擎运行代码默认池 SNDK/SPCX</td></tr>');
   }
-  startLiveWS();
 
   // 渲染居中规整的三联元信息卡片
   const gridEl = document.getElementById('pool-meta-grid');
@@ -357,38 +355,38 @@ function renderPool() {
     if (allSame) {
       const f0 = d.alpha_freshness[0];
       const ok = f0.diff_min != null ? f0.diff_min < 90 : true;
-      fresh = `<span style="color:${ok ? 'var(--green-soft)' : 'var(--red-soft)'};font-weight:600">${f0.update_time} UTC 更新 (${f0.ago_str})</span> <span style="font-size:9px;color:var(--text3)">(${d.alpha_freshness.map(x => x.symbol).join('·')})</span>`;
+      fresh = `<span style="color:${ok ? 'var(--green-soft)' : 'var(--red-soft)'};font-weight:600">${esc(f0.update_time)} UTC 更新 (${esc(f0.ago_str)})</span> <span style="font-size:9px;color:var(--text3)">(${esc(d.alpha_freshness.map(x => x.symbol).join('·'))})</span>`;
     } else {
       fresh = (d.alpha_freshness || []).map(f => {
         const ok = f.diff_min != null ? f.diff_min < 90 : (f.age_h != null && f.age_h < 24);
         const text = f.display || (f.age_h != null ? f.age_h + 'h' : '?');
-        return `<span style="color:${ok ? 'var(--green-soft)' : 'var(--red-soft)'}">${f.symbol} ${text}</span>`;
+        return `<span style="color:${ok ? 'var(--green-soft)' : 'var(--red-soft)'}">${esc(f.symbol)} ${esc(text)}</span>`;
       }).join(' ');
     }
 
     const bridgedTime = first.bridged_at ? String(first.bridged_at).replace('T', ' ').slice(0, 19) : '--';
     const restartTime = d.engine_restarted_at ? String(d.engine_restarted_at).replace('T', ' ').slice(0, 19) : '--';
 
-    gridEl.innerHTML = `
+    setHTMLIfChanged(gridEl, `
       <div class="pool-meta-card">
         <div class="pool-meta-card-title">14D 轮换调度</div>
-        <div class="pool-meta-card-row"><span>下次轮换:</span> <span class="highlight">${nextStr}</span></div>
-        <div class="pool-meta-card-row"><span>轮换周期:</span> <span>${r.interval_days || 14} 天 (${r.cron || '隔周一 00:00 UTC'})</span></div>
-        <div class="pool-meta-card-row"><span>上次轮换:</span> <span>${r.last || '--'}</span></div>
+        <div class="pool-meta-card-row"><span>下次轮换:</span> <span class="highlight">${esc(nextStr)}</span></div>
+        <div class="pool-meta-card-row"><span>轮换周期:</span> <span>${esc(r.interval_days || 14)} 天 (${esc(r.cron || '隔周一 00:00 UTC')})</span></div>
+        <div class="pool-meta-card-row"><span>上次轮换:</span> <span>${esc(r.last || '--')}</span></div>
       </div>
       <div class="pool-meta-card">
         <div class="pool-meta-card-title">桥接与权重完整性</div>
         <div class="pool-meta-card-row"><span>权重分配:</span> <span>${wChip}</span></div>
-        <div class="pool-meta-card-row"><span>桥接写入:</span> <span>${bridgedTime}</span></div>
-        <div class="pool-meta-card-row"><span>引擎装载:</span> <span>${restartTime}</span></div>
+        <div class="pool-meta-card-row"><span>桥接写入:</span> <span>${esc(bridgedTime)}</span></div>
+        <div class="pool-meta-card-row"><span>引擎装载:</span> <span>${esc(restartTime)}</span></div>
       </div>
       <div class="pool-meta-card">
         <div class="pool-meta-card-title">数据新鲜度与选股库</div>
         <div class="pool-meta-card-row"><span>alpha_os 数据:</span> <span>${fresh || '--'}</span></div>
-        <div class="pool-meta-card-row"><span>选股库 (HIP-2 股票):</span> <span style="color:${spOk ? 'var(--green-soft)' : 'var(--red-soft)'}">${sp.max_age_h != null ? sp.max_age_h + 'h 前' : '--'} (${sp.symbols || '?'} 标的 / 全市场 ${sp.symbols_all || '?'})</span></div>
-        <div class="pool-meta-card-row"><span>universe 状态:</span> <span style="font-size:9px;color:var(--text3)">${states || '--'}</span></div>
+        <div class="pool-meta-card-row"><span>选股库 (HIP-2 股票):</span> <span style="color:${spOk ? 'var(--green-soft)' : 'var(--red-soft)'}">${esc(sp.max_age_h != null ? sp.max_age_h + 'h 前' : '--')} (${esc(sp.symbols || '?')} 标的 / 全市场 ${esc(sp.symbols_all || '?')})</span></div>
+        <div class="pool-meta-card-row"><span>universe 状态:</span> <span style="font-size:9px;color:var(--text3)">${esc(states || '--')}</span></div>
       </div>
-    `;
+    `);
   }
 }
 
@@ -745,7 +743,7 @@ async function fetchMarketRadar() {
 // =====================
 const MKT_STATE = { bull: 'VOL BREAKOUT', bear: 'VOL BREAKDOWN', chop: 'LOW VOL CHOP', neutral: 'RANGE' };
 function buildSparkSVG(sym, data, c) {
-  if (!data || data.length < 2) {
+  if (!Array.isArray(data) || data.length < 2 || !data.every(Number.isFinite)) {
     return '<div class="matrix-spark"></div>';
   }
   const w = 90, h = 24, pad = 1;
@@ -758,13 +756,14 @@ function buildSparkSVG(sym, data, c) {
   const line = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
   const area = line + ` L${w - pad},${h - pad} L${pad},${h - pad} Z`;
   const last = pts[pts.length - 1];
+  const gradientId = "mktGrad_" + Array.from(sym, ch => ch.codePointAt(0).toString(16)).join("-");
   return `
     <svg class="matrix-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-      <defs><linearGradient id="mktGrad_${sym}" x1="0" y1="0" x2="0" y2="1">
+      <defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${c}" stop-opacity="0.22"/>
         <stop offset="100%" stop-color="${c}" stop-opacity="0"/>
       </linearGradient></defs>
-      <path d="${area}" fill="url(#mktGrad_${sym})"/>
+      <path d="${area}" fill="url(#${gradientId})"/>
       <path d="${line}" stroke="${c}" stroke-width="1.5" fill="none"/>
       <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="1.6" fill="${c}"/>
     </svg>`;
@@ -775,7 +774,7 @@ function renderMarkets() {
   const el = document.getElementById('markets-signals-body');
   if (!el) return;
   const symbols = poolSyms();
-  const symsKey = symbols.join(',');
+  const symsKey = JSON.stringify(symbols);
   for (const key of _sparkCache.keys()) if (!symbols.includes(key)) _sparkCache.delete(key);
 
   const tbody = document.getElementById('matrix-tbody');
@@ -803,13 +802,13 @@ function renderMarkets() {
 
     symbols.forEach(sym => {
       const cname = getAssetDisplayName(sym);
-      const cnameHTML = cname ? `<span class="matrix-cname">${cname}</span>` : '';
+      const cnameHTML = cname ? `<span class="matrix-cname">${esc(cname)}</span>` : '';
       tableHTML += `
-        <tr data-sym="${sym}">
+        <tr data-sym="${esc(sym)}">
           <td class="mkt-col-sym">
-            <span class="matrix-sym">${sym}</span>
+            <span class="matrix-sym">${esc(sym)}</span>
             ${cnameHTML}
-            <span class="matrix-w">${poolWeight(sym)}</span>
+            <span class="matrix-w">${esc(poolWeight(sym))}</span>
           </td>
           <td class="mkt-col-price"><span class="matrix-price">--</span></td>
           <td class="mkt-col-chg"><span class="matrix-chg">--</span></td>
@@ -820,12 +819,12 @@ function renderMarkets() {
         </tr>
       `;
       cardsHTML += `
-        <div class="mkt-card-mobile" data-sym="${sym}">
+        <div class="mkt-card-mobile" data-sym="${esc(sym)}">
           <div class="mkt-card-row1">
             <div style="display:flex;align-items:center;gap:6px">
-              <span class="matrix-sym">${sym}</span>
+              <span class="matrix-sym">${esc(sym)}</span>
               ${cnameHTML}
-              <span class="matrix-w">${poolWeight(sym)}</span>
+              <span class="matrix-w">${esc(poolWeight(sym))}</span>
               <span class="mkt-surge-box"></span>
             </div>
             <div style="text-align:right">
@@ -855,6 +854,8 @@ function renderMarkets() {
   const currentTbody = document.getElementById('matrix-tbody');
   const currentCardsWrap = document.getElementById('matrix-cards');
   if (!currentTbody || !currentCardsWrap) return;
+  const rows = new Map(Array.from(currentTbody.children, row => [row.dataset.sym, row]));
+  const cards = new Map(Array.from(currentCardsWrap.children, card => [card.dataset.sym, card]));
 
   symbols.forEach(sym => {
     const live = DATA.prices[sym];
@@ -864,7 +865,7 @@ function renderMarkets() {
     const quoteLabel = live && live.source === 'persisted_1h_candle'
       ? ((live.venue || '未知来源') + ' · 1H参考' + (live.stale ? ' · 陈旧' : ''))
       : (live && live.venue ? live.venue : '来源待核');
-    const quoteNote = esc(quoteLabel + (live && live.event_time ? ' · ' + live.event_time : ''));
+    const quoteNote = quoteLabel + (live && live.event_time ? ' · ' + live.event_time : '');
 
     let priceFlash = '';
     const prev = prevPrices[sym];
@@ -891,7 +892,7 @@ function renderMarkets() {
     const barTime = factor.bar ? String(factor.bar).replace('T', ' ').slice(5, 16) : '--';
     const slText = factor.sl_price ? fmtPrice(factor.sl_price) : '--';
 
-    const badge = rad.badge || 'unknown';
+    const badge = Object.hasOwn(MKT_STATE, rad.badge) ? rad.badge : 'unknown';
     const surgeHTML = rad.vol_surge ? `<span class="matrix-surge">${fmt(rad.vol_surge, 1)}x VOL</span>` : '';
 
     const priceFormatted = price > 0 ? fmtPrice(price) : '--';
@@ -899,7 +900,7 @@ function renderMarkets() {
     const chgCls = 'matrix-chg ' + (chg24 >= 0 ? 'pos' : 'neg');
 
     // 1. 更新电脑端表格行
-    const row = currentTbody.querySelector(`tr[data-sym="${sym}"]`);
+    const row = rows.get(sym);
     if (row) {
       const priceEl = row.querySelector('.matrix-price');
       if (priceEl) {
@@ -927,7 +928,7 @@ function renderMarkets() {
       }
       const sigCell = row.querySelector('.mkt-col-sig');
       if (sigCell) {
-        const sigHTML = `<span class="matrix-signal-pill ${sigPillCls}">${sigText}</span><span class="matrix-meta-sub" style="margin-left:6px">bar ${barTime}</span>`;
+        const sigHTML = `<span class="matrix-signal-pill ${sigPillCls}">${sigText}</span><span class="matrix-meta-sub" style="margin-left:6px">bar ${esc(barTime)}</span>`;
         if (sigCell.innerHTML !== sigHTML) sigCell.innerHTML = sigHTML;
       }
       const slCell = row.querySelector('.mkt-col-sl');
@@ -940,7 +941,7 @@ function renderMarkets() {
     }
 
     // 2. 更新手机端卡片
-    const card = currentCardsWrap.querySelector(`.mkt-card-mobile[data-sym="${sym}"]`);
+    const card = cards.get(sym);
     if (card) {
       const cardPriceEl = card.querySelector('.matrix-price');
       if (cardPriceEl) {
@@ -999,8 +1000,13 @@ function calendarView(market, now = new Date()) {
   const row = calendar.markets[market];
   return row && row.valid === true ? row : null;
 }
-function utcTime(stamp) { return stamp ? stamp.slice(11, 16) + ' UTC' : '--'; }
-function utcMillis(stamp) { return Date.parse(stamp.replace(' ', 'T') + 'Z'); }
+function utcTime(stamp) {
+  const ms = utcMillis(stamp);
+  return Number.isFinite(ms) ? new Date(ms).toISOString().slice(11, 16) + ' UTC' : '--';
+}
+function utcMillis(stamp) {
+  return typeof stamp === 'string' ? Date.parse(stamp.replace(' ', 'T') + 'Z') : NaN;
+}
 function evaluationHours(market, dateRef) {
   const cfg = parseTrustedConfig(DATA.config);
   if (!cfg || !Number.isInteger(cfg.hold_hours) || cfg.hold_hours > 24) return [];
@@ -1628,8 +1634,8 @@ function renderFreshness() {
     const lastTs = parseUtc(item.last_ts);
     if (isNaN(lastTs)) {
       html += `<div class="fresh-row">
-        <span class="fresh-sym">${item.symbol}</span>
-        <span class="fresh-ts">--:--:-- (${item.cnt} rows)</span>
+        <span class="fresh-sym">${esc(item.symbol)}</span>
+        <span class="fresh-ts">--:--:-- (${esc(item.cnt)} rows)</span>
         <span class="fresh-lag stale">N/A</span>
         <span class="fresh-dot stale"></span>
       </div>`;
@@ -1643,8 +1649,8 @@ function renderFreshness() {
     let cls = effLag <= 30 ? 'ok' : effLag <= 90 ? 'warn' : 'stale';
     const closeTimeStr = new Date(lastTs + 3600000).toISOString().slice(11, 16);
     html += `<div class="fresh-row">
-      <span class="fresh-sym">${item.symbol}</span>
-      <span class="fresh-ts">${closeTimeStr} 更新 (${item.cnt} rows)</span>
+      <span class="fresh-sym">${esc(item.symbol)}</span>
+      <span class="fresh-ts">${closeTimeStr} 更新 (${esc(item.cnt)} rows)</span>
       <span class="fresh-lag ${cls}">${lagStr}</span>
       <span class="fresh-dot ${cls}"></span>
     </div>`;
@@ -1659,29 +1665,32 @@ function renderDataCenter() {
   if (document.hidden || !auditTabVisible('system')) return;
   let html = '';
   // v6.5: 量程自适应 — 基准 = max(50MB, 当前最大库), 库长大时条形不会恒饱和
-  const sizes = (DATA.dataCenter || []).map(db => db.size_mb || 0);
-  const maxMb = Math.max(50, ...sizes, 1);
-  (DATA.dataCenter || []).forEach(db => {
-    const fillPct = Math.min((db.size_mb / maxMb) * 100, 100);
+  const databases = (DATA.dataCenter || []).filter(db => db && typeof db === 'object');
+  const count = n => Number.isFinite(n) && n >= 0 ? n : null;
+  const maxMb = databases.reduce((max, db) => Math.max(max, count(db.size_mb) ?? 0), 50);
+  databases.forEach(db => {
+    const sizeMb = count(db.size_mb);
+    const fillPct = (sizeMb ?? 0) / maxMb * 100;
     const fillW = Math.round(fillPct / 100 * 20);
     const color = fillPct > 80 ? '#FF073A' : fillPct > 50 ? '#FFB800' : '#00E5FF';
     const bar = `<span style="color:${color};opacity:0.6">${'█'.repeat(fillW)}</span><span style="color:#1a1a1a">${'░'.repeat(20-fillW)}</span>`;
-    const tableCount = db.tables ? db.tables.length : (db.tables || 0);
-    const totalRows = db.tables ? db.tables.reduce((s, t) => s + (t.rows || 0), 0) : (db.rows || 0);
-    const rowStr = totalRows >= 1000 ? fmt(totalRows / 1000, 1) + 'k' : totalRows;
+    const tables = Array.isArray(db.tables) ? db.tables : null;
+    const tableCount = tables ? tables.length : count(db.tables);
+    const totalRows = tables ? tables.reduce((sum, table) => sum + (count(table?.rows) ?? 0), 0) : count(db.rows);
+    const rowStr = totalRows >= 1000 ? fmt(totalRows / 1000, 1) + 'k' : (totalRows ?? '--');
     html += `<div class="dc-row">
-      <span class="dc-name">${db.name}</span>
+      <span class="dc-name">${esc(db.name)}</span>
       <div style="flex:1;font-family:monospace;font-size:11px;white-space:nowrap">${bar}</div>
       <div class="dc-meta">
-        <span style="color:#ccc">${fmt(db.size_mb, 2)} MB</span>
-        <span>${tableCount} tbls</span>
+        <span style="color:#ccc">${fmt(sizeMb, 2)} MB</span>
+        <span>${tableCount ?? '--'} tbls</span>
         <span style="color:#888">${rowStr} rows</span>
       </div>
     </div>`;
   });
   setHTMLIfChanged(document.getElementById('dc-body'), html || emptyHTML('暂无数据库信息'));
   const dcCnt = document.getElementById('sys-count');
-  if (dcCnt) dcCnt.textContent = (DATA.dataCenter || []).length + ' databases';
+  if (dcCnt) dcCnt.textContent = databases.length + ' databases';
 }
 
 // =====================
@@ -1697,20 +1706,21 @@ function renderSystemInfo() {
     if (s.name === 'breadth-gate') {
       const gateOn = s.status === 'on';
       const mid = s.gate_b ? ('B ' + s.gate_b + ' · 判定 ' + s.gate_day) : '无状态';
-      const lbl = s.status === 'none' ? '未知' : (gateOn ? 'ON · 禁止新仓' : 'OFF · 仅此门禁放行');
+      const gateOff = s.status === 'off';
+      const lbl = gateOn ? 'ON · 禁止新仓' : gateOff ? 'OFF · 仅此门禁放行' : '未知';
       html += `<div class="fresh-row">
       <span class="fresh-sym" style="width:140px">breadth-gate</span>
-      <span class="fresh-ts">${mid}</span>
-      <span class="fresh-lag ${gateOn || s.status === 'none' ? 'stale' : 'ok'}">${lbl}</span>
-      <span class="fresh-dot ${gateOn || s.status === 'none' ? 'stale' : 'ok'}"></span>
+      <span class="fresh-ts">${esc(mid)}</span>
+      <span class="fresh-lag ${gateOff ? 'ok' : 'stale'}">${lbl}</span>
+      <span class="fresh-dot ${gateOff ? 'ok' : 'stale'}"></span>
     </div>`;
       return;
     }
     const on = s.status === 'active';
     html += `<div class="fresh-row">
-      <span class="fresh-sym" style="width:140px">${s.name}</span>
-      <span class="fresh-ts">${s.memory_mb ? s.memory_mb + ' MB' : ''}</span>
-      <span class="fresh-lag ${on ? 'ok' : 'stale'}">${s.status.toUpperCase()}</span>
+      <span class="fresh-sym" style="width:140px">${esc(s.name)}</span>
+      <span class="fresh-ts">${esc(s.memory_mb ? s.memory_mb + ' MB' : '')}</span>
+      <span class="fresh-lag ${on ? 'ok' : 'stale'}">${esc(typeof s.status === 'string' ? s.status.toUpperCase() : '未知')}</span>
       <span class="fresh-dot ${on ? 'ok' : 'stale'}"></span>
     </div>`;
   });
@@ -1839,8 +1849,8 @@ function showToast(type, title, detail, duration = 5000) {
   toast.innerHTML = `
     <span class="toast-icon">${icon}</span>
     <div class="toast-body">
-      <div class="toast-title">${title}</div>
-      <div class="toast-detail">${detail}</div>
+      <div class="toast-title">${esc(title)}</div>
+      <div class="toast-detail">${esc(detail)}</div>
     </div>
   `;
   container.appendChild(toast);
@@ -2413,20 +2423,51 @@ window.addEventListener('resize', () => { if (!document.hidden) renderEquityChar
 
 // Start
 
-  // Audit Center Tabs
-  document.querySelectorAll('.audit-tab-btn[data-audit-tab]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const tabName = btn.dataset.auditTab;
-      document.querySelectorAll('.audit-tab-btn[data-audit-tab]').forEach(b => b.classList.toggle('active', b === btn));
-      document.querySelectorAll('.audit-tab-content').forEach(c => {
-        c.classList.toggle('active', c.id === 'audit-tab-' + tabName);
-      });
-      if (tabName === 'siglog') fetchSignals().then(renderSignals);
-      if (tabName === 'pool') fetchPool().then(() => {renderPool(); renderParams(); renderMarkets(); startLiveWS();});
-      if (tabName === 'specs') renderParams();
-      if (tabName === 'system') { renderSystemInfo(); renderFreshness(); refreshDataCenter().then(renderDataCenter); }
+// Desktop audit tabs share activation between pointer and keyboard.
+const auditTabs = Array.from(document.querySelectorAll('.audit-tab-btn[data-audit-tab]'));
+const auditTabActions = {
+  siglog: () => fetchSignals().then(renderSignals),
+  pool: () => fetchPool().then(() => {renderPool(); renderParams(); renderMarkets(); startLiveWS();}),
+  specs: () => renderParams(),
+  system: () => {renderSystemInfo(); renderFreshness(); refreshDataCenter().then(renderDataCenter);},
+};
+auditTabs.forEach((btn, index) => {
+  const name = btn.dataset.auditTab;
+  const panel = document.getElementById('audit-tab-' + name);
+  btn.id = 'audit-button-' + name;
+  btn.setAttribute('role', 'tab');
+  if (panel) {
+    btn.setAttribute('aria-controls', panel.id);
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', btn.id);
+  }
+  const selected = btn.classList.contains('active');
+  btn.setAttribute('aria-selected', String(selected));
+  btn.tabIndex = selected ? 0 : -1;
+  btn.addEventListener('click', () => {
+    auditTabs.forEach(tab => {
+      const active = tab === btn;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      document.getElementById('audit-tab-' + tab.dataset.auditTab)?.classList.toggle('active', active);
     });
+    if (Object.hasOwn(auditTabActions, name)) auditTabActions[name]();
   });
+  btn.addEventListener('keydown', event => {
+    let next;
+    switch (event.key) {
+      case 'ArrowLeft': next = (index + auditTabs.length - 1) % auditTabs.length; break;
+      case 'ArrowRight': next = (index + 1) % auditTabs.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = auditTabs.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    auditTabs[next].focus();
+    auditTabs[next].click();
+  });
+});
 
 init().catch(error => console.error('panel initial data failed:', error));
 

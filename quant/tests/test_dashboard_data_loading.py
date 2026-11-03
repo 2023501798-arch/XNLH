@@ -56,6 +56,39 @@ def count_history_reads(monkeypatch):
     return calls
 
 
+def test_price_history_shares_reader_and_reloads_after_wal_commit(data_client, monkeypatch):
+    monkeypatch.setattr(dash, 'pool_symbols', lambda: ['CRWV', 'AMD'])
+    opens = []
+    open_db = dash._open_readonly_db
+
+    def traced(path, **kwargs):
+        opens.append(path)
+        return open_db(path, **kwargs)
+
+    monkeypatch.setattr(dash, '_open_readonly_db', traced)
+    with sqlite3.connect(dash.DB_ALPHA) as writer:
+        writer.execute('PRAGMA journal_mode=WAL')
+        writer.execute('PRAGMA wal_autocheckpoint=0')
+        writer.execute("INSERT INTO ohlcv_1h VALUES ('2000-01-01 00:00:00','CRWV',90)")
+        writer.commit()
+        expected = {'CRWV': [90, 100], 'AMD': []}
+        assert data_client.get('/api/price_history').json == expected
+        assert data_client.get('/api/price_history').json == expected
+        assert opens == [dash.DB_ALPHA]
+        writer.execute("INSERT INTO ohlcv_1h VALUES ('2000-01-01 00:00:00','AMD',50)")
+        writer.commit()
+        assert data_client.get('/api/price_history').json == {'CRWV': [90, 100], 'AMD': [50]}
+        assert opens == [dash.DB_ALPHA, dash.DB_ALPHA]
+
+
+def test_price_history_missing_db_is_unavailable_and_not_created(data_client, monkeypatch):
+    monkeypatch.setattr(dash, 'pool_symbols', lambda: ['CRWV'])
+    missing = Path(dash.DB_ALPHA).with_name('missing.db')
+    monkeypatch.setattr(dash, 'DB_ALPHA', str(missing))
+    assert data_client.get('/api/price_history').status_code == 503
+    assert not missing.exists()
+
+
 def test_base_history_reused_beyond_fast_ttl_but_current_equity_remains_fresh(data_client, monkeypatch):
     calls = count_history_reads(monkeypatch)
     now = [100.0]

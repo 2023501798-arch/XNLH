@@ -6,6 +6,7 @@ Reads from trading_log.db and alpha_os.db
 """
 import sys, os, sqlite3, subprocess, shutil, time, json
 from datetime import datetime, timedelta, timezone
+from contextlib import closing
 from pathlib import Path
 from flask import Flask, render_template, jsonify, request, Response
 import pandas as pd
@@ -864,7 +865,6 @@ def _fresh_valuation_price(quote, now, cache_time):
 
 def _get_position_monitor_data():
     """实时仓位监控数据提取器 (带缓存)。"""
-    from contextlib import closing
     try:
         base_capital = _get_base_capital()
         total_deposits = base_capital
@@ -1035,7 +1035,6 @@ def _get_trade_stats_data():
     try:
         symbols = trade_symbols()
         placeholders = ','.join('?' for _ in symbols)
-        from contextlib import closing
         with closing(_open_readonly_db(DB_TRADING)) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("BEGIN")
@@ -1326,18 +1325,34 @@ def api_factors():
     return jsonify(get_cached('factors', 1.5, _get_factors_data))
 
 
+def _read_price_history(db_path, symbols):
+    with closing(_open_readonly_db(db_path)) as conn:
+        conn.execute('BEGIN')
+        result = {}
+        for symbol in symbols:
+            rows = conn.execute(
+                'SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 48',
+                (symbol,),
+            ).fetchall()
+            result[symbol] = [close for (close,) in reversed(rows) if close is not None]
+        return result
+
+
 @app.route('/api/price_history')
 def api_price_history():
     """近 48 根 1H close — breakout 面板价格趋势图。"""
-    results = {}
-    for sym in pool_symbols():
-        rows = query_db(DB_ALPHA, "SELECT ts, close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 48", params=(sym,))
-        if rows:
-            rows.reverse()
-            results[sym] = [r['close'] for r in rows if r.get('close') is not None]
-        else:
-            results[sym] = []
-    return jsonify(results)
+    symbols = tuple(pool_symbols())
+    if not symbols:
+        return jsonify({})
+    db_path = DB_ALPHA
+    try:
+        revision = (symbols, _database_revision(db_path))
+        return jsonify(get_cached('price_history', 30,
+                                  lambda: _read_price_history(db_path, symbols),
+                                  revision=revision))
+    except (sqlite3.Error, OSError):
+        app.logger.warning('Dashboard price history unavailable', exc_info=True)
+        return jsonify(error='price history unavailable'), 503
 
 
 @app.route('/api/system')
