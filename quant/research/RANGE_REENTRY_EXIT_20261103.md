@@ -52,3 +52,12 @@ done
 1. **补齐分钟行情。** 从旧实验生成 UTC 时间窗清单，按完整 xyz 合约名合并请求窗口。每笔至少覆盖入场至原退出及下一根报价，保留来源、请求范围和文件摘要。先用 2026-07-30 KORU 的 00:00–03:00 UTC 验证历史源。Vike 声称支持按完整合约与日期查 5 分钟行情，无钥匙的该窗口请求实测返回 401，尚未验证其数据覆盖。若改用 Hyperliquid 节点逐笔归档，先明确传输成本。 [Vike 行情接口](https://vike.io/docs/data/hyperliquid/endpoints/ohlcv) · [Hyperliquid 历史归档](https://hyperliquid.gitbook.io/hyperliquid-docs/historical-data)
 2. **验证输入。** 用独立保存的 NBIS 样本先验证 UTC 分桶、交易排序、去重与 OHLCV，再把补齐的分钟数据汇总至小时，与基线所用价位口径核对。标出断档、身份不明、来源价位不一致与止损先后不明。条件不足则报告覆盖，停止计算收益。 [Tardis 样本说明](https://docs.tardis.dev/historical-data-details/hyperliquid)
 3. **离线配对，再决定是否做组合重放。** 固定原开仓、参考区间和费用，两组共享输入和成交规则，逐笔列出少亏与少赚。达到冻结的样本及证据条件后再重放组合。正式样本外数据按原定时间封存。震荡模型在本轮结果出来后另起课题。
+
+## 第一轮输入验收
+
+- 从冻结的 76 笔实验交易生成 76 个 UTC 分钟请求窗口，涉及 11 个合约和 32 个入场日。小时回测可能以小时起点记退出，因此请求清单覆盖整个退出小时及之后一根 5 分钟 K 线。
+- 独立 NBIS 样本从 36,121 条逐笔生成 288 根连续 5 分钟 K 线。汇总到小时后，24 根中开盘价 23 根、高点 24 根、低点 23 根、收盘价 24 根、成交量 21 根与 Hyperliquid 接口完全一致。与本地小时切片对照时，开盘和收盘均为 0/24 精确匹配。逐笔样本可以检查聚合流程，仍存在成交量及个别价格差异。
+- 从交易所取得 11 个合约的 15,031 根历史小时 K 线，覆盖原实验 63/76 笔的入场及退出小时。其余 13 笔为 KORU 和 SOXL，缺口逐笔记录。该结果描述接口覆盖，不能断定该时段无成交或当时的上架状态。 [Hyperliquid K 线接口](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint#candle-snapshot)
+- 原始输入与 SHA256 清单在独立环境的 inputs/ 与 raw/，结果在 outputs/。收益对照等待同源分钟数据及开盘区间对齐。禁止把本地小时行情直接拼接到另一来源的分钟数据中，也禁止丢弃 KORU 或 SOXL 来绕过冻结样本。正式盲测保持封存。
+
+复现脚本 [range_reentry_inputs.py](range_reentry_inputs.py) 使用独立环境的 Python，参数 --root 指向上文的研究目录。输出 historical-minute-requests.json、nbis-sample-5m.csv、input-qa.json。测试覆盖窗口合并、倒序时点、盲测截止线与 UTC 分桶边界。
