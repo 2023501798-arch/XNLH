@@ -185,8 +185,9 @@ async fn m3_real_engine_http_partial_fill_stop_restart_and_exit_four_dexs() {
             account: "0x0000000000000000000000000000000000000000".into(),
             abstraction: json!("unifiedAccount"),
         });
-        let now = Utc.with_ymd_and_hms(2026, 10, 29, 14, 0, 0).unwrap();
-        let candles = bars(&symbol, now);
+        let now = Utc.with_ymd_and_hms(2026, 10, 29, 15, 0, 0).unwrap();
+        let closed_bar = now - chrono::Duration::hours(1);
+        let candles = bars(&symbol, closed_bar);
         assert_eq!(factor.evaluate(&symbol, &candles).signal, 1);
         let mids = broker.get_all_mids().await.unwrap();
         engine
@@ -329,10 +330,11 @@ async fn m3_real_engine_same_underlying_never_occupies_two_provider_slots() {
     )
     .await
     .unwrap();
-    let now = Utc.with_ymd_and_hms(2026, 10, 29, 14, 0, 0).unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 10, 29, 15, 0, 0).unwrap();
+    let closed_bar = now - chrono::Duration::hours(1);
     let candles = HashMap::from([
-        ("ACME".to_string(), bars("ACME", now)),
-        ("PARA:ACME".to_string(), bars("PARA:ACME", now)),
+        ("ACME".to_string(), bars("ACME", closed_bar)),
+        ("PARA:ACME".to_string(), bars("PARA:ACME", closed_bar)),
     ]);
     let mids = broker.get_all_mids().await.unwrap();
     engine
