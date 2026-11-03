@@ -1,0 +1,9 @@
+{
+  "live/alpha_os.db": "e7339ce5b6d742fe69d2d51ac20fd4e09550876a81004a69a1bc770e8895482e",
+  "live/trading_log.db": "c348bf791480758b6c75e7de532a14de2bb373c76a8936f211f6e43106961916",
+  "live/universe.db": "75aa720ce933209a95dae287b641aa4d099a67b2e50876a86e8d4b0e44d560e4",
+  "baseline/alpha_os.db": "2effe5ef36fa4b5bf516864a7deb951b9b7eab5f83dc8ca3f2e20dfcb69ac30f",
+  "baseline/universe.db": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d",
+  "target/release/backtest-cli": "61765a6d86271a362f00346063d3fea9efe766638eb3cacc1eff7e0b969f780c",
+  "target/release/xnlh-ops": "3d9d97f47552697f271c7d0a15f673d7cf35806392bdf9bcfb0c746b3af543e5"
+}

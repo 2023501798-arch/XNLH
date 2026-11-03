@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "status": "failed",
+  "collector_pid": 518,
+  "root": "/mnt/d/XNLH-wt/codex-dashboard-convergence-20261103",
+  "started_utc": "2026-11-03 14:30:01",
+  "source_before": {
+    "commit": "a9ef37d5885fd214e977926b9dc5073db02fee6b",
+    "dirty": false,
+    "worktree_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "requested_args": [
+    "--full",
+    "--report-dir",
+    "scratch/dashboard-convergence-full"
+  ],
+  "mode": "full",
+  "interpreter": {
+    "path": "/home/man_shan_ji/xnlh-venv/bin/python",
+    "resolved": "/usr/bin/python3.12",
+    "version": "3.12.3",
+    "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+  },
+  "data_environment": {
+    "XNLH_DATA_DIR": "/mnt/d/XNLH-wt/codex-dashboard-convergence-20261103/scratch/dashboard-convergence-full-input/live",
+    "BASELINE_DATA_DIR": "/mnt/d/XNLH-wt/codex-dashboard-convergence-20261103/scratch/dashboard-convergence-full-input/baseline"
+  },
+  "producer_sha256": {
+    "/mnt/d/XNLH-wt/codex-dashboard-convergence-20261103/quant/scripts/code_check.py": "e33a25476e88193d88694b5e9255e320e70eec6bb4408510c5ce456b5c0035c8",
+    "/mnt/d/XNLH-wt/codex-dashboard-convergence-20261103/quant/scripts/gate_receipt.py": "9e018848093fd752e3e3cff751a830a07330a7fc1a464d72a403844091719335"
+  },
+  "finished_utc": "2026-11-03 14:32:45",
+  "elapsed_s": 166.35525504900002,
+  "actual_child_argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-u",
+    "-B",
+    "/mnt/d/XNLH-wt/codex-dashboard-convergence-20261103/quant/scripts/code_check.py",
+    "--full",
+    "--_gate-events",
+    "/mnt/d/XNLH-wt/codex-dashboard-convergence-20261103/scratch/dashboard-convergence-full/20261103T143001748896-_6b56b7f/events.jsonl"
+  ],
+  "proc_returncode": 1,
+  "parent_returncode": 1,
+  "interrupted_signal": null,
+  "capture_error": null,
+  "event_errors": [],
+  "console_available": true,
+  "source_after": {
+    "commit": "a9ef37d5885fd214e977926b9dc5073db02fee6b",
+    "dirty": false,
+    "worktree_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "log": "/mnt/d/XNLH-wt/codex-dashboard-convergence-20261103/scratch/dashboard-convergence-full/20261103T143001748896-_6b56b7f/output.log",
+  "log_sha256": "3ce455b300885e618ff1badf27ac16bdd2ff6003026fd7206c62e128eb665f8d",
+  "events_sha256": "552d695248ae240604c94b98754e70be12f96f1a47b71ba5b72c1f389091882f",
+  "checks": [
+    {
+      "seq": 1,
+      "name": "SYNTAX",
+      "status": "PASS",
+      "detail": "199 files",
+      "elapsed_s": 1.0195866840000178
+    },
+    {
+      "seq": 2,
+      "name": "F821",
+      "status": "PASS",
+      "detail": "all clean",
+      "elapsed_s": 0.2638345820000154
+    },
+    {
+      "seq": 3,
+      "name": "DOCS_AUDIT",
+      "status": "PASS",
+      "detail": "README/依赖清单/环境模板 100% 同源无过时残留",
+      "elapsed_s": 0.20480633100001455
+    },
+    {
+      "seq": 4,
+      "name": "PARAM_AUDIT",
+      "status": "PASS",
+      "detail": "🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。",
+      "elapsed_s": 2.5169356800000173
+    },
+    {
+      "seq": 5,
+      "name": "RUST_CONTRACT",
+      "status": "PASS",
+      "detail": "汇总: 实盘域 ERROR 0 / WARN 35   ｜   回测域记录 137 处（豁免）",
+      "elapsed_s": 1.5677429609999933
+    },
+    {
+      "seq": 6,
+      "name": "DATA",
+      "status": "PASS",
+      "detail": "实盘池 ['ARM', 'KIOXIA', 'NBIS', 'SKHYNIX', 'SNDK'], 长周期哨兵 [('SNDK', 4985), ('SPCX', 3938)], universe 175 标的, hyperliquid_1h 332 标的 (最新 0.4 天前), 格式统一无重复",
+      "elapsed_s": 9.372822534999983
+    },
+    {
+      "seq": 7,
+      "name": "PARITY_CONTRACT",
+      "status": "PASS",
+      "detail": "2 passed, 20 deselected in 2.76s",
+      "elapsed_s": 3.368523132000007
+    },
+    {
+      "seq": 8,
+      "name": "RUST_PARITY",
+      "status": "PASS",
+      "detail": "RESULT: 0 discrepancies",
+      "elapsed_s": 7.434705360999999
+    },
+    {
+      "seq": 9,
+      "name": "GO",
+      "status": "PASS",
+      "detail": "静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)",
+      "elapsed_s": 40.09622851899999
+    },
+    {
+      "seq": 10,
+      "name": "OPS_PARITY",
+      "status": "PASS",
+      "detail": "🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)",
+      "elapsed_s": 51.248794726
+    },
+    {
+      "seq": 11,
+      "name": "INTEGRATION",
+      "status": "PASS",
+      "detail": "RESULT: 6 PASS / 0 FAIL",
+      "elapsed_s": 60.03685339200001
+    },
+    {
+      "seq": 12,
+      "name": "TESTS",
+      "status": "FAIL",
+      "detail": "4 failed, 807 passed, 6 skipped in 67.26s (0:01:07)",
+      "elapsed_s": 68.281001073
+    },
+    {
+      "seq": 13,
+      "name": "BLIND",
+      "status": "PASS",
+      "detail": "Total Return:        +20.29% | U-1 guard ON",
+      "elapsed_s": 110.65904454799997
+    }
+  ],
+  "missing_checks": [],
+  "failed_checks": [
+    "TESTS"
+  ],
+  "skipped_checks": [],
+  "child_elapsed_s": 161.679951539,
+  "elapsed_scope": "collector start through metadata finalization; excludes final receipt serialization",
+  "full_gate_passed": false
+}
