@@ -1,0 +1,17 @@
+{
+  "prior_business_commit": "461ccf5084aefa7b20e5336b3d1fc8022146d473",
+  "new_test": "client::asset_identity_contract_tests::m3_new_listing_blocks_admission_but_keeps_unchanged_position_protection",
+  "red_command": [
+    "cargo",
+    "test",
+    "-p",
+    "hl-client",
+    "m3_new_listing",
+    "--",
+    "--nocapture"
+  ],
+  "observed_red_result": "0 passed; 1 failed",
+  "observed_error": "execution rules changed/unverified for hyperliquid/para/para:ACME; controlled restart required",
+  "observation_source": "direct tool stdout; not an archived original red-command log",
+  "fix": "Separate DEX entry restart state from per-existing-instrument unsafe signed bindings. New listings do not revoke unchanged old protection."
+}

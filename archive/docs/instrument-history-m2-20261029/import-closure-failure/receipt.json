@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-B",
+    "-m",
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "quant/tests/test_reference_layout.py::test_static_runtime_import_closure_stays_inside_release_manifest",
+    "--tb=short"
+  ],
+  "proc_returncode": 1,
+  "source_commit": "c03894520c34efdb44b20d81f58f504959e6265c",
+  "sha256": "f90bef46095b84e4c03699b41dc5fef451b14ca83595f1056580a5b69ba6ee49"
+}

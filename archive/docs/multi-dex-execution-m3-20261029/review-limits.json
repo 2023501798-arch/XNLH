@@ -1,0 +1,35 @@
+{
+  "additional_command": [
+    "cargo",
+    "clippy",
+    "-p",
+    "hl-client",
+    "-p",
+    "xnlh-real",
+    "--all-targets",
+    "--",
+    "-D",
+    "warnings"
+  ],
+  "result": "not_passed_existing_test_lints",
+  "diagnostics": 15,
+  "unchanged_test_files": [
+    "quant-rs/bins/xnlh-real/src/position_protection_tests.rs",
+    "quant-rs/bins/xnlh-real/src/open_lifecycle_audit_tests.rs",
+    "quant-rs/bins/xnlh-real/src/external_close_evidence_tests.rs"
+  ],
+  "engine_test_examples_confirmed_in_parent": [
+    "assert_eq!(order.is_buy, false",
+    "&[pos.clone()]",
+    "cfg.max_hold = MAX_HOLD_HOURS"
+  ],
+  "standard_command": [
+    "cargo",
+    "clippy",
+    "--workspace",
+    "--",
+    "-D",
+    "warnings"
+  ],
+  "note": "Standard workspace clippy captured in targeted-v2; optional all-targets result is not represented as passing. No lint suppression or unrelated test cleanup."
+}

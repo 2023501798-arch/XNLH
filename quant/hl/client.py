@@ -146,14 +146,14 @@ class HyperliquidClient:
 
     # ---- 传输层 ----
 
-    def _post_info(self, payload: dict):
+    def _post_info(self, payload: dict, *, weight=2):
         """POST /info, 网络错误与 5xx/429 指数退避重试, 其余直接定性"""
         url = self.base_url + INFO_ENDPOINT
         last_err = None
         for attempt in range(self.max_retries):
             try:
                 if self.request_limiter is not None:
-                    self.request_limiter.acquire(2)
+                    self.request_limiter.acquire(weight)
                 resp = self._session.post(url, json=payload,
                                           timeout=self.timeout_s)
                 if resp.status_code == 429:
@@ -200,12 +200,29 @@ class HyperliquidClient:
             payload['dex'] = dex
         return self._post_info(payload)
 
-    def get_meta_and_asset_ctxs(self, dex: str = None) -> tuple:
-        """{"type":"metaAndAssetCtxs"} — (universe, 实时市场上下文) 按下标配对"""
+    def get_candle_snapshot(self, native_coin: str, start_ms: int, end_ms: int):
+        """Exact native coin; caller validates closed bars and bounds. No XYZ alias fallback."""
+        from .instruments import native_key, integer, require
+        require(isinstance(native_coin, str), 'native coin must be text')
+        dex = native_coin.split(':', 1)[0] if ':' in native_coin else 'main'
+        native_key(dex, native_coin)
+        require(integer(start_ms, maximum=2**53) and integer(end_ms, maximum=2**53)
+                and start_ms <= end_ms, 'invalid candle bounds')
+        count_bound = min(5000, (end_ms-start_ms)//3_600_000 + 1)
+        return self._post_info({'type': 'candleSnapshot', 'req': {
+            'coin': native_coin, 'interval': '1h', 'startTime': start_ms, 'endTime': end_ms}},
+            weight=20 + (count_bound+59)//60)
+
+    def get_meta_context_snapshot(self, dex: str = None):
+        """Return public meta/context including collateral and margin tables."""
         payload = {'type': 'metaAndAssetCtxs'}
         if dex is not None:
             payload['dex'] = dex
-        res = self._post_info(payload)
+        return self._post_info(payload)
+
+    def get_meta_and_asset_ctxs(self, dex: str = None) -> tuple:
+        """{"type":"metaAndAssetCtxs"} — (universe, 实时市场上下文) 按下标配对"""
+        res = self.get_meta_context_snapshot(dex)
         if not (isinstance(res, list) and len(res) == 2):
             raise HyperliquidAPIError(f'metaAndAssetCtxs 返回结构异常: '
                                       f'{type(res).__name__}')
@@ -490,8 +507,12 @@ def _demo() -> int:
     return 0
 
 
-def main() -> int:
+def main(argv=None) -> int:
     try:
+        args = sys.argv[1:] if argv is None else argv
+        if args:
+            from quant.hl.instruments import run_cli
+            return run_cli(args, HyperliquidClient)
         return _demo()
     except HyperliquidAPIError as e:
         print(f'FATAL: Hyperliquid 交互失败: {e}')

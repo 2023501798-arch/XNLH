@@ -128,6 +128,9 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 	// `xnlh-ctl deploy --dry-run` 的 "[MISSING] quant/run_real.py"。
 	staticEntries := []DeployItem{
 		{LocalPath: "contracts/manifest.json", RemoteDir: "contracts/"},
+		{LocalPath: "contracts/instrument-execution.rules.json", RemoteDir: "contracts/"},
+		{LocalPath: "contracts/instrument-universe.rules.json", RemoteDir: "contracts/"},
+		{LocalPath: "contracts/instrument-universe.cases.json", RemoteDir: "contracts/"},
 		{LocalPath: "contracts/strategy-profiles.rules.json", RemoteDir: "contracts/"},
 		{LocalPath: "contracts/strategy-profiles.cases.json", RemoteDir: "contracts/"},
 		{LocalPath: "contracts/asset-identity.rules.json", RemoteDir: "contracts/"},
@@ -154,6 +157,7 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 		{LocalPath: "quant/universe/asset_score_v2.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/rolling_backtest.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/rolling_engine.py", RemoteDir: "quant/universe/"},
+		{LocalPath: "quant/universe/catalog_pipeline.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/run_daily.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/data_refresh.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/db.py", RemoteDir: "quant/universe/"},

@@ -117,7 +117,7 @@ def _load_ohlcv(symbol: str, eval_date_ts: int, lookback_days: int = 30) -> pd.D
     return df
 
 
-def compute_context_features(symbol: str, eval_date: str) -> Optional[dict]:
+def compute_context_features(symbol: str, eval_date: str, *, ohlcv=None) -> Optional[dict]:
     """计算单个标的在指定日期的 5 个 Context 特征
 
     所有特征只用 eval_date 之前的数据 (无前视)。
@@ -133,7 +133,14 @@ def compute_context_features(symbol: str, eval_date: str) -> Optional[dict]:
     ed = datetime.strptime(eval_date, '%Y-%m-%d').replace(tzinfo=timezone.utc)
     eval_ts = int(ed.timestamp() * 1000)
 
-    df = _load_ohlcv(symbol, eval_ts, lookback_days=30)
+    if ohlcv is None:
+        df = _load_ohlcv(symbol, eval_ts, lookback_days=30)
+    else:
+        df = ohlcv.copy()
+        ts = pd.to_datetime(df['ts'], utc=True)
+        df = df[(ts >= pd.Timestamp(ed) - pd.Timedelta(days=30)) & (ts < pd.Timestamp(ed))].copy()
+        df['ts'] = pd.to_datetime(df['ts'], utc=True).astype('int64') // 10**6
+        df = df.sort_values('ts').reset_index(drop=True)
     if len(df) < 50:
         return None
 

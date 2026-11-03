@@ -144,7 +144,7 @@ def _calc_correlation(symbol: str, production_symbols: list) -> float:
 
 # ===== Quality Trend (质量变化趋势) =====
 
-def _calc_quality_trend(symbol: str, current_score: float, eval_date: str) -> tuple:
+def _calc_quality_trend(symbol: str, current_score: float, eval_date: str, *, db_path=None) -> tuple:
     """计算质量趋势 G_t = slope(Q_{t-k:t})
 
     用最近 N 次评估的 quality_score 做线性回归,
@@ -153,7 +153,14 @@ def _calc_quality_trend(symbol: str, current_score: float, eval_date: str) -> tu
     Returns:
         (trend, trend_scores_str)
     """
-    history = get_score_history(symbol, limit=TREND_LOOKBACK)
+    if db_path is None:
+        history = get_score_history(symbol, limit=TREND_LOOKBACK)
+    else:
+        from contextlib import closing
+        with closing(get_conn(db_path)) as conn:
+            history = [dict(row) for row in conn.execute(
+                'SELECT * FROM asset_scores WHERE symbol=? AND eval_date<? ORDER BY eval_date DESC LIMIT ?',
+                (symbol, eval_date, TREND_LOOKBACK))]
 
     if len(history) < 2:
         # 历史不足, 用当前分做基准, 趋势为 0
@@ -326,6 +333,7 @@ def compute_quality_score(
     evals: list,
     production_symbols: list = None,
     eval_date: str = None,
+    *, db_path=None,
 ) -> AssetQualityScore:
     """计算单个标的的 Asset Quality Score + Trend + Lifecycle"""
     if eval_date is None:
@@ -397,16 +405,24 @@ def compute_quality_score(
     )
 
     # ===== Quality Trend =====
-    quality_trend, trend_scores = _calc_quality_trend(symbol, quality_score, eval_date)
+    if db_path is None:
+        quality_trend, trend_scores = _calc_quality_trend(symbol, quality_score, eval_date)
+    else:
+        quality_trend, trend_scores = _calc_quality_trend(symbol, quality_score, eval_date, db_path=db_path)
 
     # 评估次数: 直接查 asset_scores 表获取真实评估次数
     # (之前用 trend_scores 字符串分割, 但 backfill_evals 用 '>' 分隔,
     #  quality_scorer 用 '→' 分隔, 格式不一致导致计数错误)
-    conn_eval = get_conn()
-    n_evals_row = conn_eval.execute(
-        'SELECT COUNT(DISTINCT eval_date) as n FROM asset_scores WHERE symbol=?',
-        (symbol,)
-    ).fetchone()
+    conn_eval = get_conn() if db_path is None else get_conn(db_path)
+    if db_path is None:
+        n_evals_row = conn_eval.execute(
+            'SELECT COUNT(DISTINCT eval_date) as n FROM asset_scores WHERE symbol=?', (symbol,)
+        ).fetchone()
+    else:
+        n_evals_row = conn_eval.execute(
+            'SELECT COUNT(DISTINCT eval_date) as n FROM asset_scores WHERE symbol=? AND eval_date<?',
+            (symbol, eval_date)
+        ).fetchone()
     conn_eval.close()
     n_evals = n_evals_row['n'] if n_evals_row else 1
     if not n_evals or n_evals < 1:

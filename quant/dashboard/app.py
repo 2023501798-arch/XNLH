@@ -31,6 +31,7 @@ from trading.factor_base import FactorRegistry
 import trading.factors  # 确保自动注册因子库
 
 from quant.dashboard.runtime_status import build_runtime_status, collect_services
+from quant.hl.symbols import _canonical_symbol as _hl_canonical_symbol
 
 app = Flask(__name__)
 
@@ -654,6 +655,38 @@ PRICE_CACHE = {
     'last_updated': 0
 }
 
+def _hl_quote_keys(coin):
+    """Native provider identity plus existing xyz aliases; never strip another DEX."""
+    if not isinstance(coin, str) or not coin or any(c.isspace() for c in coin):
+        return []
+    canonical = _hl_canonical_symbol(coin)
+    keys = {coin, coin.upper(), canonical}
+    if coin.startswith('xyz:') and ':' not in canonical:
+        clean = coin[4:]
+        keys.update((clean, 'XYZ-' + clean, 'XYZ-' + canonical))
+    return sorted(keys)
+
+
+def _hl_quote_dexes():
+    symbols = list(pool_symbols())
+    try:
+        held = get_cached('hl_quote_held_symbols', 60,
+                          lambda: [row['symbol'] for row in engine_positions()])
+        symbols.extend(held)
+    except ValueError:
+        pass  # Quote subscription is diagnostic; unavailable positions confer no financial trust.
+    dexes = {'', 'xyz'}
+    for symbol in symbols:
+        if not isinstance(symbol, str) or symbol.count(':') != 1:
+            continue
+        dex, coin = symbol.split(':')
+        dex = dex.lower()
+        if (coin and dex != 'main' and len(dex) <= 32 and dex[:1].isascii()
+                and dex[:1].isalpha() and all(c in 'abcdefghijklmnopqrstuvwxyz0123456789_-' for c in dex)):
+            dexes.add(dex)
+    return sorted(dexes)
+
+
 def _run_hl_price_fetcher():
     import asyncio, aiohttp, json
 
@@ -665,7 +698,7 @@ def _run_hl_price_fetcher():
         async with aiohttp.ClientSession() as session:
             while True:
                 try:
-                    for dex in ["", "xyz"]:
+                    for dex in _hl_quote_dexes():
                         payload = {"type": "metaAndAssetCtxs"}
                         if dex:
                             payload["dex"] = dex
@@ -676,15 +709,10 @@ def _run_hl_price_fetcher():
                                 ctxs = data[1] if len(data) > 1 and isinstance(data[1], list) else []
                                 for u, c in zip(universe, ctxs):
                                     name = u.get("name", "")
-                                    clean = name.split(":")[-1]
+                                    targets = _hl_quote_keys(name)
                                     prev = float(c.get("prevDayPx") or 0)
                                     mark = float(c.get("markPx") or 0)
                                     chg = ((mark / prev - 1) * 100) if prev > 0 else 0.0
-                                    targets = [clean]
-                                    if clean == 'SMSN':
-                                        targets.append('SAMSUNG')
-                                    elif clean == 'SAMSUNG':
-                                        targets.append('SMSN')
                                     for t in targets:
                                         if t in PRICE_CACHE['data']:
                                             PRICE_CACHE['data'][t]['change_24h'] = round(chg, 2)
@@ -700,8 +728,27 @@ def _run_hl_price_fetcher():
                 async with aiohttp.ClientSession() as session:
                     async with session.ws_connect(ws_url, heartbeat=20, timeout=10) as ws:
                         fail_streak = 0
-                        await ws.send_str(json.dumps({"method": "subscribe", "subscription": {"type": "allMids"}}))
-                        await ws.send_str(json.dumps({"method": "subscribe", "subscription": {"type": "allMids", "dex": "xyz"}}))
+                        subscribed = set()
+                        next_scope_check = 0.0
+
+                        async def _sync_subscriptions():
+                            nonlocal next_scope_check
+                            now = time.monotonic()
+                            if now < next_scope_check:
+                                return
+                            desired = set(_hl_quote_dexes())
+                            for method, dexes in (("unsubscribe", subscribed - desired),
+                                                  ("subscribe", desired - subscribed)):
+                                for dex in sorted(dexes):
+                                    sub = {"type": "allMids"}
+                                    if dex:
+                                        sub["dex"] = dex
+                                    await ws.send_str(json.dumps({"method": method, "subscription": sub}))
+                            subscribed.clear()
+                            subscribed.update(desired)
+                            next_scope_check = now + 5.0
+
+                        await _sync_subscriptions()
 
                         async def _pinger():
                             try:
@@ -720,18 +767,16 @@ def _run_hl_price_fetcher():
                                     if data.get("channel") == "pong":
                                         continue
                                     if data.get("channel") == "allMids":
+                                        await _sync_subscriptions()
                                         mids = data.get("data", {}).get("mids", {})
                                         now = time.time()
                                         now_iso = datetime.now(timezone.utc).isoformat()
                                         for k, v in mids.items():
-                                            clean_k = k.replace("xyz:", "")
+                                            targets = _hl_quote_keys(k)
                                             try:
                                                 px = float(v)
-                                                targets = [clean_k, f"XYZ-{clean_k}"]
-                                                if clean_k == "SMSN":
-                                                    targets.extend(["SAMSUNG", "XYZ-SAMSUNG"])
-                                                elif clean_k == "SAMSUNG":
-                                                    targets.extend(["SMSN", "XYZ-SMSN"])
+                                                if not math.isfinite(px) or px <= 0:
+                                                    continue
                                                 for sym_key in targets:
                                                     existing = PRICE_CACHE['data'].get(sym_key, {})
                                                     PRICE_CACHE['data'][sym_key] = {

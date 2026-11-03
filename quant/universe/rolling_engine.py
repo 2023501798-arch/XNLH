@@ -80,7 +80,7 @@ def _load_1h_data(symbol: str) -> pd.DataFrame:
     return df
 
 
-def _generate_signal(symbol: str, stock_code: str, df: pd.DataFrame) -> Optional[pd.DataFrame]:
+def _generate_signal(symbol: str, stock_code: str, df: pd.DataFrame, *, session=None) -> Optional[pd.DataFrame]:
     """生成 v2.0 开盘真突破信号 — 与实盘物理同源"""
     from quant.trading.signal_builder import build_breakout_opening_signal
 
@@ -88,7 +88,8 @@ def _generate_signal(symbol: str, stock_code: str, df: pd.DataFrame) -> Optional
     df_with_sym = df.copy()
     df_with_sym['symbol'] = stock_code
 
-    sig_df = build_breakout_opening_signal(stock_code, df_with_sym, **BREAKOUT_V20_SIGNAL)
+    explicit = {} if session is None else {'session': session}
+    sig_df = build_breakout_opening_signal(stock_code, df_with_sym, **BREAKOUT_V20_SIGNAL, **explicit)
     if sig_df is None or sig_df.empty:
         return None
 
@@ -166,7 +167,8 @@ def _empty_stats() -> dict:
 
 
 def evaluate_symbol(symbol: str, stock_code: str, eval_date: str = None,
-                       cutoff_date: str = None, *, strategy_id='dual_mode_1h') -> List[RollingEval]:
+                       cutoff_date: str = None, *, strategy_id='dual_mode_1h',
+                       ohlcv=None, session=None) -> List[RollingEval]:
     """
     评估单个标的的滚动表现
 
@@ -186,7 +188,7 @@ def evaluate_symbol(symbol: str, stock_code: str, eval_date: str = None,
         eval_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
 
     # 加载 1H 数据
-    df = _load_1h_data(symbol)
+    df = _load_1h_data(symbol) if ohlcv is None else ohlcv.copy()
     if df.empty:
         return []
 
@@ -198,7 +200,8 @@ def evaluate_symbol(symbol: str, stock_code: str, eval_date: str = None,
             return []
 
     # 生成信号 (全量, 因为 signal_builder 需要历史 warmup)
-    sig_df = _generate_signal(symbol, stock_code, df)
+    sig_df = (_generate_signal(symbol, stock_code, df) if session is None else
+              _generate_signal(symbol, stock_code, df, session=session))
     if sig_df is None or sig_df.empty:
         return []
 

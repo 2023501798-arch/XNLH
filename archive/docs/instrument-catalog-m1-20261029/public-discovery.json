@@ -1,0 +1,19 @@
+{
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-B",
+    "-m",
+    "quant.hl.client",
+    "catalog-discover",
+    "--output",
+    "/mnt/d/XNLH/scratch/instrument-catalog-m1-20261029/catalog.json",
+    "--timeout",
+    "3"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic": 6.033995898000001,
+  "raw_log_sha256": "e56312995526f39ee1e9bcd3b37ba2b3c6163f29d436551a9aff491de41d0990",
+  "private_output": "/mnt/d/XNLH/scratch/instrument-catalog-m1-20261029/catalog.json",
+  "production_access": false,
+  "private_account_api": false
+}

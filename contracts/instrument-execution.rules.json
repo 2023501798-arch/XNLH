@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "prepared_dexes": [
+    "main",
+    "xyz",
+    "para",
+    "mkts",
+    "io"
+  ],
+  "legacy_entry_dexes": [
+    "main",
+    "xyz"
+  ],
+  "reviewed_contracts": {}
+}

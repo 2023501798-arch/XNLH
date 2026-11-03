@@ -1,0 +1,139 @@
+{
+  "observed_utc": "2026-10-29 10:13:15",
+  "finished_utc": "2026-10-29 10:13:58",
+  "mode": "public_transport_only_not_stock_classification_or_performance",
+  "results": [
+    {
+      "catalog_id": "c25d918a-a282-414f-bf26-4a6c8985e8ba",
+      "instrument_key": "hyperliquid/xyz/xyz:AAPL",
+      "generation": 1,
+      "spec_digest": "1ca6276d54ef518238e75df69e62b3feed831e7269234b68a63b64da9fa72645",
+      "status": "ok",
+      "as_of": "2026-10-29 10:13:15",
+      "requested_start_ms": 1793253600000,
+      "end_ms": 1793268000000,
+      "received_bars": 4,
+      "error": null,
+      "readiness": {
+        "catalog_id": "c25d918a-a282-414f-bf26-4a6c8985e8ba",
+        "instrument_key": "hyperliquid/xyz/xyz:AAPL",
+        "generation": 1,
+        "spec_digest": "1ca6276d54ef518238e75df69e62b3feed831e7269234b68a63b64da9fa72645",
+        "ready": false,
+        "state": "classification_required",
+        "cutoff": "2026-10-29",
+        "required_bars": 2161,
+        "covered_bars": 0,
+        "missing_bars": 2161,
+        "first_missing_utc": "2026-07-30 23:00:00",
+        "last_attempt": [
+          "ok",
+          1793268000000,
+          "2026-10-29 10:13:15",
+          null
+        ],
+        "selection_enabled": false,
+        "execution_enabled": false
+      }
+    },
+    {
+      "catalog_id": "c25d918a-a282-414f-bf26-4a6c8985e8ba",
+      "instrument_key": "hyperliquid/para/para:10Y",
+      "generation": 1,
+      "spec_digest": "7ee00848ce33247a75e5e854cc17208f5ebd39fdeb3e37f52e6131662f9b8cc6",
+      "status": "ok",
+      "as_of": "2026-10-29 10:13:15",
+      "requested_start_ms": 1793253600000,
+      "end_ms": 1793268000000,
+      "received_bars": 4,
+      "error": null,
+      "readiness": {
+        "catalog_id": "c25d918a-a282-414f-bf26-4a6c8985e8ba",
+        "instrument_key": "hyperliquid/para/para:10Y",
+        "generation": 1,
+        "spec_digest": "7ee00848ce33247a75e5e854cc17208f5ebd39fdeb3e37f52e6131662f9b8cc6",
+        "ready": false,
+        "state": "classification_required",
+        "cutoff": "2026-10-29",
+        "required_bars": 2161,
+        "covered_bars": 0,
+        "missing_bars": 2161,
+        "first_missing_utc": "2026-07-30 23:00:00",
+        "last_attempt": [
+          "ok",
+          1793268000000,
+          "2026-10-29 10:13:15",
+          null
+        ],
+        "selection_enabled": false,
+        "execution_enabled": false
+      }
+    },
+    {
+      "catalog_id": "c25d918a-a282-414f-bf26-4a6c8985e8ba",
+      "instrument_key": "hyperliquid/mkts/mkts:BVIV",
+      "generation": 1,
+      "spec_digest": "3cd9eeaf7ab4d2240104d759b19521f1d7667768259ce25d275154e5912ca1f3",
+      "status": "ok",
+      "as_of": "2026-10-29 10:13:15",
+      "requested_start_ms": 1793253600000,
+      "end_ms": 1793268000000,
+      "received_bars": 4,
+      "error": null,
+      "readiness": {
+        "catalog_id": "c25d918a-a282-414f-bf26-4a6c8985e8ba",
+        "instrument_key": "hyperliquid/mkts/mkts:BVIV",
+        "generation": 1,
+        "spec_digest": "3cd9eeaf7ab4d2240104d759b19521f1d7667768259ce25d275154e5912ca1f3",
+        "ready": false,
+        "state": "classification_required",
+        "cutoff": "2026-10-29",
+        "required_bars": 2161,
+        "covered_bars": 0,
+        "missing_bars": 2161,
+        "first_missing_utc": "2026-07-30 23:00:00",
+        "last_attempt": [
+          "ok",
+          1793268000000,
+          "2026-10-29 10:13:15",
+          null
+        ],
+        "selection_enabled": false,
+        "execution_enabled": false
+      }
+    },
+    {
+      "catalog_id": "c25d918a-a282-414f-bf26-4a6c8985e8ba",
+      "instrument_key": "hyperliquid/io/io:NVDA",
+      "generation": 1,
+      "spec_digest": "39ad02fe782ff08038e2aa3c29e56790a25b8372bbdb186b5cd949c7e8641025",
+      "status": "ok",
+      "as_of": "2026-10-29 10:13:15",
+      "requested_start_ms": 1793253600000,
+      "end_ms": 1793268000000,
+      "received_bars": 4,
+      "error": null,
+      "readiness": {
+        "catalog_id": "c25d918a-a282-414f-bf26-4a6c8985e8ba",
+        "instrument_key": "hyperliquid/io/io:NVDA",
+        "generation": 1,
+        "spec_digest": "39ad02fe782ff08038e2aa3c29e56790a25b8372bbdb186b5cd949c7e8641025",
+        "ready": false,
+        "state": "classification_required",
+        "cutoff": "2026-10-29",
+        "required_bars": 2161,
+        "covered_bars": 0,
+        "missing_bars": 2161,
+        "first_missing_utc": "2026-07-30 23:00:00",
+        "last_attempt": [
+          "ok",
+          1793268000000,
+          "2026-10-29 10:13:15",
+          null
+        ],
+        "selection_enabled": false,
+        "execution_enabled": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "venue": "hyperliquid",
+  "mode": "discovery_only",
+  "priority_dexes": [
+    "xyz",
+    "para",
+    "mkts",
+    "io"
+  ],
+  "max_registered_dexes": 64,
+  "request_gap_seconds": 0.25,
+  "max_age_seconds": 3600,
+  "reviewed_instruments": {}
+}

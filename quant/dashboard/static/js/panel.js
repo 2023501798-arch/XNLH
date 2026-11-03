@@ -193,6 +193,7 @@ async function fetchPositionMonitor() {
     }
   }
   checkPositionChanges(DATA.positions);
+  startLiveWS();
   return true; // P7 修复 (2026-08-22 回炉): 成功返回 true
 }
 
@@ -1918,6 +1919,8 @@ function triggerLivePriceUpdate() {
   }, 200);
 }
 
+let syncHlQuoteDexes = null;
+
 function startLiveWS() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const venue = (DATA.config && DATA.config.exchange) || 'hyperliquid';
@@ -1929,6 +1932,7 @@ function startLiveWS() {
   }
   if (_hlReconnectTimer) return;
   if (_liveWsStarted && _liveWsObj && (_liveWsObj.readyState === WebSocket.OPEN || _liveWsObj.readyState === WebSocket.CONNECTING)) {
+    if (venue !== 'binance' && _liveWsObj.readyState === WebSocket.OPEN) syncHlQuoteDexes?.();
     return;
   }
   const syms = poolSyms();
@@ -1937,6 +1941,7 @@ function startLiveWS() {
   _hlWebDataSubscribed = false;
   _liveWsStarted = true;
   _liveWsScope = scopeKey;
+  syncHlQuoteDexes = null;
   const epoch = ++_liveWsEpoch;
   let socket = null, retired = false;
   const isOwner = () => !retired && epoch === _liveWsEpoch && socket === _liveWsObj;
@@ -1997,13 +2002,42 @@ function startLiveWS() {
       scheduleReconnect();
       return;
     }
+    const subscribedDexes = new Set();
+    syncHlQuoteDexes = () => {
+      if (!isOwner() || socket.readyState !== WebSocket.OPEN) return;
+      const desired = new Set(['', 'xyz']);
+      for (const symbol of livePriceScope()) {
+        const match = String(symbol).match(/^([a-z][a-z0-9_-]{0,31}):[^:\s/\\]+$/i);
+        if (match && match[1].toLowerCase() !== 'main') desired.add(match[1].toLowerCase());
+      }
+      const send = (method, dex) => {
+        const subscription = dex ? {type: 'allMids', dex} : {type: 'allMids'};
+        socket.send(JSON.stringify({method, subscription}));
+      };
+      try {
+        for (const dex of subscribedDexes) {
+          if (!desired.has(dex)) {
+            send('unsubscribe', dex);
+            subscribedDexes.delete(dex);
+          }
+        }
+        for (const dex of desired) {
+          if (!subscribedDexes.has(dex)) {
+            send('subscribe', dex);
+            subscribedDexes.add(dex);
+          }
+        }
+      } catch (e) {
+        scheduleReconnect();
+      }
+    };
     socket.onopen = function () {
       if (!isOwner()) return;
       const wsEl = document.getElementById('svc-ws');
       if (wsEl) wsEl.className = 'svc-dot on';
+      syncHlQuoteDexes();
+      if (!isOwner()) return;
       try {
-        socket.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
-        socket.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
         if (DATA.config && isValidAccountAddress(DATA.config.account_address)) {
           socket.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'webData2', user: DATA.config.account_address.trim() } }));
           _hlWebDataSubscribed = true;
@@ -2042,13 +2076,22 @@ function startLiveWS() {
           const scope = livePriceScope();
           let gotAny = false;
           for (const k in mids) {
-            const wire = k.replace(/^xyz:/, '');
-            const clean = wire === 'SMSN' && scope.has('SAMSUNG') ? 'SAMSUNG' : wire === 'SAMSUNG' && scope.has('SMSN') ? 'SMSN' : wire;
-            if (!scope.has(clean)) continue;
-            const px = parseFloat(mids[k]);
-            if (Number.isFinite(px) && px > 0) {
-              const item = { last: px, venue: 'hyperliquid', event_time: now, recv_time: now };
-              LIVE_WS_PRICES[clean] = item;
+            const value = mids[k];
+            if (typeof value !== 'string' && typeof value !== 'number') continue;
+            const px = Number(value);
+            if (!Number.isFinite(px) || px <= 0) continue;
+            const key = k.toUpperCase();
+            const targets = [k, key];
+            if (key.startsWith('XYZ:')) {
+              const bare = key.slice(4);
+              const alias = {SMSN: 'SAMSUNG', SAMSUNG: 'SMSN', SKHX: 'SKHYNIX', SKHYNIX: 'SKHX'}[bare] || bare;
+              targets.push(bare, alias, 'XYZ-' + bare, 'XYZ-' + alias);
+            } else if (!key.includes(':')) {
+              targets.push('MAIN:' + key, 'main:' + k);
+            }
+            for (const target of targets) {
+              if (!scope.has(target)) continue;
+              LIVE_WS_PRICES[target] = {last: px, venue: 'hyperliquid', event_time: now, recv_time: now};
               gotAny = true;
             }
           }

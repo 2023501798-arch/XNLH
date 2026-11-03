@@ -15,6 +15,10 @@ import pytest
 
 from quant.scripts import market_collector as module
 
+# Import/OS scheduling precedes the lifecycle under test. Keep it bounded separately
+# from the strict 3/4-second post-signal shutdown assertions below.
+STARTUP_TIMEOUT_S = 30
+
 
 @pytest.fixture
 def collector_factory(monkeypatch, tmp_path):
@@ -221,7 +225,7 @@ def test_cli_signal_flushes_and_releases_process_lock(tmp_path, mode, sig):
     thread = threading.Thread(target=reader, daemon=True)
     thread.start()
     try:
-        assert ready.wait(5), 'child did not reach transport wait'
+        assert ready.wait(STARTUP_TIMEOUT_S), 'child did not reach transport wait'
         started = time.monotonic()
         proc.send_signal(sig)
         proc.wait(timeout=3)
@@ -426,7 +430,7 @@ def test_real_loopback_ws_sigterm_closes_transport_and_flushes(tmp_path):
     thread = threading.Thread(target=read,daemon=True)
     thread.start()
     try:
-        assert ready.wait(5)
+        assert ready.wait(STARTUP_TIMEOUT_S)
         proc.send_signal(signal.SIGTERM)
         proc.wait(timeout=4)
         thread.join(1)
@@ -441,3 +445,10 @@ def test_real_loopback_ws_sigterm_closes_transport_and_flushes(tmp_path):
         if proc.poll() is None:
             proc.kill()
             proc.wait()
+
+
+def test_slow_child_start_keeps_strict_post_signal_shutdown_bound(tmp_path, monkeypatch):
+    """A six-second preparation delay must not consume the three-second stop budget."""
+    monkeypatch.setattr(sys.modules[__name__], 'CHILD',
+                        'import time; time.sleep(6)\n' + CHILD)
+    test_cli_signal_flushes_and_releases_process_lock(tmp_path, 'rest-sleep', signal.SIGTERM)
