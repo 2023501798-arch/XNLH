@@ -1,0 +1,20 @@
+===========================================================================
+  XNLH Code Check — 全量发布门禁 (13/13 完整验证)
+===========================================================================
+  [PASS] SYNTAX           ( 1.45s) — 199 files
+  [PASS] F821             ( 0.20s) — all clean
+  [PASS] DOCS_AUDIT       ( 0.33s) — README/依赖清单/环境模板 100% 同源无过时残留
+  [PASS] PARAM_AUDIT      ( 2.60s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  [PASS] RUST_CONTRACT    ( 1.57s) — 汇总: 实盘域 ERROR 0 / WARN 35   ｜   回测域记录 137 处（豁免）
+  [PASS] DATA             ( 9.57s) — 实盘池 ['ARM', 'KIOXIA', 'NBIS', 'SKHYNIX', 'SNDK'], 长周期哨兵 [('SNDK', 4985), ('SPCX', 3938)], universe 175 标的, hyperliquid_1h 332 标的 (最新 0.4 天前), 格式统一无重复
+  [PASS] PARITY_CONTRACT  ( 3.77s) — 2 passed, 20 deselected in 3.08s
+  [PASS] RUST_PARITY      ( 6.91s) — RESULT: 0 discrepancies
+  [PASS] GO               (15.25s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)
+  [PASS] OPS_PARITY       (51.85s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)
+  [PASS] INTEGRATION      (60.54s) — RESULT: 6 PASS / 0 FAIL
+  [PASS] TESTS            (71.37s) — 811 passed, 6 skipped in 70.35s (0:01:10)
+  [PASS] BLIND            (117.55s) — Total Return:        +20.29% | U-1 guard ON
+===========================================================================
+  RESULT: 13/13 PASS [总耗时: 172.29s]
+  ⏱ 耗时前三: BLIND: 117.6s, TESTS: 71.4s, INTEGRATION: 60.5s
+===========================================================================
