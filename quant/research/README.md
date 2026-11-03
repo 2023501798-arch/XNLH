@@ -17,6 +17,10 @@
 | [历史止损核查](../../archive/research/backtest-stop-review-20261030/REPORT.md) | 既有回测连亏/同轮止损/门禁空仓描述性复核，已归档 | [只读复现脚本](../../archive/research/backtest-stop-review-20261030/analyze.py) |
 | `REGISTRY.md` | 因子候选与淘汰登记册 | 只读台账 |
 | `ALPHA_CANDIDATES_SPEC.md` | 独立 Alpha 候选模型规格书 (H1~H4 冻结规格) | 规格文档 |
+| `sync_subhourly.py` | 交易所公网分钟/次小时线同步脚本 (5m/15m) | `python quant/research/sync_subhourly.py` |
+| `range_reentry_15m_eval.py` | E-20261103-RANGE-REENTRY-15M 离线配对评估脚本 | `python quant/research/range_reentry_15m_eval.py [--stress]` |
+| `RANGE_REENTRY_15M_SPEC.md` | 突破收回区间 15M 提前退出候选规格书 | 规格文档 |
+| [15M 提前退出研报](RANGE_REENTRY_15M_REPORT.md) | 15M 区间收回配对核验与损益拆解报告 | [研报](RANGE_REENTRY_15M_REPORT.md) |
 
 ---
 

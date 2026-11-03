@@ -155,3 +155,12 @@ omp 早前依据是生产 `trades.fee_total` — **该值由引擎按常量算�
 |---|---|---|---|
 | D-20261030-STOP | 固定既有实验，2026-09-29 00:00:00 UTC之前交易；连续亏损、同轮亏损及等待；不改参数、不读取后续盲测 | 已核查，归档；非新增候选 | [冻结规格](../../archive/research/backtest-stop-review-20261030/spec.md) / [结果](../../archive/research/backtest-stop-review-20261030/REPORT.md) |
 | D-20261030-NIGHT | 用户点名10-29实际事件，原参数/实际池/独立门禁，授权alpha只读副本 | 已核查归档，非新增alpha | [报告](../../archive/research/breakout-replay-20261029/REPORT.md) |
+
+---
+
+## 九、出场与风控候选 (Exit & Risk Management Candidates)
+
+| 编号 | 核心定义与窗口 | 样本范围 | 状态 | 检验结果 / 归档结论 | 规格与复现 |
+|:---:|:---|:---|:---:|:---|:---|
+| **E-20261103-RANGE-REENTRY-15M** | 突破后若 15M Bar 收盘价重回日内开盘参考区间，下一根 15M 开盘提前平仓 (SL-first) | 2026-09-12 00:30 至 2026-09-29 12:00 UTC (12 个交易日，104 只 HIP-2 标的，共 564 笔逐笔配对) | 【已测，不推荐上线】 | **全量均值仅 +0.98 bps** (触发 166 笔，87 笔少亏 +60.2 bps，79 笔误伤 -58.7 bps)。**胜率由 40.60% 降至 34.75%** (-5.85 pp)，盈亏比由 0.61 降至 0.58。正收益边际极窄且洗盘误伤严重，未达准入标准，归档否定。 | [规格书](RANGE_REENTRY_15M_SPEC.md) / [复现脚本](range_reentry_15m_eval.py) / [研报](RANGE_REENTRY_15M_REPORT.md) |
+
