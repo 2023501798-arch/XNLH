@@ -85,6 +85,11 @@ def test_real_api_payload_state_render_and_more(client,folder):
     ctx.fetch=async()=>({ok:false});await ctx.evalInContext('fetchSignals()');ctx.evalInContext('renderSignals()');
     assert(ctx.getEl('siglog').innerHTML.includes('读取失败'));assert(!ctx.getEl('siglog').innerHTML.includes('已成交'));
     ctx.fetch=async()=>({ok:true,json:async()=>({position_monitor:{valid:false},signals:payload,signals_valid:true,factors:[],market_radar:[]})});
+    await ctx.evalInContext('pollFast()');assert(ctx.getEl('siglog').innerHTML.includes('读取失败'));
+    ctx.fetch=async()=>({ok:true,json:async()=>payload});
+    await ctx.evalInContext('fetchSignals()');ctx.evalInContext('renderSignals()');
+    assert(ctx.getEl('siglog').innerHTML.includes('订单待确认'));
+    ctx.fetch=async()=>({ok:true,json:async()=>({position_monitor:{valid:false},signals:[],signals_valid:false,factors:[],market_radar:[]})});
     await ctx.evalInContext('pollFast()');assert(ctx.getEl('siglog').innerHTML.includes('订单待确认'));
     ctx.evalInContext(`DATA.signals=[{record_id:'x',symbol:'<img src=x>',direction:'HOLDING',status:'HOLDING',reason:'<script>x</script>'}]; DATA.signalsStatus='ready';renderSignals();`);
     html=ctx.getEl('siglog').innerHTML;assert(!html.includes('<img'));assert(!html.includes('<script>'));assert(!html.includes('无入场信号'));

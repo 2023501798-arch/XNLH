@@ -96,7 +96,7 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
    await pollFast();return {calls:{...__calls},signal_tab_display:display,
     signal_node_replaced:signalNode!==document.querySelector('#siglog').firstChild,trade_node_replaced:tradeNode!==document.querySelector('#trades-body').firstChild,
     desktop_rows:document.querySelectorAll('#matrix-tbody tr').length,hidden_mobile_rows:document.querySelectorAll('#matrix-cards .mkt-card-mobile').length};
-  });assert.equal(result.cases.fast_render.calls.renderMarkets,1);assert.equal(result.cases.fast_render.calls.buildSparkSVG||0,0);assert.equal(result.cases.fast_render.signal_node_replaced,false);assert.equal(result.cases.fast_render.trade_node_replaced,false);
+  });assert.equal(result.cases.fast_render.calls.renderMarkets||0,0);assert.equal(result.cases.fast_render.calls.renderSignals||0,0);assert.equal(result.cases.fast_render.calls.buildSparkSVG||0,0);assert.equal(result.cases.fast_render.signal_node_replaced,false);assert.equal(result.cases.fast_render.trade_node_replaced,false);
   result.cases.same_length_history=await page.evaluate(()=>{
    const before=document.querySelector('.mkt-col-spark').innerHTML,old=buildSparkSVG('CRWV',DATA.priceHistory.CRWV,poolColor('CRWV'));
    DATA.priceHistory.CRWV=DATA.priceHistory.CRWV.slice();DATA.priceHistory.CRWV[47]=300;renderMarkets();

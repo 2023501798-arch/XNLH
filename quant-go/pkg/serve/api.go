@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -137,16 +138,64 @@ func (h *APIHandler) HandleTrades(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, trades)
 }
 
-func validateSnapshot(database *db.DB) error {
-	var latest sql.NullString
-	if err := database.RawConn().QueryRow("SELECT MAX(ts) FROM position_snapshots").Scan(&latest); err != nil {
-		return fmt.Errorf("position snapshot unavailable: %w", err)
+type dashboardPositionReader interface {
+	Query(string, ...any) (*sql.Rows, error)
+}
+
+func readDashboardPositions(reader dashboardPositionReader, expectedTS string) ([]db.PositionSnapshot, error) {
+	rows, err := reader.Query("SELECT ts, symbol, size, entry_price, mark_price FROM position_snapshots WHERE ts = (SELECT MAX(ts) FROM position_snapshots)")
+	if err != nil {
+		return nil, err
 	}
-	ts, err := time.Parse("2006-01-02 15:04:05", latest.String)
-	if !latest.Valid || err != nil || time.Since(ts) > 5*time.Minute || time.Until(ts) > 5*time.Second {
-		return fmt.Errorf("position snapshot missing, stale or invalid")
+	defer rows.Close()
+
+	var positions []db.PositionSnapshot
+	seen := map[string]bool{}
+	for rows.Next() {
+		var pos db.PositionSnapshot
+		if err := rows.Scan(&pos.Timestamp, &pos.Symbol, &pos.Size, &pos.EntryPrice, &pos.MarkPrice); err != nil {
+			return nil, err
+		}
+		ts, err := time.Parse("2006-01-02 15:04:05", pos.Timestamp)
+		if err != nil || time.Since(ts) > 5*time.Minute || time.Until(ts) > 5*time.Second {
+			return nil, fmt.Errorf("position snapshot stale or invalid")
+		}
+		if expectedTS != "" && pos.Timestamp != expectedTS {
+			return nil, fmt.Errorf("equity and position snapshot timestamps differ")
+		}
+		if pos.Symbol == "" || seen[pos.Symbol] {
+			return nil, fmt.Errorf("invalid or duplicate position identity")
+		}
+		seen[pos.Symbol] = true
+		if !finiteNumber(pos.Size) || !finiteNumber(pos.EntryPrice) || !finiteNumber(pos.MarkPrice) {
+			return nil, fmt.Errorf("position snapshot contains invalid numbers")
+		}
+		if pos.Symbol == "__FLAT__" && pos.Size != 0 {
+			return nil, fmt.Errorf("flat sentinel contains a position")
+		}
+		if math.Abs(pos.Size) <= 1e-8 {
+			continue
+		}
+		if pos.EntryPrice <= 0 || pos.MarkPrice <= 0 {
+			return nil, fmt.Errorf("position snapshot contains invalid prices")
+		}
+		pos.Side = "LONG"
+		if pos.Size < 0 {
+			pos.Side = "SHORT"
+		}
+		positions = append(positions, pos)
 	}
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(seen) == 0 || (seen["__FLAT__"] && len(seen) != 1) {
+		return nil, fmt.Errorf("position snapshot unavailable or contradictory")
+	}
+	return positions, nil
+}
+
+func finiteNumber(n float64) bool {
+	return !math.IsNaN(n) && !math.IsInf(n, 0)
 }
 
 func (h *APIHandler) HandlePositions(w http.ResponseWriter, r *http.Request) {
@@ -157,13 +206,9 @@ func (h *APIHandler) HandlePositions(w http.ResponseWriter, r *http.Request) {
 	}
 	defer database.Close()
 
-	if err := validateSnapshot(database); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": err.Error()})
-		return
-	}
-	positions, err := database.GetLatestPositions()
+	positions, err := readDashboardPositions(database.RawConn(), "")
 	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "ledger unavailable"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": err.Error()})
 		return
 	}
 
@@ -260,52 +305,60 @@ func (h *APIHandler) HandleSignals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *APIHandler) HandleTradeStats(w http.ResponseWriter, r *http.Request) {
+	unavailable := func() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "trade statistics unavailable"})
+	}
 	database, err := h.openDB()
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"total_trades": 0, "wins": 0, "losses": 0, "realized_pnl": 0.0,
-		})
+		unavailable()
 		return
 	}
 	defer database.Close()
 
-	var (
-		total, wins, losses          int
-		realizedPnL, avgWin, avgLoss float64
-	)
-
+	var total, wins, losses int
+	var realizedPnL, grossWin, grossLoss, todayPnL float64
 	row := database.RawConn().QueryRow(`
-		SELECT
-			COUNT(*),
-			SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END),
-			SUM(CASE WHEN pnl <= 0 THEN 1 ELSE 0 END),
-			COALESCE(SUM(pnl), 0),
-			COALESCE(AVG(CASE WHEN pnl > 0 THEN pnl END), 0),
-			COALESCE(AVG(CASE WHEN pnl <= 0 THEN pnl END), 0)
-		FROM trades
-		WHERE exit_price IS NOT NULL AND pnl IS NOT NULL
-	`)
-	_ = row.Scan(&total, &wins, &losses, &realizedPnL, &avgWin, &avgLoss)
+        SELECT COUNT(*),
+               COUNT(CASE WHEN pnl > 0 THEN 1 END),
+               COUNT(CASE WHEN pnl <= 0 THEN 1 END),
+               COALESCE(SUM(pnl), 0),
+               COALESCE(SUM(CASE WHEN pnl > 0 THEN pnl END), 0),
+               COALESCE(SUM(CASE WHEN pnl < 0 THEN -pnl END), 0),
+               COALESCE(SUM(CASE WHEN DATE(exit_time) = DATE('now') THEN pnl END), 0)
+        FROM trades
+        WHERE exit_price IS NOT NULL AND pnl IS NOT NULL
+    `)
+	if err := row.Scan(&total, &wins, &losses, &realizedPnL, &grossWin, &grossLoss, &todayPnL); err != nil ||
+		!finiteNumber(realizedPnL) || !finiteNumber(grossWin) || !finiteNumber(grossLoss) || !finiteNumber(todayPnL) {
+		unavailable()
+		return
+	}
 
-	var todayPnL float64
-	todayStr := time.Now().UTC().Format("2006-01-02")
-	rowToday := database.RawConn().QueryRow(`
-		SELECT COALESCE(SUM(pnl), 0)
-		FROM trades
-		WHERE exit_price IS NOT NULL AND pnl IS NOT NULL
-		  AND (exit_time LIKE ? OR exit_time LIKE ?)
-	`, todayStr+"T%", todayStr+" %")
-	_ = rowToday.Scan(&todayPnL)
-
+	var avgWin, avgLoss float64
+	if wins > 0 {
+		avgWin = grossWin / float64(wins)
+	}
+	if losses > 0 {
+		avgLoss = -grossLoss / float64(losses)
+	}
+	var profitFactor any
+	profitFactorStatus := "empty"
+	if grossLoss > 0 {
+		ratio := grossWin / grossLoss
+		if !finiteNumber(ratio) {
+			unavailable()
+			return
+		}
+		profitFactor, profitFactorStatus = ratio, "finite"
+	} else if grossWin > 0 {
+		profitFactorStatus = "unbounded"
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"total_trades": total,
-		"wins":         wins,
-		"losses":       losses,
-		"realized_pnl": round2(realizedPnL),
-		"today_pnl":    round2(todayPnL),
-		"avg_win":      round2(avgWin),
-		"avg_loss":     round2(avgLoss),
-		"since_date":   "08-15",
+		"valid": true, "total_trades": total, "wins": wins, "losses": losses,
+		"realized_pnl": round2(realizedPnL), "today_pnl": round2(todayPnL),
+		"avg_win": round2(avgWin), "avg_loss": round2(avgLoss), "since_date": "08-15",
+		"gross_win": grossWin, "gross_loss": grossLoss, "profit_factor": profitFactor,
+		"profit_factor_status": profitFactorStatus,
 	})
 }
 
@@ -427,7 +480,7 @@ func (h *APIHandler) HandlePool(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interface{} {
+func (h *APIHandler) getPositionMonitorData(ctx context.Context, database *db.DB) map[string]interface{} {
 	unavailable := func(reason string) map[string]interface{} {
 		return map[string]interface{}{"valid": false, "status": "unavailable", "error": reason,
 			"equity": nil, "position_count": nil, "base_capital": nil}
@@ -435,23 +488,39 @@ func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interfac
 	if database == nil {
 		return unavailable("database unavailable")
 	}
-	eq, err := database.GetLatestEquity()
-	if err != nil || eq == nil {
+	tx, err := database.RawConn().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return unavailable("ledger unavailable")
+	}
+	defer tx.Rollback()
+
+	var eqTS string
+	var currEquity, baseCapital float64
+	err = tx.QueryRow("SELECT ts, equity, capital FROM equity ORDER BY ts DESC LIMIT 1").Scan(&eqTS, &currEquity, &baseCapital)
+	if err != nil {
 		return unavailable("latest equity unavailable")
 	}
-	ts, err := time.Parse("2006-01-02 15:04:05", eq.Timestamp)
+	ts, err := time.Parse("2006-01-02 15:04:05", eqTS)
 	if err != nil || time.Since(ts) > 90*time.Second || time.Until(ts) > 5*time.Second ||
-		math.IsNaN(eq.Equity) || math.IsInf(eq.Equity, 0) || eq.Equity < 0 {
+		!finiteNumber(currEquity) || currEquity < 0 || !finiteNumber(baseCapital) || baseCapital < 0 {
 		return unavailable("latest equity stale or invalid")
 	}
-	if err := validateSnapshot(database); err != nil {
-		return unavailable(err.Error())
-	}
-	positions, err := database.GetLatestPositions()
+	positions, err := readDashboardPositions(tx, eqTS)
 	if err != nil {
 		return unavailable(err.Error())
 	}
-	baseCapital, currEquity := eq.Capital, eq.Equity
+	shadow := func(key string) string {
+		var value string
+		_ = tx.QueryRow("SELECT value FROM shadow_state WHERE key = ?", key).Scan(&value)
+		return value
+	}
+	shadowPrice := func(key string) float64 {
+		value, err := strconv.ParseFloat(shadow(key), 64)
+		if err == nil && finiteNumber(value) && value > 0 {
+			return value
+		}
+		return 0
+	}
 	details := make(map[string]map[string]interface{})
 	var posViews []map[string]interface{}
 	prices := make(map[string]map[string]interface{})
@@ -487,25 +556,19 @@ func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interfac
 		}
 
 		holdStr := "--"
-		if p.Timestamp != "" {
-			if t, err := time.Parse("2006-01-02 15:04:05", p.Timestamp); err == nil {
-				dur := nowUTC.Sub(t)
-				if dur > 0 {
-					hours := int(dur.Hours())
-					mins := int(dur.Minutes()) % 60
-					holdStr = fmt.Sprintf("%dh %dm", hours, mins)
-				}
+		entryTime := shadow("entry_time_" + p.Symbol)
+		entry, err := time.Parse("2006-01-02 15:04:05", entryTime)
+		if err != nil {
+			entry, err = time.Parse(time.RFC3339Nano, entryTime)
+		}
+		if err == nil {
+			dur := nowUTC.Sub(entry)
+			if dur >= 0 {
+				holdStr = fmt.Sprintf("%dh %dm", int(dur.Hours()), int(dur.Minutes())%60)
 			}
 		}
-
-		slPx := 0.0
-		if val, ok := database.GetShadowFloat("sl_px_" + p.Symbol); ok {
-			slPx = val
-		}
-		tpPx := 0.0
-		if val, ok := database.GetShadowFloat("tp_px_" + p.Symbol); ok {
-			tpPx = val
-		}
+		slPx := shadowPrice("sl_px_" + p.Symbol)
+		tpPx := shadowPrice("tp_px_" + p.Symbol)
 
 		det := map[string]interface{}{
 			"side":          side,
@@ -516,7 +579,7 @@ func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interfac
 			"current_value": curVal,
 			"pnl":           round2(pnl),
 			"pnl_pct":       round2(pnlPct),
-			"entry_time":    p.Timestamp,
+			"entry_time":    entryTime,
 			"hold_str":      holdStr,
 			"tp_price":      tpPx,
 			"sl_price":      slPx,
@@ -547,6 +610,7 @@ func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interfac
 
 	return map[string]interface{}{
 		"valid":          true,
+		"asof":           eqTS,
 		"position_count": posCount,
 		"base_capital":   baseCapital,
 		"total_pnl":      round2(totalPnL),
@@ -566,7 +630,7 @@ func (h *APIHandler) HandlePositionMonitor(w http.ResponseWriter, r *http.Reques
 	}
 	defer database.Close()
 
-	pmData := h.getPositionMonitorData(database)
+	pmData := h.getPositionMonitorData(r.Context(), database)
 	if pmData["valid"] != true {
 		writeJSON(w, http.StatusServiceUnavailable, pmData)
 		return
@@ -582,9 +646,15 @@ func (h *APIHandler) HandleFastPoll(w http.ResponseWriter, r *http.Request) {
 	}
 	defer database.Close()
 
-	pmData := h.getPositionMonitorData(database)
+	pmData := h.getPositionMonitorData(r.Context(), database)
 	if pmData["valid"] != true {
 		writeJSON(w, http.StatusServiceUnavailable, pmData)
+		return
+	}
+
+	if r.URL.Query().Get("account") == "1" {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"position_monitor": pmData,
+			"timestamp": time.Now().UTC().Format("2006-01-02 15:04 UTC")})
 		return
 	}
 

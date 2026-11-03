@@ -171,44 +171,32 @@ def query_db(db_path, sql, params=()):
 # 引擎不写 shadow_positions / active_stop_orders; 真源是
 # position_snapshots 最新一批 + shadow_state 的 sl_px_{sym}
 
-def engine_positions():
-    """当前持仓 —— 取 position_snapshots 最新一批 (引擎每周期写入)。
-
-    字段与旧 shadow_positions 兼容: symbol/side/quantity/entry_price/
-    entry_time/unrealized_pnl。size 带符号 (正=多)。
-
-    引擎平仓后不再写 position_snapshots, MAX(ts) 停在有仓的最后一刻 —
-    加 5 分钟时效窗口: 超出则标记数据不可用；过期不能证明清仓。
-    """
-    import math
-    # 先查最新快照的时间戳, 超过 5 分钟视为过期
-    ts_rows = query_db(DB_TRADING, "SELECT MAX(ts) AS max_ts FROM position_snapshots")
-    if not ts_rows or 'error' in ts_rows[0] or not ts_rows[0]['max_ts']:
-        raise ValueError('Position snapshot unavailable')
-    try:
-        from datetime import datetime, timezone, timedelta
-        max_ts = datetime.strptime(ts_rows[0]['max_ts'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
-        age = datetime.now(timezone.utc) - max_ts
-        if age > timedelta(minutes=5) or age < timedelta(seconds=-5):
-            raise ValueError('Position snapshot stale or future-dated')
-    except (TypeError, ValueError) as e:
-        raise ValueError('Position snapshot timestamp invalid or stale') from e
-
-    rows = query_db(DB_TRADING, """
-        SELECT symbol, size, entry_price, mark_price
+def engine_positions(*, query=None, expected_ts=None):
+    """Read and validate the same latest position batch."""
+    if query is None:
+        query = lambda sql: query_db(DB_TRADING, sql)
+    rows = query("""
+        SELECT ts, symbol, size, entry_price, mark_price
         FROM position_snapshots
         WHERE ts = (SELECT MAX(ts) FROM position_snapshots)
     """)
-    if rows and 'error' in rows[0]:
-        raise ValueError('Position snapshot query failed')
-    # entry_time 不在 position_snapshots 里, 从 shadow_state 补
+    if not rows or 'error' in rows[0]:
+        raise ValueError('Position snapshot unavailable')
+    snapshot_ts = rows[0]['ts']
+    try:
+        snapshot_time = datetime.strptime(snapshot_ts, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - snapshot_time).total_seconds()
+        if not -5 <= age <= 300:
+            raise ValueError('stale or future position snapshot')
+    except (TypeError, ValueError) as error:
+        raise ValueError('Position snapshot timestamp invalid or stale') from error
+    if expected_ts is not None and snapshot_ts != expected_ts:
+        raise ValueError('Equity and position snapshot timestamps differ')
+
     times = {}
-    for r in query_db(DB_TRADING,
-                      "SELECT key, value FROM shadow_state "
-                      "WHERE key LIKE 'entry_time_%'"):
-        if 'error' in r:
-            continue
-        times[r['key'][len('entry_time_'):]] = r['value']
+    for row in query("SELECT key, value FROM shadow_state WHERE key GLOB 'entry_time_*'"):
+        if 'error' not in row:
+            times[row['key'][len('entry_time_'):]] = row['value']
     out = []
     seen = set()
     for r in rows:
@@ -241,17 +229,17 @@ def engine_positions():
 
 
 
-def engine_stop_prices():
+def engine_stop_prices(*, query=None):
     """交易所侧止损触发价 —— shadow_state 的 sl_px_{sym}。
 
     返回 {sym: {'sl_price': float}}。
     **没有 tp_price** —— 止盈是引擎侧规则, 不在交易所挂单 (确认),
     前端遇到缺失应显示 '—' 而不是 0。
     """
+    if query is None:
+        query = lambda sql: query_db(DB_TRADING, sql)
     out = {}
-    for r in query_db(DB_TRADING,
-                      "SELECT key, value FROM shadow_state "
-                      "WHERE key LIKE 'sl_px_%'"):
+    for r in query("SELECT key, value FROM shadow_state WHERE key GLOB 'sl_px_*'"):
         if 'error' in r:
             continue
         sym = r['key'][len('sl_px_'):]
@@ -876,27 +864,35 @@ def _fresh_valuation_price(quote, now, cache_time):
 
 def _get_position_monitor_data():
     """实时仓位监控数据提取器 (带缓存)。"""
+    from contextlib import closing
     try:
         base_capital = _get_base_capital()
         total_deposits = base_capital
-        rows = query_db(DB_TRADING, "SELECT ts, equity FROM equity ORDER BY ts DESC LIMIT 1")
-        if not rows or 'error' in rows[0]:
-            raise ValueError('Latest equity unavailable')
-        latest = rows[0]
-        asof = datetime.strptime(latest['ts'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
-        age = (datetime.now(timezone.utc) - asof).total_seconds()
-        current_equity = float(latest['equity'])
-        if age > 90 or age < -5 or not np.isfinite(current_equity) or current_equity < 0:
-            raise ValueError('Latest equity stale or invalid')
-        positions = engine_positions()
-    except (KeyError, TypeError, ValueError) as e:
-        return {'valid': False, 'status': 'unavailable', 'error': str(e),
+        with closing(_open_readonly_db(DB_TRADING)) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+
+            def query(sql):
+                return [dict(row) for row in conn.execute(sql)]
+
+            rows = query("SELECT ts, equity FROM equity ORDER BY ts DESC LIMIT 1")
+            if not rows:
+                raise ValueError('Latest equity unavailable')
+            latest = rows[0]
+            asof = datetime.strptime(latest['ts'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+            age = (datetime.now(timezone.utc) - asof).total_seconds()
+            current_equity = float(latest['equity'])
+            if age > 90 or age < -5 or not np.isfinite(current_equity) or current_equity < 0:
+                raise ValueError('Latest equity stale or invalid')
+            positions = engine_positions(query=query, expected_ts=latest['ts'])
+            stop_map = engine_stop_prices(query=query)
+    except (sqlite3.Error, KeyError, TypeError, ValueError, OverflowError) as error:
+        return {'valid': False, 'status': 'unavailable', 'error': str(error),
                 'equity': None, 'position_count': None}
     prices = get_realtime_prices()
     quote_now = time.time()
     cache_time = PRICE_CACHE.get('last_updated')
     owns_live_cache = prices is PRICE_CACHE.get('data')
-    stop_map = engine_stop_prices()
 
     # Calculate PnL
     details = {}
@@ -991,7 +987,7 @@ def api_position_monitor():
     return jsonify(data), 200 if data.get('valid') else 503
 
 
-def _get_ledger_cost_totals(symbols):
+def _get_ledger_cost_totals(conn, symbols):
     """Sum stored closed-trade columns, not the capped trade list or exchange evidence.
 
     Missing/invalid records invalidate the total; a known subtotal stays separate.
@@ -999,10 +995,7 @@ def _get_ledger_cost_totals(symbols):
     """
     from decimal import Decimal, localcontext
     result = {'exchange_reconciled': False, 'scope': 'closed_trades'}
-    conn = None
     try:
-        conn = _open_readonly_db(DB_TRADING)
-        conn.execute('BEGIN')
         columns = {r[1] for r in conn.execute('PRAGMA table_info(trades)')}
         fields = ('fee_total', 'funding_paid')
         expressions = [field if field in columns else 'NULL' for field in fields]
@@ -1035,62 +1028,48 @@ def _get_ledger_cost_totals(symbols):
     except sqlite3.Error:
         return {'exchange_reconciled': False, 'fees': {'valid': False, 'total': None},
                 'funding': {'valid': False, 'total': None}}
-    finally:
-        if conn is not None:
-            conn.close()
 
 
 def _get_trade_stats_data():
     """聚合交易统计提取器 (带缓存)。"""
     try:
-        universe_list = ','.join(repr(s) for s in trade_symbols())
-        rows = query_db(DB_TRADING, f"""
-            SELECT
-                COUNT(*) as total_trades,
-                SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) as wins,
-                SUM(CASE WHEN pnl <= 0 THEN 1 ELSE 0 END) as losses,
-                COALESCE(SUM(pnl), 0) as realized_pnl,
-                COALESCE(AVG(CASE WHEN pnl > 0 THEN pnl END), 0) as avg_win,
-                COALESCE(AVG(CASE WHEN pnl <= 0 THEN pnl END), 0) as avg_loss
-            FROM trades
-            WHERE exit_price IS NOT NULL
-              AND pnl IS NOT NULL
-              AND symbol IN ({universe_list})
-        """)
-        
-        if not rows or 'error' in rows[0]:
-            raise ValueError('Trade statistics unavailable')
-
-        r = rows[0]
-        total = r.get('total_trades', 0) or 0
-        wins = r.get('wins', 0) or 0
-        losses = r.get('losses', 0) or 0
-        
-        today_rows = query_db(DB_TRADING, f"""
-            SELECT COALESCE(SUM(pnl), 0) as today_pnl
-            FROM trades
-            WHERE exit_price IS NOT NULL
-              AND pnl IS NOT NULL
-              AND symbol IN ({universe_list})
-              AND DATE(exit_time) = DATE('now')
-        """)
-        if not today_rows or 'error' in today_rows[0]:
-            raise ValueError('Today statistics unavailable')
-        today_pnl = today_rows[0].get('today_pnl', 0)
-        if any(not math.isfinite(float(v)) for v in [today_pnl, *r.values()] if v is not None):
+        symbols = trade_symbols()
+        placeholders = ','.join('?' for _ in symbols)
+        from contextlib import closing
+        with closing(_open_readonly_db(DB_TRADING)) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            stats = conn.execute(f"""
+                SELECT COUNT(*) AS total_trades,
+                       COUNT(CASE WHEN pnl > 0 THEN 1 END) AS wins,
+                       COUNT(CASE WHEN pnl <= 0 THEN 1 END) AS losses,
+                       COALESCE(SUM(pnl), 0) AS realized_pnl,
+                       COALESCE(SUM(CASE WHEN pnl > 0 THEN pnl END), 0) AS gross_win,
+                       COALESCE(SUM(CASE WHEN pnl < 0 THEN -pnl END), 0) AS gross_loss,
+                       COALESCE(SUM(CASE WHEN DATE(exit_time) = DATE('now') THEN pnl END), 0) AS today_pnl
+                FROM trades
+                WHERE exit_price IS NOT NULL AND pnl IS NOT NULL
+                  AND symbol IN ({placeholders})
+            """, symbols).fetchone()
+            if stats is None:
+                raise ValueError("Trade statistics unavailable")
+            row = dict(stats)
+            costs = _get_ledger_cost_totals(conn, symbols)
+        win, loss = row['gross_win'], row['gross_loss']
+        pf = win / loss if loss > 0 else None
+        if any(not math.isfinite(value) for value in [*row.values(), pf] if value is not None):
             raise ValueError('Trade statistics contain nonfinite numbers')
-        
+        wins, losses = row['wins'], row['losses']
         return {
-            'valid': True,
-            'total_trades': total,
-            'wins': wins,
-            'losses': losses,
-            'realized_pnl': round(r.get('realized_pnl', 0), 2),
-            'today_pnl': round(today_pnl, 2),
-            'avg_win': round(r.get('avg_win', 0), 2),
-            'avg_loss': round(r.get('avg_loss', 0), 2),
+            **row, 'valid': True,
+            'profit_factor': pf,
+            'profit_factor_status': 'finite' if loss > 0 else 'unbounded' if win > 0 else 'empty',
+            'realized_pnl': round(row['realized_pnl'], 2),
+            'today_pnl': round(row['today_pnl'], 2),
+            'avg_win': round(win / wins, 2) if wins else 0,
+            'avg_loss': round(-loss / losses, 2) if losses else 0,
             'since_date': '08-15',
-            'ledger_costs': _get_ledger_cost_totals(trade_symbols()),
+            'ledger_costs': costs,
         }
     except Exception as e:
         return {'valid': False, 'error': str(e)}

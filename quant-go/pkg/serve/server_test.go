@@ -40,9 +40,10 @@ func createTestDB(t *testing.T) (string, string, string) {
 		t.Fatalf("建表失败: %v", err)
 	}
 
-	_, _ = conn.Exec("INSERT INTO equity VALUES (?, 800.0, 790.0, 1)", time.Now().UTC().Format("2006-01-02 15:04:05"))
+	now := time.Now().UTC().Format("2006-01-02 15:04:05")
+	_, _ = conn.Exec("INSERT INTO equity VALUES (?, 800.0, 790.0, 1)", now)
 	_, _ = conn.Exec("INSERT INTO trades VALUES ('2026-09-23 12:00:00', 'T1', 'ARM', 'LONG', 120.0, 125.0, '2026-09-23 11:00:00', '2026-09-23 12:00:00', 'take_profit', 5.0, 0.04, 0.1)")
-	_, _ = conn.Exec("INSERT INTO position_snapshots VALUES ('NBIS', 5.0, 100.0, 105.0, ?)", time.Now().UTC().Format("2006-01-02 15:04:05"))
+	_, _ = conn.Exec("INSERT INTO position_snapshots VALUES ('NBIS', 5.0, 100.0, 105.0, ?)", now)
 	_, _ = conn.Exec("INSERT INTO signals VALUES ('2026-09-23 12:00:00', 'BTC', 'LONG', 1.0, 'ACTIVE', 'breakout', 60000.0, 58000.0, 'dual_mode_1h', 0.8, 0.9)")
 	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('kill_switch_stopped', '0')")
 	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('peak_equity', '810.0')")
@@ -438,5 +439,67 @@ func TestRiskUnavailableNeverFabricatesNormalCapital(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDashboardCompactPollAndSnapshotPairing(t *testing.T) {
+	dbPath, alphaPath, universePath := createTestDB(t)
+	handler := BuildHandler(&config.Config{TradingDBPath: dbPath, AlphaOSDBPath: alphaPath, UniverseDBPath: universePath}, ServerOptions{NoAuth: true})
+	url := "/api/fast_poll?account=1"
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest("GET", url, nil))
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != http.StatusOK || payload["position_monitor"] == nil || len(payload) != 2 {
+		t.Fatalf("unexpected account-only response: %d %s", recorder.Code, recorder.Body)
+	}
+	writer, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	old := time.Now().UTC().Add(-4 * time.Minute).Format("2006-01-02 15:04:05")
+	if _, err := writer.Exec("UPDATE position_snapshots SET ts=?", old); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{url, "/api/position_monitor"} {
+		recorder = httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest("GET", route, nil))
+		if recorder.Code != http.StatusServiceUnavailable {
+			t.Fatalf("unpaired snapshot accepted at %s: %d %s", route, recorder.Code, recorder.Body)
+		}
+	}
+}
+
+func TestDashboardProfitFactorAndLedgerFailure(t *testing.T) {
+	dbPath, alphaPath, universePath := createTestDB(t)
+	handler := BuildHandler(&config.Config{TradingDBPath: dbPath, AlphaOSDBPath: alphaPath, UniverseDBPath: universePath}, ServerOptions{NoAuth: true})
+	writer, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if _, err := writer.Exec("UPDATE trades SET pnl=1; INSERT INTO trades(symbol, exit_price, pnl) VALUES ('ARM', 1, -0.004)"); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/api/trade_stats", nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+	var payload map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != http.StatusOK || payload["profit_factor"] != float64(250) || payload["profit_factor_status"] != "finite" {
+		t.Fatalf("incorrect profit factor: %d %s", recorder.Code, recorder.Body)
+	}
+	if _, err := writer.Exec("DROP TABLE trades"); err != nil {
+		t.Fatal(err)
+	}
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("ledger failure reported as a valid total: %d %s", recorder.Code, recorder.Body)
 	}
 }

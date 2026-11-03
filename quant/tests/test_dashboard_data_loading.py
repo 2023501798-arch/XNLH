@@ -142,7 +142,7 @@ def test_account_poll_failure_and_recovery_keep_readonly_source_semantics(data_c
     assert failed.json['position_monitor']['equity'] is None
     assert failed.json['position_monitor']['valid'] is False
     with sqlite3.connect(source) as c:
-        c.execute('UPDATE equity SET ts=?', (datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),))
+        c.execute('UPDATE equity SET ts=(SELECT MAX(ts) FROM position_snapshots)')
     dash._CACHE_STORE.pop('position_monitor', None)
     assert data_client.get('/api/fast_poll?account=1').json['position_monitor']['valid']
 
@@ -245,3 +245,43 @@ def test_slow_metadata_and_market_cannot_hold_account_polling(folder):
                           text=True, capture_output=True, timeout=30)
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)['account_independent']
+
+
+def test_account_waits_for_matching_latest_position_batch(data_client):
+    from datetime import timedelta
+
+    with sqlite3.connect(dash.DB_TRADING) as conn:
+        now = conn.execute('SELECT MAX(ts) FROM equity').fetchone()[0]
+        timestamp = datetime.strptime(now, '%Y-%m-%d %H:%M:%S')
+        stale = (timestamp - timedelta(minutes=4)).strftime('%Y-%m-%d %H:%M:%S')
+        conn.execute('UPDATE position_snapshots SET ts=?', (stale,))
+    assert data_client.get('/api/position_monitor').status_code == 503
+    assert data_client.get('/api/fast_poll?account=1').status_code == 503
+
+    with sqlite3.connect(dash.DB_TRADING) as conn:
+        conn.execute('UPDATE position_snapshots SET ts=?', (now,))
+    dash._CACHE_STORE.pop('position_monitor', None)
+    good = data_client.get('/api/position_monitor')
+    assert good.status_code == 200
+    assert good.json['asof'] == now and good.json['position_count'] == 0
+
+    with sqlite3.connect(dash.DB_TRADING) as conn:
+        future = (timestamp + timedelta(minutes=3)).strftime('%Y-%m-%d %H:%M:%S')
+        conn.execute('INSERT INTO position_snapshots VALUES (?, ?, 1, 100, 101)', (future, 'CRWV'))
+    dash._CACHE_STORE.pop('position_monitor', None)
+    assert data_client.get('/api/position_monitor').status_code == 503
+
+
+def test_profit_factor_uses_unrounded_totals(data_client):
+    with sqlite3.connect(dash.DB_TRADING) as conn:
+        conn.execute('CREATE TABLE trades(symbol,exit_price,pnl,exit_time,fee_total,funding_paid)')
+        conn.executemany(
+            "INSERT INTO trades VALUES ('CRWV',100,?,datetime('now'),0.05,0)",
+            [(1.0,), (-0.004,)],
+        )
+    response = data_client.get('/api/trade_stats')
+    assert response.status_code == 200
+    assert response.json['avg_loss'] == 0
+    assert response.json['gross_loss'] == 0.004
+    assert response.json['profit_factor_status'] == 'finite'
+    assert response.json['profit_factor'] == 250

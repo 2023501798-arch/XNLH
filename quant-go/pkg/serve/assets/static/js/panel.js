@@ -175,25 +175,27 @@ function ledgerTotalMoney(value) {
   return (negative && cents>0n ? '-$' : '$')+dollars+'.'+(cents%100n).toString().padStart(2,'0');
 }
 
-async function fetchPositionMonitor() {
-  const d = await api('/api/position_monitor');
-  if (!acceptPositionMonitor(d)) return false; // P7 修复 (2026-08-22 回炉): 失败返回 false, 供新鲜度指示聚合判断
-  DATA.equity = (d.equity != null) ? d.equity : DATA.equity;
-  DATA.baseCapital = (d.base_capital != null) ? d.base_capital : DATA.baseCapital;
-  DATA.prices = d.prices || {};
-  DATA.positions = d.details || {};
-  DATA.price_age_s = d.price_age_s;
-  for (const k of freshLivePriceKeys()) {
-    if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
-    DATA.prices[k].last = LIVE_WS_PRICES[k].last;
-    DATA.prices[k].source = 'live_ws';
-    DATA.prices[k].stale = false;
-    if (DATA.positions && DATA.positions[k]) {
-      DATA.positions[k].current_price = LIVE_WS_PRICES[k].last;
-    }
+function applyPositionMonitor(snapshot) {
+  if (!acceptPositionMonitor(snapshot)) return false;
+  DATA.equity = snapshot.equity;
+  DATA.baseCapital = snapshot.base_capital;
+  DATA.positions = snapshot.details;
+  DATA.prices = boundedPrices(snapshot.prices);
+  DATA.price_age_s = snapshot.price_age_s;
+  for (const symbol of freshLivePriceKeys()) {
+    const live = LIVE_WS_PRICES[symbol];
+    DATA.prices[symbol] = {
+      ...DATA.prices[symbol], last: live.last, venue: live.venue,
+      source: 'live_ws', stale: false,
+    };
+    if (DATA.positions[symbol]) DATA.positions[symbol].current_price = live.last;
   }
   checkPositionChanges(DATA.positions);
-  return true; // P7 修复 (2026-08-22 回炉): 成功返回 true
+  return true;
+}
+
+async function fetchPositionMonitor() {
+  return applyPositionMonitor(await api('/api/position_monitor'));
 }
 
 async function fetchEquityHistory() {
@@ -1193,19 +1195,14 @@ function renderStats() {
   document.getElementById('stat-winrate').className = 'stat-cell-val neutral';
   document.querySelector('#stat-winrate').nextElementSibling.textContent = s.wins + 'W / ' + s.losses + 'L';
 
-  // v6: PROFIT FACTOR — 总盈利/总亏损 (替换原 REALIZED PnL, 总盈亏已在 EQUITY 面板展示)
-  const grossWin = s.wins * s.avg_win;
-  const grossLoss = Math.abs(s.losses * s.avg_loss);
   const pfEl = document.getElementById('stat-pf');
-  if (grossLoss > 0) {
-    const pf = grossWin / grossLoss;
-    pfEl.textContent = fmt(pf, 2);
-    pfEl.className = 'stat-cell-val ' + (pf >= 1 ? 'pos' : 'neg');
-  } else {
-    pfEl.textContent = grossWin > 0 ? '∞' : '--';
-    pfEl.className = 'stat-cell-val ' + (grossWin > 0 ? 'pos' : 'neutral');
-  }
-  pfEl.nextElementSibling.textContent = '$' + fmt(grossWin, 0) + ' / $' + fmt(grossLoss, 0);
+  const pf = s.profit_factor;
+  const finite = s.profit_factor_status === 'finite' && Number.isFinite(pf) && pf >= 0;
+  const unbounded = s.profit_factor_status === 'unbounded' && s.gross_win > 0 && s.gross_loss === 0;
+  pfEl.textContent = finite ? fmt(pf, 2) : unbounded ? '∞' : '--';
+  pfEl.className = 'stat-cell-val ' + (finite ? (pf >= 1 ? 'pos' : 'neg') : unbounded ? 'pos' : 'neutral');
+  pfEl.nextElementSibling.textContent = Number.isFinite(s.gross_win) && Number.isFinite(s.gross_loss)
+    ? '$' + fmt(s.gross_win, 2) + ' / $' + fmt(s.gross_loss, 2) : '—';
 
   const awEl = document.getElementById('stat-avgwin');
   awEl.textContent = '+$' + fmt(s.avg_win, 2);
@@ -1414,14 +1411,14 @@ function renderPositions() {
 
       html += `<div class="pos-col active-${sideClass}">
         <div class="pos-col-sym">
-          <span>${sym}</span>
+          <span>${esc(sym)}</span>
           <span class="pos-col-side ${sideClass}">${p.side.toUpperCase()}</span>
         </div>
         <div class="pos-col-grid">
           <span>数量</span><span class="pos-col-val">${fmt(p.quantity, 3)}</span>
           <span>开仓</span><span class="pos-col-val">${fmtPrice(p.entry_price)}</span>
           <span>现价</span><span class="pos-col-val">${fmtPrice(curPrice)}</span>
-          <span>持仓</span><span class="pos-col-val">${p.hold_str}</span>
+          <span>持仓</span><span class="pos-col-val">${esc(p.hold_str)}</span>
         </div>
         <div class="pos-col-pnl ${isPnlPos ? 'pos' : 'neg'} ${pnlFlash}">
           ${isPnlPos ? '+' : ''}$${fmt(p.pnl, 2)} (${isPnlPos ? '+' : ''}${fmt(p.pnl_pct, 2)}%)
@@ -1431,7 +1428,7 @@ function renderPositions() {
     } else {
       html += `<div class="pos-col">
         <div class="pos-col-sym">
-          <span>${sym}</span>
+          <span>${esc(sym)}</span>
           <span class="pos-col-side flat">FLAT</span>
         </div>
         <div class="pos-col-grid">
@@ -2258,73 +2255,23 @@ function pollFast() { return runPoll('fast', pollFastOnce); }
 function pollMarket() { return runPoll('market', pollMarketOnce); }
 function pollMedium() { return runPoll('medium', pollMediumOnce); }
 function pollSlow() { return runPoll('slow', pollSlowOnce); }
+function renderAccount() {
+  renderEquity();
+  renderPositions();
+  renderTrades();
+  checkPositionAlert();
+  if (DATA.positionValid) markUpdated();
+}
+
 async function pollFastOnce() {
   if (document.hidden) return false;
-  const fastUrl = '/api/fast_poll?account=1';
-  const d = await api(fastUrl);
-  if (d && !d.error) {
-    if (d.position_monitor) {
-      const pm = d.position_monitor;
-      acceptPositionMonitor(pm);
-      if (DATA.positionValid) {
-      DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
-      DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
-      DATA.positions = pm.details || {};
-      DATA.prices = boundedPrices(pm.prices);
-      DATA.price_age_s = pm.price_age_s;
-      for (const k of freshLivePriceKeys()) {
-        if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
-        DATA.prices[k].last = LIVE_WS_PRICES[k].last;
-        DATA.prices[k].source = 'live_ws';
-        DATA.prices[k].stale = false;
-        if (DATA.positions && DATA.positions[k]) {
-          DATA.positions[k].current_price = LIVE_WS_PRICES[k].last;
-        }
-      }
-      checkPositionChanges(DATA.positions);
-      }
-    } else { acceptPositionMonitor(null); }
-    if (d.factors && Array.isArray(d.factors)) DATA.factors = d.factors;
-    if (d.signals_valid !== undefined) {
-      DATA.signalsValid = Boolean(d.signals_valid);
-      if (DATA.signalsValid && Array.isArray(d.signals)) {
-        DATA.signals = d.signals;
-        DATA.signalsStatus = 'ready';
-      } else {
-        DATA.signals = [];
-        DATA.signalsStatus = 'error';
-      }
-    } else if (d.signals && Array.isArray(d.signals)) {
-      DATA.signals = d.signals;
-      DATA.signalsValid = true;
-      DATA.signalsStatus = 'ready';
-    }
-    if (d.market_radar && Array.isArray(d.market_radar)) marketRadarData = d.market_radar;
-
-    // 核心作战区渲染
-    renderEquity();
-    renderPositions();
-    renderTrades();
-    renderMarkets();
-    renderSignals();
-    renderSessionPanel();
-    checkPositionAlert();
-
-    if (DATA.positionValid) markUpdated();
-    return DATA.positionValid;
-  } else if ([404, 410, 501].includes(_apiStatus[fastUrl])) {
-    // Only an absent aggregate endpoint justifies legacy fan-out. Errors/429/timeouts back off.
-    const ok = await fetchPositionMonitor();
-    renderEquity();
-    renderPositions();
-    renderTrades();
-    checkPositionAlert();
-    if (DATA.positionValid && ok) markUpdated();
-    return Boolean(ok);
-  }
-  acceptPositionMonitor(null);
-  renderEquity(); renderPositions(); renderTrades(); renderMarkets();
-  return false;
+  const url = '/api/fast_poll?account=1';
+  const response = await api(url);
+  const ok = [404, 410, 501].includes(_apiStatus[url])
+    ? await fetchPositionMonitor()
+    : applyPositionMonitor(response && !response.error ? response.position_monitor : null);
+  renderAccount();
+  return ok;
 }
 
 // Indicators and visible signal history have their own single-flight group.
@@ -2399,7 +2346,7 @@ async function init() {
   // Start each refresh group when its own first data settles. Slow metadata
   // never closes the account's refresh gate; the request queue remains bounded.
   const paint = async (fetcher, render) => { await fetcher(); render(); };
-  const account = paint(fetchPositionMonitor, () => {renderEquity(); renderPositions(); renderTrades(); renderEquityChart(); updateTopbar(); if (DATA.positionValid) markUpdated();});
+  const account = paint(fetchPositionMonitor, () => {renderAccount(); renderEquityChart(); updateTopbar();});
   const risk = paint(fetchRisk, renderRisk);
   const trades = paint(fetchTrades, renderTrades);
   const stats = paint(fetchStats, () => {renderStats(); updateTodayPnl();});
