@@ -46,3 +46,7 @@ sudo -n mv -T /opt/xnlh/quant/dashboard/.app.py.rollback-4a18c3c /opt/xnlh/quant
 sudo -n mv -T /opt/xnlh/quant/dashboard/static/js/.panel.js.rollback-4a18c3c /opt/xnlh/quant/dashboard/static/js/panel.js
 sudo -n systemctl start xnlh-dashboard
 ```
+
+## 主干归集（2026-11-03）
+
+用户明确“合入吧”，候选043f9e9与本收尾记录从e1feecd快进归集main。相对完整门禁受测提交b1c39bd，后续差分均为文档与归档。生产面板仍以本页两件文件的发布收据为版本依据。

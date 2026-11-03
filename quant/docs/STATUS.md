@@ -7,7 +7,7 @@
 
 | 层次 | 版本 / 位置 | 时间与含义 |
 |---|---|---|
-| 已记录的源码合入 | origin/main：e1feecd；本批面板候选4a18c3c尚未合main | 手动平仓记录已随0d04a61归集，e1feecd恢复视频；本轮只有部署授权 |
+| 已记录的源码合入 | 面板候选043f9e9及本次收尾记录 | user明确“合入吧”，从e1feecd快进归集面板修复与发布收据 |
 | 最近已记录的生产 dashboard | 发布源4a18c3c候选；app05500d66…、JS247ee945…；master3075214/worker3075216 | 2026-11-02 17:56:11 UTC启动，后检至2026-11-02 17:58:27 UTC active/running/NRestarts0；未认证401，未访问认证财务API |
 | 最近已记录的生产 real | 业务源d1cca80；运行/磁盘0f095a4a…；PID3070170 | 2026-11-02 11:35:16 UTC启动；后检至2026-11-02 11:38:38 UTC，KORU已自动补记；非持续在线保证 |
 | 已交付的共同底座 | U1/U2/U3 来源 02defae；10-29 发布 | 详见[部署执行收据](../../archive/docs/T_DEP_20261029_SHARED_FOUNDATION_CODEX.md#9-生产部署执行收据)；常规 DST 后续另有发布 |
@@ -17,7 +17,7 @@
 
 ## 最新面板发布（2026-11-02 17:56 UTC）
 
-- 来源4a18c3c候选已按user“部署吧”发布两件；main保持e1feecd，源码/记录待明确合入。新master3075214、worker3075216，后检至2026-11-02 17:58:27 UTC服务与文件核验通过。
+- 来源4a18c3c候选已按user“部署吧”发布两件；user随后明确“合入吧”，源码与收据随本次快进合入main。新master3075214、worker3075216，后检至2026-11-02 17:58:27 UTC服务与文件核验通过。
 - app.py与panel.js为新05500d66…/247ee945…；背景、视频、HTML/CSS与Gunicorn配置摘要/元数据保持；只停启dashboard，real3070170/collector2976573及其启动时间未变。
 - 专属暂存已清理；旧件保留/opt/xnlh/backup/deploy-dashboard-data-20261103-4a18c3c，未执行回滚。本批没有生产读库/凭据/认证财务API；下方旧金融数值不升级为当前值。[完整发布收据](../../archive/docs/DASHBOARD_DATA_RELEASE_CODEX_20261103.md)。
 
