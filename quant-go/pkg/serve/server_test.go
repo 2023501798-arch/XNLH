@@ -35,6 +35,7 @@ func createTestDB(t *testing.T) (string, string, string) {
 	CREATE TABLE position_snapshots (symbol TEXT, size REAL, entry_price REAL, mark_price REAL, ts TEXT);
 	CREATE TABLE signals (ts TEXT, symbol TEXT, direction TEXT, strength REAL, status TEXT, reason TEXT, entry_price REAL, stop_loss_price REAL, alpha_name TEXT, score REAL, confidence REAL);
 	CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);
+	CREATE TABLE pool_symbols (symbol TEXT PRIMARY KEY, config TEXT, updated_at TEXT);
 	`
 	if _, err := conn.Exec(schema); err != nil {
 		t.Fatalf("建表失败: %v", err)
@@ -42,6 +43,9 @@ func createTestDB(t *testing.T) (string, string, string) {
 
 	now := time.Now().UTC().Format("2006-01-02 15:04:05")
 	_, _ = conn.Exec("INSERT INTO equity VALUES (?, 800.0, 790.0, 1)", now)
+	if _, err := conn.Exec("INSERT INTO pool_symbols VALUES ('BTC', ?, ?)", `{"weight":1,"session":"US"}`, now); err != nil {
+		t.Fatal(err)
+	}
 	_, _ = conn.Exec("INSERT INTO trades VALUES ('2026-09-23 12:00:00', 'T1', 'ARM', 'LONG', 120.0, 125.0, '2026-09-23 11:00:00', '2026-09-23 12:00:00', 'take_profit', 5.0, 0.04, 0.1)")
 	_, _ = conn.Exec("INSERT INTO position_snapshots VALUES ('NBIS', 5.0, 100.0, 105.0, ?)", now)
 	_, _ = conn.Exec("INSERT INTO signals VALUES ('2026-09-23 12:00:00', 'BTC', 'LONG', 1.0, 'ACTIVE', 'breakout', 60000.0, 58000.0, 'dual_mode_1h', 0.8, 0.9)")
@@ -365,14 +369,18 @@ func TestServe_DynamicPoolAndSymbolCandidates(t *testing.T) {
 	}
 	h := NewAPIHandler(cfg)
 
+	req := httptest.NewRequest("GET", "/api/price_history", nil)
 	// 1. 测试动态池
-	syms := h.getPoolSymbols()
+	members, err := h.readPool(req.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	syms := poolSymbols(members)
 	if len(syms) != 1 || syms[0] != "SAMSUNG" {
 		t.Errorf("getPoolSymbols() = %v, expected [SAMSUNG]", syms)
 	}
 
 	// 2. 测试 HandlePriceHistory 跨 XYZ- 前缀获取行情
-	req := httptest.NewRequest("GET", "/api/price_history", nil)
 	rec := httptest.NewRecorder()
 	h.HandlePriceHistory(rec, req)
 	if rec.Code != http.StatusOK {
@@ -501,5 +509,59 @@ func TestDashboardProfitFactorAndLedgerFailure(t *testing.T) {
 	handler.ServeHTTP(recorder, req)
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("ledger failure reported as a valid total: %d %s", recorder.Code, recorder.Body)
+	}
+}
+
+func TestDashboardPoolRoutesShareLedger(t *testing.T) {
+	dbPath, alphaPath, _ := createTestDB(t)
+	handler := BuildHandler(&config.Config{TradingDBPath: dbPath, AlphaOSDBPath: alphaPath}, ServerOptions{NoAuth: true})
+	writer, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	for _, symbol := range []string{"BTC", "XYZ:ROTATED"} {
+		if _, err := writer.Exec("UPDATE pool_symbols SET symbol=?", symbol); err != nil {
+			t.Fatal(err)
+		}
+		for _, endpoint := range []string{"/api/pool?details=0", "/api/price_history", "/api/factors", "/api/market_radar"} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest("GET", endpoint, nil))
+			if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"`+symbol+`"`) {
+				t.Fatalf("%s for %s returned %d %s", endpoint, symbol, rec.Code, rec.Body.String())
+			}
+			if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Fatal(rec.Header())
+			}
+		}
+	}
+	if _, err := writer.Exec("DROP TABLE pool_symbols"); err != nil {
+		t.Fatal(err)
+	}
+	for _, endpoint := range []string{"/api/pool", "/api/price_history", "/api/factors", "/api/market_radar"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest("GET", endpoint, nil))
+		if rec.Code != 503 || strings.Contains(rec.Body.String(), "BTC") {
+			t.Fatalf("%s returned %d %s", endpoint, rec.Code, rec.Body.String())
+		}
+	}
+
+	aggregate := httptest.NewRecorder()
+	handler.ServeHTTP(aggregate, httptest.NewRequest("GET", "/api/fast_poll", nil))
+	var response map[string]interface{}
+	if err := json.Unmarshal(aggregate.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if aggregate.Code != 200 || response["market_status"] != "unavailable" ||
+		response["position_monitor"] == nil || response["factors"] != nil || response["market_radar"] != nil {
+		t.Fatalf("aggregate lost account or invented market data: %d %v", aggregate.Code, response)
+	}
+
+	t.Setenv("DASHBOARD_USER", "fixture")
+	t.Setenv("DASHBOARD_PASS", "fixture")
+	rec := httptest.NewRecorder()
+	BuildHandler(&config.Config{TradingDBPath: dbPath}, ServerOptions{}).ServeHTTP(rec, httptest.NewRequest("GET", "/api/pool", nil))
+	if rec.Code != 401 || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("unauthenticated response: %d %s", rec.Code, rec.Header())
 	}
 }

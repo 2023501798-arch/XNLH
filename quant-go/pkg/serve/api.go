@@ -48,14 +48,65 @@ func openReadOnlyDB(dbPath string) (*sql.DB, error) {
 	return conn, nil
 }
 
-func (h *APIHandler) getPoolSymbols() []string {
-	if database, err := h.openDB(); err == nil {
-		defer database.Close()
-		if syms, err := database.GetActivePoolSymbols(); err == nil && len(syms) > 0 {
-			return syms
-		}
+type poolMember struct {
+	Symbol    string   `json:"symbol"`
+	Weight    *float64 `json:"weight"`
+	WeightPct *float64 `json:"weight_pct"`
+	Session   string   `json:"session,omitempty"`
+	BridgedAt string   `json:"bridged_at"`
+}
+
+func readPool(ctx context.Context, database *db.DB) ([]poolMember, error) {
+	rows, err := database.RawConn().QueryContext(ctx, "SELECT symbol, config, updated_at FROM pool_symbols ORDER BY symbol")
+	if err != nil {
+		return nil, err
 	}
-	return []string{"BTC", "ETH", "ARM", "NBIS", "SAMSUNG"}
+	defer rows.Close()
+	members := []poolMember{}
+	for rows.Next() {
+		var member poolMember
+		var raw string
+		if err := rows.Scan(&member.Symbol, &raw, &member.BridgedAt); err != nil {
+			return nil, err
+		}
+		var config struct {
+			Weight  *float64 `json:"weight"`
+			Session string   `json:"session"`
+		}
+		if member.Symbol == "" || strings.TrimSpace(member.Symbol) != member.Symbol || json.Unmarshal([]byte(raw), &config) != nil {
+			return nil, fmt.Errorf("invalid pool member")
+		}
+		if config.Weight != nil && *config.Weight >= 0 && *config.Weight <= 1 {
+			pct := math.RoundToEven(*config.Weight * 100)
+			member.Weight, member.WeightPct = config.Weight, &pct
+		}
+		if config.Session == "US" || config.Session == "KR" {
+			member.Session = config.Session
+		}
+		members = append(members, member)
+	}
+	return members, rows.Err()
+}
+
+func poolSymbols(members []poolMember) []string {
+	symbols := make([]string, 0, len(members))
+	for _, member := range members {
+		symbols = append(symbols, member.Symbol)
+	}
+	return symbols
+}
+
+func (h *APIHandler) readPool(ctx context.Context) ([]poolMember, error) {
+	database, err := h.openDB()
+	if err != nil {
+		return nil, err
+	}
+	defer database.Close()
+	return readPool(ctx, database)
+}
+
+func writePoolUnavailable(w http.ResponseWriter) {
+	writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "pool unavailable"})
 }
 
 func symbolQueryCandidates(sym string) []string {
@@ -463,20 +514,20 @@ func (h *APIHandler) HandleSystemStatus(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *APIHandler) HandlePool(w http.ResponseWriter, r *http.Request) {
-	pool := []map[string]interface{}{
-		{"symbol": "BTC", "weight": 0.20, "session": "US"},
-		{"symbol": "ETH", "weight": 0.20, "session": "US"},
-		{"symbol": "ARM", "weight": 0.20, "session": "US"},
-		{"symbol": "NBIS", "weight": 0.20, "session": "US"},
-		{"symbol": "SAMSUNG", "weight": 0.20, "session": "KR"},
+	members, err := h.readPool(r.Context())
+	if err != nil {
+		writePoolUnavailable(w)
+		return
+	}
+	source := "未知 / 未桥接"
+	if len(members) > 0 {
+		source = fmt.Sprintf("bridge v2 Top%d", len(members))
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"timestamp": time.Now().UTC().Format("2006-01-02 15:04 UTC"),
-		"pool":      pool,
-		"rotation": map[string]interface{}{
-			"interval_days": 14,
-			"cron":          "周二 12:15 UTC 轮换调度",
-		},
+		"timestamp":      time.Now().UTC().Format("2006-01-02 15:04 UTC"),
+		"pool":           members,
+		"pool_source":    source,
+		"details_loaded": false,
 	})
 }
 
@@ -693,16 +744,21 @@ func (h *APIHandler) HandleFastPoll(w http.ResponseWriter, r *http.Request) {
 		sigList = []map[string]interface{}{}
 	}
 
-	factors := h.getFactorsData(database)
-	radar := h.getMarketRadarData()
-
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	payload := map[string]interface{}{
 		"position_monitor": pmData,
 		"signals":          sigList,
-		"factors":          factors,
-		"market_radar":     radar,
 		"timestamp":        time.Now().UTC().Format("2006-01-02 15:04 UTC"),
-	})
+	}
+	members, err := readPool(r.Context(), database)
+	if err != nil {
+		payload["market_status"] = "unavailable"
+		payload["factors"], payload["market_radar"] = nil, nil
+	} else {
+		symbols := poolSymbols(members)
+		payload["factors"] = h.getFactorsData(database, symbols)
+		payload["market_radar"] = h.getMarketRadarData(symbols)
+	}
+	writeJSON(w, http.StatusOK, payload)
 }
 
 func (h *APIHandler) HandleDecisions(w http.ResponseWriter, r *http.Request) {
@@ -766,7 +822,12 @@ func writeJSON(w http.ResponseWriter, code int, data interface{}) {
 }
 
 func (h *APIHandler) HandlePriceHistory(w http.ResponseWriter, r *http.Request) {
-	symbols := h.getPoolSymbols()
+	members, err := h.readPool(r.Context())
+	if err != nil {
+		writePoolUnavailable(w)
+		return
+	}
+	symbols := poolSymbols(members)
 	results := make(map[string][]float64)
 	for _, sym := range symbols {
 		results[sym] = []float64{}
@@ -820,9 +881,8 @@ type MarketRadarItem struct {
 	LastUpdate  string  `json:"last_update"`
 }
 
-func (h *APIHandler) getMarketRadarData() []MarketRadarItem {
-	symbols := h.getPoolSymbols()
-	var radar []MarketRadarItem
+func (h *APIHandler) getMarketRadarData(symbols []string) []MarketRadarItem {
+	radar := make([]MarketRadarItem, 0, len(symbols))
 
 	conn, err := openReadOnlyDB(h.cfg.AlphaOSDBPath)
 	if err != nil {
@@ -962,8 +1022,12 @@ func (h *APIHandler) getMarketRadarData() []MarketRadarItem {
 }
 
 func (h *APIHandler) HandleMarketRadar(w http.ResponseWriter, r *http.Request) {
-	radar := h.getMarketRadarData()
-	writeJSON(w, http.StatusOK, radar)
+	members, err := h.readPool(r.Context())
+	if err != nil {
+		writePoolUnavailable(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.getMarketRadarData(poolSymbols(members)))
 }
 
 type TableInfo struct {
@@ -1039,9 +1103,8 @@ type FactorItem struct {
 	Factor  string  `json:"factor"`
 }
 
-func (h *APIHandler) getFactorsData(database *db.DB) []FactorItem {
-	symbols := h.getPoolSymbols()
-	var factors []FactorItem
+func (h *APIHandler) getFactorsData(database *db.DB, symbols []string) []FactorItem {
+	factors := make([]FactorItem, 0, len(symbols))
 
 	signalMap := make(map[string]FactorItem)
 	if database != nil {
@@ -1100,10 +1163,16 @@ func (h *APIHandler) getFactorsData(database *db.DB) []FactorItem {
 }
 
 func (h *APIHandler) HandleFactors(w http.ResponseWriter, r *http.Request) {
-	database, _ := h.openDB()
-	if database != nil {
-		defer database.Close()
+	database, err := h.openDB()
+	if err != nil {
+		writePoolUnavailable(w)
+		return
 	}
-	factors := h.getFactorsData(database)
-	writeJSON(w, http.StatusOK, factors)
+	defer database.Close()
+	members, err := readPool(r.Context(), database)
+	if err != nil {
+		writePoolUnavailable(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.getFactorsData(database, poolSymbols(members)))
 }

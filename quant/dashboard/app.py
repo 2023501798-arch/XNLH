@@ -31,7 +31,7 @@ from trading.signal_builder import _is_korean_symbol  # v6.2: KR/US 会话分组
 from trading.factor_base import FactorRegistry
 import trading.factors  # 确保自动注册因子库
 
-from quant.dashboard.runtime_status import build_runtime_status, collect_services
+from quant.dashboard.runtime_status import build_runtime_status, collect_services, inspect_gate
 
 app = Flask(__name__)
 
@@ -94,6 +94,9 @@ def compress_response(response):
         except (ValueError, TypeError, RecursionError):
             response = jsonify(valid=False, status='unavailable', error='响应包含无效数值')
             response.status_code = 503
+    if request.path.startswith('/api/'):
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
     if response.status_code < 200 or response.status_code >= 300:
         return response
     if response.direct_passthrough:
@@ -1395,8 +1398,12 @@ def api_system_status():
     # One bounded metadata request; there is no dca service in the active runtime.
     services = collect_services()
 
-    runtime = build_runtime_status(_DATA_DIR, DB_TRADING, DB_ALPHA, UNIVERSE_DB)
-    gate = next(row for row in runtime['checks'] if row['id'] == 'gate')
+    if request.args.get('details') == '0':
+        runtime = None
+        gate = inspect_gate(DB_TRADING, datetime.now(timezone.utc))
+    else:
+        runtime = build_runtime_status(_DATA_DIR, DB_TRADING, DB_ALPHA, UNIVERSE_DB)
+        gate = next(row for row in runtime['checks'] if row['id'] == 'gate')
     services.append({
         'name': 'breadth-gate',
         'status': 'on' if gate['status'] == 'blocked' else 'off' if gate['status'] == 'ok' else 'none',
@@ -1407,15 +1414,17 @@ def api_system_status():
         'needs_human': gate.get('needs_human', False),
     })
 
-    return jsonify({
+    payload = {
         'cpu_pct': cpu,
         'mem_pct': mem,
         'disk_pct': disk_pct,
         'us_market': us_market,
         'calendar': calendar,
         'services': services,
-        'runtime': runtime
-    })
+    }
+    if runtime is not None:
+        payload['runtime'] = runtime
+    return jsonify(payload)
 
 
 @app.route('/api/reconciliation')

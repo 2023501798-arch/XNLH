@@ -86,7 +86,13 @@ func BuildHandler(cfg *config.Config, opts ServerOptions) http.Handler {
 	handler = gzipMiddleware(handler)
 	handler = authMiddleware(handler, opts.NoAuth)
 
-	return handler
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+		}
+		handler.ServeHTTP(w, r)
+	})
 }
 
 // RunServer 启动 HTTP 监控面板服务 (T-OPS-05 & T-OPS-25)

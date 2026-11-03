@@ -78,6 +78,39 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
  try {
   for(const f of ['static/js/panel.js','static/css/panel.css','templates/terminal_v6.html'])result.hashes[f]=crypto.createHash('sha256').update(fs.readFileSync(path.join(base,f))).digest('hex');
   const main=await open(browser);await ready(main.page);const page=main.page;
+  const requestHold = deferred();
+  const delayedPaths = ['/api/equity?limit=2000','/api/data_center','/api/system_status?details=0','/api/trades'];
+  const pathOnly = url => url.split('?')[0];
+  for (const route of delayedPaths) main.state.holds.set(pathOnly(route), requestHold);
+  const offset = await page.evaluate(paths => {
+   const n = __audit.requests.length;
+   window.__delayed = paths.map(api);
+   return n;
+  }, delayedPaths);
+  await page.waitForFunction(({paths,offset}) => paths.slice(0,3).every(p => __audit.requests.slice(offset).includes(p)), {paths:delayedPaths,offset});
+  const queued = path => page.evaluate(({path,offset}) => !__audit.requests.slice(offset).includes(path), {path,offset});
+  assert.equal(await queued(delayedPaths[3]), true);
+  const release = setTimeout(requestHold.release, 6000);
+  try {
+   main.state.responses.set('/api/risk_status', {valid:true,drawdown_pct:1.5,is_stopped:false});
+   result.cases.critical_lane = await page.evaluate(async () => {
+    const start = performance.now();
+    await pollFast();
+    await fetchRisk();renderRisk();
+    return {account:DATA.positionValid,risk:DATA.risk.valid,
+     rendered:!!document.querySelector('#risk-body .risk-grid'),elapsed:performance.now()-start};
+   });
+   assert.equal(result.cases.critical_lane.account,true);
+   assert.equal(result.cases.critical_lane.risk,true);
+   assert.equal(result.cases.critical_lane.rendered,true);
+   assert.equal(await queued(delayedPaths[3]),true);
+   await page.evaluate(() => Promise.all(window.__delayed));
+  } finally {
+   clearTimeout(release);
+   requestHold.release();
+   for (const route of delayedPaths) main.state.holds.delete(pathOnly(route));
+   main.state.responses.delete('/api/risk_status');
+  }
   const specs = page.getByRole('tab', {name:'策略执行规范'});
   await specs.focus();
   await specs.press('ArrowRight');

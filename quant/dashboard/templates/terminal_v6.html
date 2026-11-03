@@ -170,7 +170,7 @@
       <div class="audit-tabs" role="tablist" aria-label="面板详情">
         <button class="audit-tab-btn active" data-audit-tab="specs">策略执行规范</button>
         <button class="audit-tab-btn" data-audit-tab="system">系统与存储监控</button>
-        <button class="audit-tab-btn" data-audit-tab="pool">14D 轮换池 (<span id="audit-pool-count">--</span>)</button>
+        <button class="audit-tab-btn" data-audit-tab="pool">轮换池 (<span id="audit-pool-count">--</span>)</button>
         <button class="audit-tab-btn" data-audit-tab="siglog">信号与执行 (<span id="siglog-count">0</span>)</button>
       </div>
       <span class="audit-meta" id="params-ver-sub">运行配置未同步 (待加载)</span>
@@ -231,9 +231,9 @@
       </div>
     </div>
 
-    <!-- 3. 14D 轮换池 -->
+    <!-- 3. 轮换池 -->
     <div class="audit-tab-content" id="audit-tab-pool">
-      <div class="panel-section-title mobile-only">14D 轮换池</div>
+      <div class="panel-section-title mobile-only">轮换池</div>
       <div class="table-wrap">
         <table class="trades-table">
           <thead><tr><th>SYM</th><th>WEIGHT</th><th>TICK</th><th>MINQTY</th><th>SRC</th><th>Q分</th><th>EXP30D</th><th>LC</th></tr></thead>
@@ -256,6 +256,6 @@
 
 <div class="preview-banner" style="display:none"></div>
 
-<script src="/static/js/panel.js?v=20261103_convergence"></script>
+<script src="/static/js/panel.js?v=20261103_priority"></script>
 </body>
 </html>

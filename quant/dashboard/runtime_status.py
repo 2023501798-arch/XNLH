@@ -180,6 +180,14 @@ def gate_state(trading, now):
     result.update(value=value['state'], breadth=breadth, day=value.get('day') if isinstance(value.get('day'), str) else '', needs_human=value.get('needs_human') is True)
     return result
 
+
+def inspect_gate(trading, now):
+    try:
+        return gate_state(trading, now)
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError, sqlite3.Error):
+        return item('gate', '广度门禁', 'unknown', '来源缺失、格式无效或无法读取',
+                    'trading_log.db / breadth_gate_state')
+
 def pool_bridge(trading, universe, now):
     rows = read_rows(trading, 'SELECT symbol, updated_at FROM pool_symbols ORDER BY symbol')
     if not rows or any(not isinstance(row['symbol'], str) or not row['symbol'] for row in rows):
@@ -305,7 +313,7 @@ def build_runtime_status(data_dir, trading, alpha, universe, now=None):
         ('l2_samples', '盘口样本文件', 'market_data / 文件修改时间', lambda: sample_files(data_dir, 'market_data', '盘口样本文件', now)),
         ('trade_samples', '逐笔样本文件', 'trades / 文件修改时间', lambda: sample_files(data_dir, 'trades', '逐笔样本文件', now)),
         ('pool_bridge', '选股 → 池配置', 'universe.db / kv → pool_symbols', lambda: pool_bridge(trading, universe, now)),
-        ('gate', '广度门禁', 'trading_log.db / breadth_gate_state', lambda: gate_state(trading, now)),
+        ('gate', '广度门禁', 'trading_log.db / breadth_gate_state', lambda: inspect_gate(trading, now)),
         ('heartbeat_job', '定时巡检', 'logs/heartbeat.log', lambda: heartbeat_job(data_dir, now)),
         ('alerts', '巡检告警回执', 'real_heartbeat_state.json', lambda: alerts(data_dir, now)),
     ]

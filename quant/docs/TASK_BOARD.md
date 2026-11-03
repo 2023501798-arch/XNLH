@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-FIX-20261103-DASHBOARD-CONVERGENCE · codex · batch2_targeted_verified。账户快照与统计职责已收敛。行情趋势复用单次只读连接和 WAL 感知缓存，交易池避免重建相同节点，动态渲染防注入，未知门禁不显示放行，桌面标签支持键盘。133 项定向及真实浏览器通过，Go 全包、竞态和 vet 通过。合入前全量门禁待跑。[本批与发布闭包](../../archive/docs/DASHBOARD_CONVERGENCE_CODEX_20261103.md)。
+- T-FIX-20261103-DASHBOARD-CONVERGENCE · codex · batch3_targeted_verified。账户快照、统计和行情趋势职责已收敛；首屏账户/风险优先，移动端轻量池先行，完整运行诊断按接口保留。Go 网页池以只读账本为准，API 缓存安全头和失败语义已校验。134 项定向含 Chromium、Go 全包/竞态/vet 通过，30 轮每视口性能对照通过首屏 P95 容忍线。全量门禁待合入前执行。[收敛与性能证据](../../archive/docs/DASHBOARD_CONVERGENCE_CODEX_20261103.md)。
 
 - T-DEP-20261103-DASHBOARD-DATA · codex · deployed_verified_merged_main：user“部署吧”授权仅发布候选4a18c3c的app.py/panel.js；17:56:11 UTC新dashboard PID3075214/worker3075216上线，2026-11-02 17:58:27 UTC独立后检active/running/NRestarts0、两件SHA匹配、其他静态件未变、未认证401。real3070170/collector2976573及启动时间保持，暂存清理/旧件备份保留。[发布与收据](../../archive/docs/DASHBOARD_DATA_RELEASE_CODEX_20261103.md)。首次SSH握手超时在写入前中断，换代理复核后完成；未读生产库/凭据、未回滚、无子代理。user随后明确“合入吧”，源码及发布收据随本次快进合入main。
 

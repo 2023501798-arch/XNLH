@@ -72,17 +72,25 @@ function getAssetDisplayName(sym) {
 const _inflight = {};
 const _apiStatus = {};
 const _requestQueue = [];
+const _criticalQueue = [];
 let _activeRequests = 0;
+let _activeOrdinaryRequests = 0;
 function drainRequests() {
-  while (_activeRequests < 4 && _requestQueue.length) {
+  while (_activeRequests < 4) {
+    const critical = _criticalQueue.length > 0;
+    const queue = critical ? _criticalQueue : _requestQueue;
+    if (!queue.length || (!critical && _activeOrdinaryRequests >= 3)) return;
     _activeRequests++;
-    _requestQueue.shift()();
+    if (!critical) _activeOrdinaryRequests++;
+    queue.shift()();
   }
 }
 function api(url) {
   if (_inflight[url]) return _inflight[url];
+  const critical = ['/api/position_monitor', '/api/fast_poll?account=1', '/api/risk_status'].includes(url);
+  const queue = critical ? _criticalQueue : _requestQueue;
   const task = new Promise(resolve => {
-    _requestQueue.push(async () => {
+    queue.push(async () => {
       let timer = null;
       try {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -106,6 +114,7 @@ function api(url) {
         clearTimeout(timer);
         delete _inflight[url];
         _activeRequests--;
+        if (!critical) _activeOrdinaryRequests--;
         drainRequests();
       }
     });
@@ -249,11 +258,12 @@ async function fetchRisk() {
 
 // v6.1 (2026-08-23): 选股桥接/轮换/双库新鲜度
 let _poolRequestGeneration = 0;
-async function fetchPool() {
+async function fetchPool({compact = false, preserveMembership = false} = {}) {
   const generation = ++_poolRequestGeneration;
-  const d = await api(auditTabVisible('pool') ? '/api/pool' : '/api/pool?details=0');
+  const d = await api(!compact && auditTabVisible('pool') ? '/api/pool' : '/api/pool?details=0');
   // A late compact response must not overwrite a newer full-tab response.
   if (generation !== _poolRequestGeneration) return false;
+  if (preserveMembership && (!d || d.error || !Array.isArray(d.pool))) return false;
   DATA.pool = (d && !d.error && Array.isArray(d.pool) && d.pool.length) ? d : null;
   const count = document.getElementById('audit-pool-count');
   if (count) count.textContent = DATA.pool ? DATA.pool.pool.length : '--';
@@ -330,7 +340,7 @@ function renderPool() {
         <td style="color:var(--text3)">${esc(u.lc || '--')}</td>
       </tr>`;
     }).join('');
-    setHTMLIfChanged(tb, rows || '<tr><td colspan="8" style="opacity:.6">未桥接 — 引擎运行代码默认池 SNDK/SPCX</td></tr>');
+    setHTMLIfChanged(tb, rows || '<tr><td colspan="8" style="opacity:.6">交易池待同步</td></tr>');
   }
 
   // 渲染居中规整的三联元信息卡片
@@ -369,9 +379,9 @@ function renderPool() {
 
     setHTMLIfChanged(gridEl, `
       <div class="pool-meta-card">
-        <div class="pool-meta-card-title">14D 轮换调度</div>
+        <div class="pool-meta-card-title">轮换调度</div>
         <div class="pool-meta-card-row"><span>下次轮换:</span> <span class="highlight">${esc(nextStr)}</span></div>
-        <div class="pool-meta-card-row"><span>轮换周期:</span> <span>${esc(r.interval_days || 14)} 天 (${esc(r.cron || '隔周一 00:00 UTC')})</span></div>
+        <div class="pool-meta-card-row"><span>轮换周期:</span> <span>${r.interval_days != null ? esc(r.interval_days) + ' 天' : '待同步'}${r.cron ? ' (' + esc(r.cron) + ')' : ''}</span></div>
         <div class="pool-meta-card-row"><span>上次轮换:</span> <span>${esc(r.last || '--')}</span></div>
       </div>
       <div class="pool-meta-card">
@@ -408,8 +418,7 @@ function poolColor(sym) {
   return PALETTE[i >= 0 ? i % PALETTE.length : 0];
 }
 function sessOf(sym) {
-  const r = poolList().find(x => x.symbol === sym);
-  return (r && r.session) || 'US';
+  return poolList().find(x => x.symbol === sym)?.session;
 }
 // 会话定义 = signal_builder 动态冬夏令时:
 // US 夏令时: 入场 14/15/16 时 EOD 20:00; US 冬令时: 入场 15/16/17 时 EOD 21:00; KR 入场 1/2/3 时 EOD 06:00
@@ -439,7 +448,10 @@ function sessionDef(market, d) {
 }
 function poolGroups() { // 池内出现的会话组 {US:[sym...], KR:[sym...]}
   const g = { US: [], KR: [] };
-  poolSyms().forEach(s => g[sessOf(s)].push(s));
+  for (const symbol of poolSyms()) {
+    const session = sessOf(symbol);
+    if (session === 'KR' || session === 'US') g[session].push(symbol);
+  }
   return g;
 }
 // FROZEN PARAMS — v6.3 面板适配: 策略参数从 /api/engine_config 动态渲染
@@ -631,7 +643,7 @@ function renderParams(dateRef = new Date()) {
 
   setHTMLIfChanged(el,
     mode + '<br>' + line2 + '<br>' +
-    'leverage ' + levTxt + ' · ' + (wtxt || '--') + ' · ' + (sess || '--') +
+    'leverage ' + levTxt + ' · ' + esc(wtxt || '--') + ' · ' + (sess || '--') +
     versionLine);
 
   const hashEl = document.getElementById('param-hash-line');
@@ -719,7 +731,7 @@ async function fetchDataCenter() {
 }
 
 async function fetchSystemStatus() {
-  const d = await api('/api/system_status');
+  const d = await api('/api/system_status?details=0');
   DATA.system = d || {};
 }
 
@@ -1037,7 +1049,7 @@ function renderSessionPanel() {
     if (row && row.trading_day) lines.push('正股 ' + utcTime(row.open_utc) + '—' + utcTime(row.close_utc) +
       (row.reason === 'early_close' ? '（提前收盘）' : '') + ' · 引擎收盘规则 ' + utcTime(row.engine_eod_utc));
   });
-  const best = states.find(x => x.cls === 'amber') || states[0] || {state:'池为空',cls:'dim'};
+  const best = states.find(x => x.cls === 'amber') || states[0] || {state:poolSyms().length ? '交易时段待同步' : '池待同步',cls:'dim'};
   const pill = document.getElementById('phase-pill');
   if (pill) { pill.textContent = best.state; pill.className = 'phase-pill ' + best.cls; }
   const ny = document.getElementById('phase-ny');
@@ -2328,8 +2340,9 @@ async function refreshDataCenter() {
 }
 async function pollSlowOnce() {
   if (document.hidden) return false;
+  const risk = fetchRisk().then(renderRisk);
   await Promise.all([
-    fetchRisk(),
+    risk,
     fetchFreshness(),
     refreshPriceHistory(),
     refreshDataCenter(),
@@ -2341,7 +2354,6 @@ async function pollSlowOnce() {
   startLiveWS();
   renderParams();
   renderMarkets();
-  renderRisk();
   renderFreshness();
   renderDataCenter();
   renderSystemInfo();
@@ -2358,12 +2370,14 @@ async function init() {
   const paint = async (fetcher, render) => { await fetcher(); render(); };
   const account = paint(fetchPositionMonitor, () => {renderAccount(); renderEquityChart(); updateTopbar();});
   const risk = paint(fetchRisk, renderRisk);
+  const pool = paint(() => fetchPool({compact: true}), () => {
+    renderPool(); renderParams(); renderMarkets(); renderPositions(); startLiveWS();
+  });
+  const config = paint(fetchConfig, renderParams);
+  const system = paint(fetchSystemStatus, () => {renderSystemInfo(); updateTopbar(); renderSessionPanel();});
+  const factors = paint(fetchFactors, renderMarkets);
   const trades = paint(fetchTrades, renderTrades);
   const stats = paint(fetchStats, () => {renderStats(); updateTodayPnl();});
-  const pool = paint(fetchPool, () => {renderPool(); renderParams(); renderMarkets(); renderPositions(); startLiveWS();});
-  const factors = paint(fetchFactors, renderMarkets);
-  const system = paint(fetchSystemStatus, () => {renderSystemInfo(); updateTopbar(); renderSessionPanel();});
-  const config = paint(fetchConfig, renderParams);
   const history = paint(fetchEquityHistory, renderEquityChart);
   const signals = auditTabVisible('siglog') ? paint(fetchSignals, renderSignals) : Promise.resolve();
   if (!auditTabVisible('siglog')) {
@@ -2374,11 +2388,16 @@ async function init() {
   const priceHistory = paint(refreshPriceHistory, renderMarkets);
   const freshness = paint(fetchFreshness, () => {renderFreshness(); updateTopbar();});
   const dataCenter = paint(refreshDataCenter, renderDataCenter);
+  const poolDetails = Promise.all([account, risk, pool, config]).then(() => {
+    if (auditTabVisible('pool') && DATA.pool?.details_loaded !== true) {
+      return paint(() => fetchPool({preserveMembership: true}), renderPool);
+    }
+  });
   await Promise.all([
     account.finally(() => startPollingGroup('fast')),
     Promise.all([factors, radar, signals]).finally(() => startPollingGroup('market')),
     Promise.all([trades, stats, history]).finally(() => startPollingGroup('medium')),
-    Promise.all([risk, pool, system, config, priceHistory, freshness, dataCenter])
+    Promise.all([risk, pool, system, config, priceHistory, freshness, dataCenter, poolDetails])
       .finally(() => startPollingGroup('slow')),
   ]);
 }

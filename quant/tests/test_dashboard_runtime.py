@@ -185,3 +185,30 @@ def test_runtime_authentication_precedes_all_probes(runtime_client,monkeypatch):
     client.environ_base.pop('HTTP_AUTHORIZATION')
     assert client.get('/api/system_status').status_code==401
     assert not calls and not list(root.iterdir())
+
+
+def test_compact_status_preserves_gate_and_skips_runtime_probes(runtime_client, monkeypatch):
+    client, root, calls = runtime_client
+    private_runtime(root, datetime.now(timezone.utc))
+    expected = client.get('/api/system_status').json
+    calls.clear()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('compact system status invoked full diagnostics')
+
+    monkeypatch.setattr(dash, 'build_runtime_status', forbidden)
+    response = client.get('/api/system_status?details=0')
+    assert response.status_code == 200
+    assert response.headers['Cache-Control'] == 'no-store'
+    assert response.headers['X-Content-Type-Options'] == 'nosniff'
+    assert 'runtime' not in response.json
+    assert response.json['services'] == expected['services']
+    assert any(s['name'] == 'breadth-gate' and s['status'] == 'on' for s in response.json['services'])
+    assert len(calls) == 1 and calls[0][0] == 'systemctl'
+    with sqlite3.connect(root/'trading_log.db') as db:
+        db.execute("UPDATE shadow_state SET value='invalid'")
+    current = client.get('/api/system_status?details=0').json
+    assert next(s for s in current['services'] if s['name'] == 'breadth-gate')['status'] == 'none'
+    unauth = dash.app.test_client().get('/api/system_status?details=0')
+    assert unauth.status_code == 401
+    assert unauth.headers['Cache-Control'] == 'no-store'
