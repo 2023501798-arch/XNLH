@@ -4,10 +4,10 @@
   "curator": "codex",
   "catalog_date": "2026-11-01",
   "source_main_commit": "9b38e65a71c02bdc97a9b7d7fe68dd64f9122cf3",
-  "delivery_status": "maintenance_candidate_pending_user_merge",
+  "delivery_status": "maintenance_merged_main_3a52faf_activation_records_pending_merge",
   "original_archive_files": 1272,
   "original_markdown_documents": 205,
-  "archive_files_after_this_batch": 1311,
+  "archive_files_after_this_batch": 1315,
   "markdown_documents": 210,
   "hash_semantics": "SHA256 of document bytes in this candidate; catalog JSON does not hash itself",
   "filename_date_semantics": "date extracted from path, not verification or acceptance date",
@@ -56,7 +56,7 @@
   ],
   "files_by_top_level": {
     "archive/README.md": 1,
-    "archive/docs": 1178,
+    "archive/docs": 1182,
     "archive/legacy": 3,
     "archive/legacy_dca": 16,
     "archive/legacy_options": 25,
@@ -505,7 +505,7 @@
       "material_role": "目录导航",
       "filename_date": null,
       "bytes": 55101,
-      "sha256": "2e70cc157358be1372a300305a253892d3dde7fb3ec24a03c30ce88e759a6b04"
+      "sha256": "a12bc44994e2563fab0330ed70b57be868bbd122e0ed0a7b7f7f955e03a07a9f"
     },
     {
       "path": "archive/docs/L3_CLEAN_BUILD_VERIFICATION_20261014.md",
@@ -531,8 +531,8 @@
       "topic": "release",
       "material_role": "实现与验证",
       "filename_date": "2026-11-01",
-      "bytes": 3598,
-      "sha256": "af3fbbcc9403a726119509162e52a804eb876a0fa28f06a573d5018fcd01bb61"
+      "bytes": 5269,
+      "sha256": "78fdddd35c96c86910fe78f2f2a2090f04d4789dff2f5582600e324c7b1a3933"
     },
     {
       "path": "archive/docs/MARKET_CALENDAR_FIX_CODEX_20261028.md",
@@ -945,8 +945,8 @@
       "topic": "system",
       "material_role": "阶段知识导航",
       "filename_date": "2026-11-01",
-      "bytes": 14550,
-      "sha256": "0bea27f432960ef050d5b1f811e2bb8ad61268e257839fc8fbb4c392ca410946"
+      "bytes": 14583,
+      "sha256": "06119fb8089d1c097fc3b2779dee7570218e72886b13424268d75cd789057c4e"
     },
     {
       "path": "archive/docs/SYSTEM_MANUAL.md",

@@ -1,0 +1,6 @@
+{
+  "command": "stat -c 'universe.log bytes=%s mtime=%y' /opt/xnlh/data/logs/universe.log; tail -n 6 /opt/xnlh/data/logs/universe.log",
+  "returncode": 0,
+  "stdout": "universe.log bytes=0 mtime=2026-10-31 00:00:01.848760792 +0000\n",
+  "stderr": ""
+}

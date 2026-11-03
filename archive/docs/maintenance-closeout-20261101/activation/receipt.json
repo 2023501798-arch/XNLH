@@ -1,0 +1,17 @@
+{
+  "source_commit": "3a52fafb62c680c521c8778fb6abe13a902610df",
+  "main_merge": "fast_forward_9b38e65_to_3a52faf",
+  "local_main": "3a52fafb62c680c521c8778fb6abe13a902610df",
+  "source_worktree_clean": true,
+  "gate_evidence": "../attempt-2/receipt.json",
+  "gate_code_changes_since_test": false,
+  "user_authorization": "合入 部署",
+  "production_file_writes": false,
+  "production_database_reads": false,
+  "production_service_restarts": false,
+  "remote_check_returncode": 1,
+  "remote_check_returncode_meaning": "ATTENTION because current selection log is empty; three services, heartbeat and sample metadata OK",
+  "pending_business_branch": "agy/T-FEAT-20261031-multi-dex-rebase@5139141 preserved",
+  "records_branch": "codex/T-DEP-20261101-maintenance-records",
+  "recorded_utc": "2026-11-01 12:09:45"
+}

@@ -124,7 +124,7 @@ Go 外部运维另查服务/日志，获批本地副本才用于财务检查。�
 | 历史手册、余额、PID 就是今天现场 | 按记录时间和当前获批取证确认 | [实物清单](SYSTEM_PHYSICAL_INVENTORY_20261027.md)、[当前 STATUS](../../quant/docs/STATUS.md) |
 
 截至本次本地盘点：agy 的 M1/M2/M3 整合候选为 513914128b55e2d7be78bf9a327336ccc7a1a174（分支 agy/T-FEAT-20261031-multi-dex-rebase），不在整理基点 main 中；本轮未找到该尖端的新联合门禁收据，不据旧候选门禁宣布可发布。
-本批决定汇总、归档导航与三项维护工具已归集到 codex/T-CLOSE-20261101-maintenance，仍待用户批准合入；详见[收尾记录](MAINTENANCE_CLOSEOUT_CODEX_20261101.md)。不是主干或生产变更。
+本批决定汇总、归档导航与三项维护工具已归集到 codex/T-CLOSE-20261101-maintenance，已随3a52faf合入，Go入口已本地采用；详见[收尾记录](MAINTENANCE_CLOSEOUT_CODEX_20261101.md)。这次采用未替换云端业务文件。
 
 ## 10. 查证与维护方法
 
