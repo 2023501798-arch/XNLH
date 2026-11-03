@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import shlex
 import sqlite3
@@ -34,7 +35,7 @@ def functions_from_source(relative, names, namespace):
 def dashboard(tmp_path):
     app = Flask("audit_risk")
     scope = {"Path": Path, "sqlite3": sqlite3, "datetime": datetime, "timezone": timezone,
-             "np": np, "app": app, "jsonify": jsonify, "DB_TRADING": str(tmp_path / "ledger.db")}
+             "np": np, "math": math, "app": app, "jsonify": jsonify, "DB_TRADING": str(tmp_path / "ledger.db")}
     functions_from_source("quant/dashboard/app.py",
                           ["_open_readonly_db", "query_db", "_get_breaker_state", "api_risk_status", "engine_positions", "api_positions"], scope)
     return app.test_client(), scope

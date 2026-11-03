@@ -7,6 +7,7 @@ import os
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -75,6 +76,7 @@ def test_real_system_handler_without_financial_io():
         def now(cls, tz=None):
             return datetime(2026, 10, 31, 15, tzinfo=timezone.utc)
     ns = dict(datetime=Clock, timezone=timezone, shutil=shutil, collect_services=lambda: [],
+              request=SimpleNamespace(args={}),
               build_runtime_status=lambda *a: {'checks':[dict(id='gate', status='unknown')]},
               _DATA_DIR='', DB_TRADING='', DB_ALPHA='', UNIVERSE_DB='', jsonify=lambda x:x)
     exec(compile(ast.Module(body=[fun],type_ignores=[]), '<handler>', 'exec'), ns)

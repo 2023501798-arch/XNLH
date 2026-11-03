@@ -52,7 +52,8 @@ def private_runtime(root, now=NOW):
         c.execute("INSERT INTO ohlcv_1h VALUES ('GME',?,100)",(stamp(now.replace(minute=0,second=0,microsecond=0)-timedelta(hours=1)),))
     with sqlite3.connect(root/'universe.db') as c:
         c.execute("CREATE TABLE kv(k,v)")
-        c.execute("INSERT INTO kv VALUES ('last_rotation_date','2026-10-20')")
+        c.execute("INSERT INTO kv VALUES ('last_rotation_date',?)",
+                  ((now - timedelta(days=1)).date().isoformat(),))
     logs=root/'logs'; logs.mkdir()
     (logs/'heartbeat.log').write_text('[heartbeat] checking\n[OK] '+stamp(now-timedelta(minutes=1))+'\n')
     os.utime(logs/'heartbeat.log',(now.timestamp(),now.timestamp()))
