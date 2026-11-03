@@ -1,0 +1,13 @@
+{"seq": 1, "name": "SYNTAX", "status": "PASS", "detail": "204 files", "elapsed_s": 1.7782259959999465}
+{"seq": 2, "name": "F821", "status": "PASS", "detail": "all clean", "elapsed_s": 0.22442970599990986}
+{"seq": 3, "name": "DOCS_AUDIT", "status": "PASS", "detail": "README/依赖清单/环境模板 100% 同源无过时残留", "elapsed_s": 0.36936477000017476}
+{"seq": 4, "name": "PARAM_AUDIT", "status": "PASS", "detail": "🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。", "elapsed_s": 4.0906216289999975}
+{"seq": 5, "name": "RUST_CONTRACT", "status": "PASS", "detail": "汇总: 实盘域 ERROR 0 / WARN 38   ｜   回测域记录 137 处（豁免）", "elapsed_s": 2.1098245170001064}
+{"seq": 6, "name": "DATA", "status": "PASS", "detail": "实盘池 ['AMD', 'CRWV', 'KORU', 'NBIS', 'NET'], 长周期哨兵 [('SNDK', 4967), ('SPCX', 3920)], universe 175 标的, hyperliquid_1h 212 标的 (最新 0.9 天前), 格式统一无重复", "elapsed_s": 4.547271964999936}
+{"seq": 7, "name": "PARITY_CONTRACT", "status": "PASS", "detail": "2 passed, 20 deselected in 4.31s", "elapsed_s": 5.31753469399996}
+{"seq": 8, "name": "RUST_PARITY", "status": "PASS", "detail": "RESULT: 0 discrepancies", "elapsed_s": 11.84243026299987}
+{"seq": 9, "name": "GO", "status": "PASS", "detail": "静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)", "elapsed_s": 63.14602933900005}
+{"seq": 10, "name": "INTEGRATION", "status": "PASS", "detail": "RESULT: 6 PASS / 0 FAIL", "elapsed_s": 82.13313985299988}
+{"seq": 11, "name": "OPS_PARITY", "status": "PASS", "detail": "🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)", "elapsed_s": 87.66685602000007}
+{"seq": 12, "name": "TESTS", "status": "PASS", "detail": "907 passed, 6 skipped, 4 warnings in 118.75s (0:01:58)", "elapsed_s": 120.39576377800017}
+{"seq": 13, "name": "BLIND", "status": "PASS", "detail": "Total Return:        +14.55% | U-1 guard ON", "elapsed_s": 135.99869126}
