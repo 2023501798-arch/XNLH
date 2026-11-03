@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-RES-20261103-RANGE-REENTRY-EXIT · codex · frozen_pending_data_check。只研究现役 xyz 突破的出场，单一候选已冻结，先核分钟行情与旧回测的覆盖，不读盲测集。[冻结规格](../research/RANGE_REENTRY_EXIT_20261103.md)。
+- T-RES-20261103-RANGE-REENTRY-EXIT · codex · frozen_historical_minute_coverage_missing。现役 xyz 突破的单一出场候选已冻结。旧样本分钟覆盖不足，收益对照未运行，等待符合条件的分钟数据。震荡模型与盲测评估另列。[规格与覆盖核查](../research/RANGE_REENTRY_EXIT_20261103.md)。
 
 - T-DEP-20261103-DASHBOARD-DATA · codex · deployed_verified_merged_main：user“部署吧”授权仅发布候选4a18c3c的app.py/panel.js；17:56:11 UTC新dashboard PID3075214/worker3075216上线，2026-11-02 17:58:27 UTC独立后检active/running/NRestarts0、两件SHA匹配、其他静态件未变、未认证401。real3070170/collector2976573及启动时间保持，暂存清理/旧件备份保留。[发布与收据](../../archive/docs/DASHBOARD_DATA_RELEASE_CODEX_20261103.md)。首次SSH握手超时在写入前中断，换代理复核后完成；未读生产库/凭据、未回滚、无子代理。user随后明确“合入吧”，源码及发布收据随本次快进合入main。
 

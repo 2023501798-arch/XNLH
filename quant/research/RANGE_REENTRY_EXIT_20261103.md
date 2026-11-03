@@ -18,3 +18,21 @@
 5. 进入 Shadow 的条件为样本外组合净收益高于基线，最差交易日和最大回撤至少一项改善、另一项不恶化，且滑点压力情形的净增益为正。任一条件不达标即保留现役出场。Shadow 另行批准。
 
 历史来源见 [逐笔回测核查](../../archive/research/backtest-stop-review-20261030/REPORT.md)、[10 月事故回放](../../archive/research/breakout-replay-20261029/REPORT.md) 和 [费率实测记录](REGISTRY.md#六费率对账-2026-10-04-omp-已用交易所账单验证)。
+
+## 2026-11-03 数据覆盖核查
+
+冻结提交 60a9b2a。工作机本地 Parquet 行情目录只有 1h 分区。使用 Hyperliquid 公共 K 线接口检查历史 KORU 样本。两次请求均返回 HTTP 200 与空数组，响应 SHA256 为 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945。7 月 30 日的窗口用于覆盖旧实验所记录的 KORU 当根止损。9 月 29 日早段仅用于确认盲测线前的数据可用性。只读取返回条数，没有读取盲测线之后的行情。
+
+以下命令在 WSL 复现两个固定窗口的覆盖检查，时间戳单位为毫秒。
+
+```bash
+for window in '1785369600000 1785380399999' '1790640000000 1790661599999'; do
+  read -r start end <<< "$window"
+  curl -fsS --max-time 12 https://api.hyperliquid.xyz/info \
+    -H 'Content-Type: application/json' \
+    --data "{\"type\":\"candleSnapshot\",\"req\":{\"coin\":\"xyz:KORU\",\"interval\":\"5m\",\"startTime\":$start,\"endTime\":$end}}"
+  printf '\n'
+done
+```
+
+旧实验至少有已确定的必需路径缺失，按冻结规格停止收益对照。接口只保留最近 5000 根，不能凭缺失结果推断当时无成交。官方另有节点逐笔归档，传输由请求方付费，本轮未访问或购买。以后取得可核验的逐笔或完整分钟历史，可按冻结规格复算。若使用未来新样本，正式验证需满足时间和样本量条件。 [K 线接口](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint#candle-snapshot) · [官方历史数据说明](https://hyperliquid.gitbook.io/hyperliquid-docs/historical-data)
