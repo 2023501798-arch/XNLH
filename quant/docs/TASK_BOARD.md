@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-RES-20261103-RANGE-REENTRY-EXIT · codex · frozen_pending_data_check。只研究现役 xyz 突破的出场，单一候选已冻结，先核分钟行情与旧回测的覆盖，不读盲测集。[冻结规格](../research/RANGE_REENTRY_EXIT_20261103.md)。
+
 - T-DEP-20261103-DASHBOARD-DATA · codex · deployed_verified_merged_main：user“部署吧”授权仅发布候选4a18c3c的app.py/panel.js；17:56:11 UTC新dashboard PID3075214/worker3075216上线，2026-11-02 17:58:27 UTC独立后检active/running/NRestarts0、两件SHA匹配、其他静态件未变、未认证401。real3070170/collector2976573及启动时间保持，暂存清理/旧件备份保留。[发布与收据](../../archive/docs/DASHBOARD_DATA_RELEASE_CODEX_20261103.md)。首次SSH握手超时在写入前中断，换代理复核后完成；未读生产库/凭据、未回滚、无子代理。user随后明确“合入吧”，源码及发布收据随本次快进合入main。
 
 - T-FIX-20261103-DASHBOARD-DATA · codex · deployed_and_merged_main：user明确“修复”，仅修账户重复历史查询、交易池重型统计、聚合等待与初始化刷新门闩；背景/视频/落雪/样式不动。已实现账户独立刷新、轻量池和WAL感知历史复用；定向与浏览器已验证，最终受测b1c39bd完整13/13（805通过/7跳过，直接退出0）；既有采集器SIGINT测试波动按报告保留，未冒称已修复，[交付与边界](../../archive/docs/DASHBOARD_DATA_FIX_CODEX_20261103.md)。实现/验证阶段使用既有本地副本与离线夹具，先写反例再实现；后续仅面板发布见上方T-DEP，本次未读生产库/凭据、未动real/collector，无子代理。候选分支codex/T-FIX-20261103-dashboard-data，基于origin/main@e1feecd并保留本人的前序调查材料。

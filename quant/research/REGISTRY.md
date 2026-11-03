@@ -155,3 +155,9 @@ omp 早前依据是生产 `trades.fee_total` — **该值由引擎按常量算�
 |---|---|---|---|
 | D-20261030-STOP | 固定既有实验，2026-09-29 00:00:00 UTC之前交易；连续亏损、同轮亏损及等待；不改参数、不读取后续盲测 | 已核查，归档；非新增候选 | [冻结规格](../../archive/research/backtest-stop-review-20261030/spec.md) / [结果](../../archive/research/backtest-stop-review-20261030/REPORT.md) |
 | D-20261030-NIGHT | 用户点名10-29实际事件，原参数/实际池/独立门禁，授权alpha只读副本 | 已核查归档，非新增alpha | [报告](../../archive/research/breakout-replay-20261029/REPORT.md) |
+
+## 九、现役突破出场候选
+
+| 编号 | 冻结定义 | 状态 | 出处 |
+|---|---|---|---|
+| E-20261103-RANGE-REENTRY-5M | 完整 5 分钟 K 线收盘穿回原突破边界，下一可成交时刻提前退出。原保护照常生效 | 已冻结、未测，先核对历史分钟数据，未列入正式盲测分母 | [规格](RANGE_REENTRY_EXIT_20261103.md) |
