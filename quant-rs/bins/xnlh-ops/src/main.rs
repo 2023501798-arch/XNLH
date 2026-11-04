@@ -1007,6 +1007,7 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     heartbeat::load_dotenv();
     let db_path = get_db_path("trading_log.db", db_trading_opt)?;
     let mut issues: Vec<String> = Vec::new();
+    let mut shared_stop_issues = Vec::new();
     macro_rules! ok {
         ($($arg:tt)*) => { println!("  [OK]   {}", format!($($arg)*)); };
     }
@@ -1083,6 +1084,9 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     }
 
     println!("\n[Doctor] ==== 2. 止损保护 ====");
+    let scope = client.readonly_ledger_context().ok().map(|ctx| ctx.scope());
+    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default();
+    let chat = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default();
     for p in &positions {
         let sym = p.symbol.as_str();
         // 归属判据: 优先用本地 sl_cloid 与交易所挂单 cloid 精确匹配;
@@ -1098,11 +1102,42 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
         if armed {
             ok!("{:<8} 交易所有 SL 挂单", sym);
         } else {
-            warn!(
+            let detail = format!(
                 "{:<8} 交易所无 SL 挂单 (本地键:{}) — 引擎挂掉则裸奔",
                 sym,
                 if sl_keys.contains(sym) { "有" } else { "无" }
             );
+            let shared_key = if client.positions_degraded()
+                || sl_keys.contains(sym)
+                || sl_cloids.contains_key(sym)
+            {
+                None
+            } else {
+                scope.as_ref().and_then(|scope| {
+                    let entry: String = conn
+                        .query_row(
+                            "SELECT value FROM shadow_state WHERE key=?1",
+                            [format!("entry_time_{sym}")],
+                            |row| row.get(0),
+                        )
+                        .ok()?;
+                    quant_core::stop_notice::key(
+                        [&scope.network, &scope.origin, &scope.account],
+                        sym,
+                        &entry,
+                        if p.size > 0.0 { 1 } else { -1 },
+                        p.size.abs(),
+                        &token,
+                        &chat,
+                    )
+                })
+            };
+            if let Some(key) = shared_key {
+                println!("  [WARN] {}", detail);
+                shared_stop_issues.push((key, detail));
+            } else {
+                warn!("{}", detail);
+            }
             problems += 1;
         }
     }
@@ -1218,6 +1253,26 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
 
     println!("\n[Doctor] 共发现 {} 个问题", problems);
     drop(conn);
+    let data_dir = db_path.parent().context("体检数据目录不可用")?;
+    if !shared_stop_issues.is_empty() {
+        let http = notifications::http_client()?;
+        for (key, detail) in &shared_stop_issues {
+            let message = format!(
+                "<b>【需处理】交易所止损未确认</b>\n{}\n{}",
+                beijing_display(Utc::now()),
+                escape_html(detail)
+            );
+            quant_core::stop_notice::send(data_dir, key, || {
+                heartbeat::send_telegram(&http, &message)
+            })
+            .await;
+        }
+        if issues.is_empty() {
+            // The duplicate was merged for delivery, but the doctor result is still abnormal.
+            notifications::record_doctor_warning(data_dir)?;
+            return Ok(problems);
+        }
+    }
     let body = issues
         .iter()
         .take(12)
@@ -1227,12 +1282,11 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     let now = beijing_display(Utc::now());
     let msg = format!(
         "<b>【需处理】系统体检发现 {} 个问题</b>\n{}\n{}",
-        problems,
+        issues.len(),
         now,
         escape_html(&body)
     );
     let recovery = format!("<b>【已恢复】系统体检无异常</b>\n{}", now);
-    let data_dir = db_path.parent().context("体检数据目录不可用")?;
     let mut fingerprint: Vec<_> = issues
         .iter()
         .map(|issue| {

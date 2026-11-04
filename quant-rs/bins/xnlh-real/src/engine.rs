@@ -648,6 +648,7 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub conn: Connection,
     pub breaker: BreakerMonitor,
     pub alert: TelegramAlert,
+    notice_data_dir: std::path::PathBuf,
     pub sltp: RustSLTPEngine,
     pub metas: HashMap<String, AssetMeta>,
     pub active_pool: Vec<String>,
@@ -940,6 +941,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             conn,
             breaker,
             alert,
+            notice_data_dir: cfg.data_dir.clone(),
             sltp,
             metas,
             active_pool,
@@ -3038,16 +3040,34 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if should_alert {
             let _ = set_shadow_str(&self.conn, &alert_key, &now.to_rfc3339());
             let has_existing_sl = get_shadow_str(&self.conn, &k_sl_cloid(sym)).is_some();
-            self.alert
-                .send(&fmt_sl_critical_alert(
-                    sym,
-                    trigger_px.as_f64(),
-                    qty,
-                    &last_err,
-                    has_existing_sl,
-                    now,
-                ))
-                .await;
+            let text = fmt_sl_critical_alert(
+                sym,
+                trigger_px.as_f64(),
+                qty,
+                &last_err,
+                has_existing_sl,
+                now,
+            );
+            let shared_key = if has_existing_sl {
+                None
+            } else {
+                self.cost_scope.as_ref().and_then(|scope| {
+                    let entry = get_shadow_str(&self.conn, &k_entry_time(sym))?;
+                    self.alert.missing_stop_key(
+                        [&scope.network, &scope.origin, &scope.account],
+                        sym,
+                        &entry,
+                        direction,
+                        qty,
+                    )
+                })
+            };
+            if let Some(key) = shared_key {
+                self.alert
+                    .send_missing_stop(self.notice_data_dir.clone(), key, text);
+            } else {
+                self.alert.send(&text).await;
+            }
         }
 
         false

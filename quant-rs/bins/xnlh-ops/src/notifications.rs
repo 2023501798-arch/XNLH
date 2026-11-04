@@ -41,6 +41,26 @@ pub async fn incident(
     result
 }
 
+pub fn record_doctor_warning(data_dir: &Path) -> Result<()> {
+    let conn = Connection::open(data_dir.join("ops_notifications.db"))?;
+    conn.busy_timeout(Duration::from_secs(15))?;
+    record_outcome(&conn, "doctor", true)
+}
+
+fn record_outcome(conn: &Connection, source: &str, active: bool) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS check_outcomes(
+            source TEXT PRIMARY KEY, checked_at INTEGER NOT NULL, active INTEGER NOT NULL
+        )",
+    )?;
+    conn.execute(
+        "INSERT INTO check_outcomes VALUES(?1,?2,?3)
+         ON CONFLICT(source) DO UPDATE SET checked_at=excluded.checked_at,active=excluded.active",
+        (source, Utc::now().timestamp(), active),
+    )?;
+    Ok(())
+}
+
 async fn update<F, Fut>(
     conn: &mut Connection,
     source: &str,
@@ -57,16 +77,9 @@ where
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS active_incidents(
              source TEXT PRIMARY KEY, fingerprint TEXT NOT NULL
-         );
-         CREATE TABLE IF NOT EXISTS check_outcomes(
-             source TEXT PRIMARY KEY, checked_at INTEGER NOT NULL, active INTEGER NOT NULL
          )",
     )?;
-    tx.execute(
-        "INSERT INTO check_outcomes VALUES(?1,?2,?3)
-         ON CONFLICT(source) DO UPDATE SET checked_at=excluded.checked_at,active=excluded.active",
-        (source, Utc::now().timestamp(), incident.is_some()),
-    )?;
+    record_outcome(&tx, source, incident.is_some())?;
     let previous: Option<String> = tx
         .query_row(
             "SELECT fingerprint FROM active_incidents WHERE source=?1",

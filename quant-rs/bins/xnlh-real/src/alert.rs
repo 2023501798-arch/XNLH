@@ -1,5 +1,5 @@
 use crate::tslog::{ts_eprintln, ts_println};
-use std::env;
+use std::{env, path::PathBuf};
 
 #[derive(Clone)]
 pub struct TelegramAlert {
@@ -36,7 +36,33 @@ impl TelegramAlert {
         });
     }
 
-    async fn send_internal(&self, text: &str) {
+    pub fn missing_stop_key(
+        &self,
+        scope: [&str; 3],
+        symbol: &str,
+        entry: &str,
+        direction: i32,
+        qty: f64,
+    ) -> Option<String> {
+        quant_core::stop_notice::key(
+            scope,
+            symbol,
+            entry,
+            direction,
+            qty,
+            &self.bot_token,
+            &self.chat_id,
+        )
+    }
+
+    pub fn send_missing_stop(&self, data_dir: PathBuf, key: String, text: String) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            quant_core::stop_notice::send(&data_dir, &key, || this.send_internal(&text)).await;
+        });
+    }
+
+    async fn send_internal(&self, text: &str) -> bool {
         let url = format!("https://api.telegram.org/bot{}/sendMessage", self.bot_token);
         let payload = serde_json::json!({
             "chat_id": self.chat_id,
@@ -44,7 +70,7 @@ impl TelegramAlert {
             "parse_mode": "HTML"
         });
         match self.client.post(&url).json(&payload).send().await {
-            Ok(resp) if resp.status().is_success() => {}
+            Ok(resp) if resp.status().is_success() => telegram_accepted(resp).await,
             Ok(resp) => {
                 // 2026-09-21: Telegram 对非法 HTML 标签直接 400 丢消息 (静默丢给用户)。
                 // 降级纯文本重发一次 (对齐 Python alert.py 的 Plaintext Fallback);
@@ -52,26 +78,52 @@ impl TelegramAlert {
                 let status = resp.status();
                 ts_eprintln!("[Alert] Telegram HTML 发送失败 ({})", status);
                 if status != reqwest::StatusCode::BAD_REQUEST {
-                    return;
+                    return false;
                 }
                 let plain = serde_json::json!({ "chat_id": self.chat_id, "text": text });
                 match self.client.post(&url).json(&plain).send().await {
                     Ok(r) if r.status().is_success() => {
-                        ts_println!("[Alert] Telegram 已降级纯文本重发成功");
+                        let accepted = telegram_accepted(r).await;
+                        if accepted {
+                            ts_println!("[Alert] Telegram 已降级纯文本重发成功");
+                        }
+                        accepted
                     }
-                    Ok(r) => ts_eprintln!("[Alert] Telegram 纯文本重发失败: {}", r.status()),
-                    Err(e) => ts_eprintln!(
-                        "[Alert] Telegram 纯文本重发异常: {}",
-                        redact_transport_error(e)
-                    ),
+                    Ok(r) => {
+                        ts_eprintln!("[Alert] Telegram 纯文本重发失败: {}", r.status());
+                        false
+                    }
+                    Err(e) => {
+                        ts_eprintln!(
+                            "[Alert] Telegram 纯文本重发异常: {}",
+                            redact_transport_error(e)
+                        );
+                        false
+                    }
                 }
             }
-            Err(e) => ts_eprintln!(
-                "[Alert] Telegram send failed: {}",
-                redact_transport_error(e)
-            ),
+            Err(e) => {
+                ts_eprintln!(
+                    "[Alert] Telegram send failed: {}",
+                    redact_transport_error(e)
+                );
+                false
+            }
         }
     }
+}
+
+async fn telegram_accepted(response: reqwest::Response) -> bool {
+    let accepted = response
+        .json::<serde_json::Value>()
+        .await
+        .ok()
+        .and_then(|body| body["ok"].as_bool())
+        .unwrap_or(false);
+    if !accepted {
+        ts_eprintln!("[Alert] Telegram 响应未确认接收");
+    }
+    accepted
 }
 
 fn redact_transport_error(error: reqwest::Error) -> reqwest::Error {

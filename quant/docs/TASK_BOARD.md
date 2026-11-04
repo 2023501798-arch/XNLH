@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-FIX-20261104-TELEGRAM · codex · full_gate_passed_pending_merge：日报归并、运维告警去重、令牌脱敏和延迟平仓对账修复。候选受测 f961f5c，全量 13/13（808 通过、6 跳过，退出 0）。[实现与验证](../../archive/docs/TELEGRAM_CONSOLIDATION_CODEX_20261104.md)。候选待合入，生产通知尚待切换。
+- T-FIX-20261104-TELEGRAM · codex · cross_source_stop_dedup_targeted_verified：日报归并、运维告警去重、令牌脱敏和延迟平仓对账修复。前版 f961f5c 全量 13/13。本轮补齐同仓位同收件方的止损通知合并，Rust 449 项通过，新的候选待全量门禁。[实现与验证](../../archive/docs/TELEGRAM_CONSOLIDATION_CODEX_20261104.md)。候选待合入，生产通知尚待切换。
 
 - T-DEP-20261103-DASHBOARD-DATA · codex · deployed_verified_merged_main：user“部署吧”授权仅发布候选4a18c3c的app.py/panel.js；17:56:11 UTC新dashboard PID3075214/worker3075216上线，2026-11-02 17:58:27 UTC独立后检active/running/NRestarts0、两件SHA匹配、其他静态件未变、未认证401。real3070170/collector2976573及启动时间保持，暂存清理/旧件备份保留。[发布与收据](../../archive/docs/DASHBOARD_DATA_RELEASE_CODEX_20261103.md)。首次SSH握手超时在写入前中断，换代理复核后完成；未读生产库/凭据、未回滚、无子代理。user随后明确“合入吧”，源码及发布收据随本次快进合入main。
 
