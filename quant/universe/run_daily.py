@@ -403,7 +403,7 @@ def _load_env_for_alert():
             continue
 
 
-def step46_breadth_gate():
+def step46_breadth_gate(quiet_success=False):
     """Step 4.6: 面包度门禁周二自动判定 (2026-09-03 上线, BREADTH_GATE_20260903)
 
     选股完成后 (step15 已保全宇宙) 判定见顶拐点门禁, 结果写 universe.db
@@ -475,14 +475,17 @@ def step46_breadth_gate():
             c = res['cycle']
             print(f"    活跃周期: 自 {c['trigger']} 触发, 周期最低 B={c['min_b'] * 100:.0f}%")
 
-    # Telegram 周报 (判定自动化上线后唯一的例行推送渠道)
+    # 统一日报收录普通判定，人工重判和判定失败仍立即通知。
+    if quiet_success and state != 'FAIL' and not res.get('needs_human'):
+        return
     try:
         _load_env_for_alert()
         from trading.alert import TelegramAlert
         if state == 'FAIL':
-            TelegramAlert().error(f'[breadth] 周二门禁判定 FAIL: {res["reason"]} — 状态保留上周, 人工介入')
+            TelegramAlert().error(f'【需处理】周二广度门禁无法判定，保留上周状态：{res["reason"]}')
         else:
-            lines = [f'📊 <b>面包度门禁周二判定</b>',
+            heading = '【需处理】周二广度门禁需要人工复核' if res.get('needs_human') else '面包度门禁周二判定'
+            lines = [f'<b>{heading}</b>',
                      f'检查日: {res["day"]} (数据截止 {res["asof"]})',
                      f'B_now = {res["b_now"] * 100:.0f}% (7天前 {res["b_ref_7d"] * 100:.0f}%, 变化 {res["drop_pp"]:+.0f}pp)',
                      f'状态: <b>{"🚨 ON (开仓窗关)" if state == "ON" else "✅ OFF (开仓窗正常)"}</b>']
@@ -576,7 +579,10 @@ def main():
         _finish_rotation_bridge()
     else:
         print("\n  [Bridge] 非轮换周 (due=False) — 跳过 pool_bridge, 生产池维持物理冻结")
-    step46_breadth_gate()
+    if '--quiet-breadth-success' in args:
+        step46_breadth_gate(quiet_success=True)
+    else:
+        step46_breadth_gate()
     step5_report()
 
     print("\n" + "=" * 70)

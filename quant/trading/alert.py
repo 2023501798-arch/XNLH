@@ -6,7 +6,7 @@ Sends trading alerts via Telegram bot.
 import os
 import requests
 import html
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 
 class TelegramAlert:
@@ -26,13 +26,13 @@ class TelegramAlert:
             if r.status_code == 200:
                 return True
             # P3: 若 HTML 解析失败，自动降级为无格式纯文本重试发送，确保消息必达
-            if parse_mode:
+            if parse_mode and r.status_code == 400:
                 payload.pop('parse_mode', None)
                 r2 = requests.post(f'{self.base_url}/sendMessage', json=payload, timeout=10)
                 return r2.status_code == 200
             return False
         except Exception as e:
-            print(f'  ALERT FAIL: {e}')
+            print(f'  ALERT FAIL: {type(e).__name__}')
             return False
 
     def signal(self, symbol, direction, score, confidence, reason):
@@ -105,7 +105,8 @@ class TelegramAlert:
         now_utc = datetime.now(timezone.utc)
         # Translate exchange error codes to human-readable messages
         translated = translate_exchange_error(message)
-        msg = f'🚨 <b>系统异常报警</b>\n内容: {html.escape(str(translated))}\n时间: {now_utc.strftime("%Y-%m-%d %H:%M:%S UTC")}'
+        local_time = now_utc.astimezone(timezone(timedelta(hours=8)))
+        msg = f'<b>【需处理】系统异常</b>\n{html.escape(str(translated))}\n{local_time.strftime("%m-%d %H:%M:%S")} 北京时间'
         return self.send(msg)
 
 

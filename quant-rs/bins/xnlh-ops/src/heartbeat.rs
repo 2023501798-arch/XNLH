@@ -501,7 +501,11 @@ pub fn check_signals(
 }
 
 /// 生产心跳执行入口
-pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBuf>) -> Result<()> {
+pub async fn run_heartbeat(
+    fail_threshold: u32,
+    data_dir_override: Option<PathBuf>,
+    quiet_success: bool,
+) -> Result<()> {
     load_dotenv();
 
     let data_dir = match data_dir_override {
@@ -534,7 +538,7 @@ pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBu
     let now = Utc::now();
     let now_secs = now.timestamp() as f64;
 
-    let problems = run_heartbeat_internal(
+    let result = run_heartbeat_with_policy(
         &data_dir,
         &state_file,
         &alpha_db,
@@ -542,13 +546,39 @@ pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBu
         fail_threshold,
         now,
         now_secs,
+        quiet_success,
         |msg| {
-            let client = client.clone();
+            let client = &client;
+            let data_dir = &data_dir;
             let msg = msg.to_string();
-            async move { send_telegram(&client, &msg).await }
+            async move {
+                if quiet_success {
+                    match super::notifications::incident(
+                        data_dir,
+                        "heartbeat",
+                        Some(("failed", &msg)),
+                        "",
+                    )
+                    .await
+                    {
+                        Ok(delivered) => delivered,
+                        Err(err) => {
+                            eprintln!("[WARN] Telegram 巡检通知状态不可用: {}", err);
+                            false
+                        }
+                    }
+                } else {
+                    send_telegram(client, &msg).await
+                }
+            }
         },
     )
-    .await?;
+    .await;
+    if quiet_success && result.as_ref().is_ok_and(Vec::is_empty) {
+        let recovery = format!("<b>【已恢复】巡检正常</b>\n{}", super::beijing_display(now));
+        super::notifications::incident(&data_dir, "heartbeat", None, &recovery).await?;
+    }
+    let problems = result?;
 
     if !problems.is_empty() {
         anyhow::bail!(
@@ -561,7 +591,8 @@ pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBu
     Ok(())
 }
 
-pub async fn run_heartbeat_internal<F, Fut>(
+#[cfg(test)]
+async fn run_heartbeat_internal<F, Fut>(
     data_dir: &Path,
     state_file: &Path,
     alpha_db: &Path,
@@ -569,6 +600,35 @@ pub async fn run_heartbeat_internal<F, Fut>(
     fail_threshold: u32,
     now: DateTime<Utc>,
     now_secs: f64,
+    sender: F,
+) -> Result<Vec<String>>
+where
+    F: Fn(&str) -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    run_heartbeat_with_policy(
+        data_dir,
+        state_file,
+        alpha_db,
+        trading_db,
+        fail_threshold,
+        now,
+        now_secs,
+        false,
+        sender,
+    )
+    .await
+}
+
+async fn run_heartbeat_with_policy<F, Fut>(
+    data_dir: &Path,
+    state_file: &Path,
+    alpha_db: &Path,
+    trading_db: &Path,
+    fail_threshold: u32,
+    now: DateTime<Utc>,
+    now_secs: f64,
+    quiet_success: bool,
     sender: F,
 ) -> Result<Vec<String>>
 where
@@ -617,7 +677,7 @@ where
         state.fail_count = 0;
         state.last_ok = now_secs;
         let today = now.format("%Y-%m-%d").to_string();
-        if state.last_daily_ping.as_deref() != Some(&today) {
+        if !quiet_success && state.last_daily_ping.as_deref() != Some(&today) {
             let ping_msg = format!(
                 "✅ <b>xnlh 每日报平安</b> {} UTC\n引擎存活 · 数据新鲜 · 监控池({}): {}",
                 today,
@@ -643,7 +703,12 @@ where
 
     if state.fail_count >= fail_threshold && (now_secs - state.last_alert > ALERT_COOLDOWN_S) {
         let alert_msg = format!(
-            "🚨 <b>xnlh-real 异常</b>\n{}\n连续失败 {} 次 / 疑似宕机 {} 分钟",
+            "{}\n{}\n连续失败 {} 次 / 距上次通过 {} 分钟",
+            if quiet_success {
+                "<b>【需处理】运行巡检异常</b>"
+            } else {
+                "🚨 <b>xnlh-real 异常</b>"
+            },
             problems
                 .iter()
                 .map(|p| format!("· {}", telegram_html(p)))

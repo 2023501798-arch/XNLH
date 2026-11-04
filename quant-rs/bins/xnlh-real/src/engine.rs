@@ -5039,7 +5039,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     Ok(trade)=>{
                         self.pending_external_closes.remove(&sym);
                         if let Some(trade)=trade {
-                            self.alert.send(&fmt_external_close_alert(&sym,&trade.exit_type,trade.exit_price,trade.entry_price,trade.pnl,now)).await;
+                            self.alert.send(&fmt_external_close_alert(&trade, fill.quantity, fill.exit_time, now)).await;
                         }
                     }
                     Err(e)=>ts_eprintln!("[Reconcile] External evidence commit failed for {}: {}. Cursor retained.",sym,e),
@@ -5366,7 +5366,7 @@ fn fmt_entry_alert(
         entry_logic_zh(entry_reason)
     );
     format!(
-        "🟢 <b>{} · {}</b>\n成交 {:.4} @ ${:.4}（名义 ${:.2}）\n{}\n{} · 仓位 {}/{} · 名义占权益 {:.1}%\n北京时间 {}",
+        "<b>【成交】{} · {}</b>\n成交 {:.4} @ ${:.4}（名义 ${:.2}）\n{}\n{} · 仓位 {}/{} · 名义占权益 {:.1}%\n北京时间 {}",
         if is_long { "开多" } else { "开空" },
         sym,
         qty,
@@ -5399,7 +5399,7 @@ fn fmt_exit_alert(
     now: DateTime<Utc>,
 ) -> String {
     format!(
-        "🔴 <b>{} · {}{}</b>\n成交 ${:.4}（入场 ${:.4}）· 数量 {:.4}\n盈亏 {:+.2} USDC（{:+.2}%）· 手续费 ${:.4}\n出场 {} · 持仓 {} · 策略 {}\n北京时间 {}",
+        "<b>【成交】{} · {}{}</b>\n成交 ${:.4}（入场 ${:.4}）· 数量 {:.4}\n盈亏 {:+.2} USDC（{:+.2}%）· 手续费 ${:.4}\n出场 {} · 持仓 {} · 策略 {}\n北京时间 {}",
         if is_long { "平多" } else { "平空" },
         sym,
         if is_partial { "（部分成交, 残仓保留）" } else { "" },
@@ -5417,21 +5417,20 @@ fn fmt_exit_alert(
 }
 
 fn fmt_external_close_alert(
-    sym: &str,
-    exit_kind: &str,
-    exit_px: f64,
-    entry_px: f64,
-    net_pnl: f64,
-    now: DateTime<Utc>,
+    trade: &LiveTradeRecord,
+    quantity: Quantity,
+    executed_at: DateTime<Utc>,
+    booked_at: DateTime<Utc>,
 ) -> String {
     format!(
-        "🟠 <b>平仓 · {}（交易所侧/外部）</b>\n成交出场 ${:.4}（入场 ${:.4}）\n盈亏 {:+.2} USDC · 对账补记\n触发 {}\n北京时间 {}",
-        sym,
-        exit_px,
-        entry_px,
-        net_pnl,
-        exit_kind_zh(exit_kind, ""),
-        beijing_time(now),
+        "<b>【成交】{} · {}</b>\n{} 北京时间 · {:.4} 份 @ ${:.4}\n账本盈亏 {:+.2} USDC · {} 北京时间补记完成",
+        exit_kind_zh(&trade.exit_type, ""),
+        trade.symbol,
+        beijing_time(executed_at),
+        quantity.as_f64(),
+        trade.exit_price,
+        trade.pnl,
+        beijing_time(booked_at),
     )
 }
 
@@ -5455,7 +5454,7 @@ fn fmt_sl_critical_alert(
         "🚨 <b>持仓当前无交易所硬止损保护，仅靠引擎内存止损兜底！</b>"
     };
     format!(
-        "🚨 <b>[SL-Guard] 交易所硬止损挂设连续 3 次失败</b>\n标的: <b>{}</b> · 数量: {:.4}\n触发价: ${:.4}\n重试: 3 次均失败 (退避 250ms/500ms)\n原因: {}\n{}\n北京时间: {}",
+        "<b>【需处理】[SL-Guard] 交易所硬止损挂设连续 3 次失败</b>\n标的: <b>{}</b> · 数量: {:.4}\n触发价: ${:.4}\n重试: 3 次均失败 (退避 250ms/500ms)\n原因: {}\n{}\n北京时间: {}",
         sym,
         qty,
         trigger_px,

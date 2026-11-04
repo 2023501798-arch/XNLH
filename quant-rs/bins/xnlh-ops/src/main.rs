@@ -19,7 +19,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 mod breadth;
+mod fill_check;
 mod heartbeat;
+mod notifications;
 mod preflight;
 mod reconcile;
 mod refresh;
@@ -59,6 +61,10 @@ enum Commands {
         #[arg(long)]
         include_crypto: bool,
 
+        /// 普通门禁翻转留日志，归入日报
+        #[arg(long)]
+        quiet_flips: bool,
+
         /// 不做 HL HIP-2 宇宙对齐 (单测/合成宇宙路径)
         #[arg(long)]
         no_align_universe: bool,
@@ -93,6 +99,10 @@ enum Commands {
         /// 连续故障判定阈值
         #[arg(long, default_value_t = 3)]
         fail_threshold: u32,
+
+        /// 正常巡检归入日报，仅异常和恢复推送
+        #[arg(long)]
+        quiet_success: bool,
 
         /// 数据路径 (可选, 默认自动探测)
         #[arg(long)]
@@ -163,6 +173,10 @@ enum Commands {
     },
     /// 生成当日交易报告 (成交/盈亏/持仓/权益/风控), 加 --push 发 Telegram
     Report {
+        /// 汇总成交、信号、门禁和巡检的单条日报
+        #[arg(long)]
+        digest: bool,
+
         /// 报告日期 (YYYY-MM-DD, 默认今天 UTC)
         #[arg(long)]
         date: Option<String>,
@@ -227,6 +241,10 @@ enum Commands {
     /// 盘前自检门禁 (T-OBS-4): 时钟/磁盘/服务/引擎活性/日志/门禁/信号链路/账户可达。
     /// 任一红 → 退出码 1; `--push` 时推 Telegram。开盘前跑 (建议 00:45 与 12:45 UTC)。
     Preflight {
+        /// 仅在检查失败、问题变化或恢复时推送
+        #[arg(long)]
+        alerts_only: bool,
+
         /// Telegram 推送自检报告
         #[arg(long)]
         push: bool,
@@ -506,6 +524,9 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
             "  [FAIL] 面包度不可判: {} — 不写库 (fail-closed, 保留现有状态)",
             res.reason.as_deref().unwrap_or("未知原因")
         );
+        if args.quiet_flips && args.write {
+            notify_breadth(&res).await?;
+        }
         return Ok(());
     }
 
@@ -613,18 +634,22 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
         });
 
         if breadth::should_alert_breadth_flip(prev_state.as_deref(), &res.state) {
-            let prev = prev_state.as_deref().unwrap_or("UNKNOWN");
-            println!(
-                "  🔔 检测到门禁状态翻转: {} -> {}，正在推送 Telegram 通知...",
-                prev, res.state
-            );
-            heartbeat::load_dotenv();
-            let client = reqwest::Client::new();
-            let msg = breadth::format_breadth_flip_message(prev, &res);
-            if heartbeat::send_telegram(&client, &msg).await {
-                println!("  [OK] Telegram 翻转通知已送达");
+            if args.quiet_flips {
+                println!("  门禁状态翻转: {:?} -> {}", prev_state, res.state);
             } else {
-                eprintln!("  [WARN] Telegram 翻转通知发送失败或未配置 (不阻断落库)");
+                let prev = prev_state.as_deref().unwrap_or("UNKNOWN");
+                println!(
+                    "  🔔 检测到门禁状态翻转: {} -> {}，正在推送 Telegram 通知...",
+                    prev, res.state
+                );
+                heartbeat::load_dotenv();
+                let client = reqwest::Client::new();
+                let msg = breadth::format_breadth_flip_message(prev, &res);
+                if heartbeat::send_telegram(&client, &msg).await {
+                    println!("  [OK] Telegram 翻转通知已送达");
+                } else {
+                    eprintln!("  [WARN] Telegram 翻转通知发送失败或未配置 (不阻断落库)");
+                }
             }
         }
 
@@ -636,8 +661,38 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
         )?;
 
         println!("  [OK] 已写入 shadow_state 键 'breadth_gate_state' (引擎下周期生效)");
+        if args.quiet_flips {
+            std::mem::drop(trading_conn);
+            notify_breadth(&res).await?;
+        }
     }
 
+    Ok(())
+}
+
+async fn notify_breadth(res: &breadth::BreadthJudgeResult) -> Result<()> {
+    heartbeat::load_dotenv();
+    let data_dir = detect_data_dir()?;
+    let (key, headline) = if res.state == "FAIL" {
+        ("unavailable", "广度门禁无法判定")
+    } else if res.needs_human {
+        ("review", "广度门禁需要人工复核")
+    } else {
+        ("", "")
+    };
+    let msg = format!(
+        "<b>【需处理】{}</b>\n{}\n{}",
+        headline,
+        beijing_display(Utc::now()),
+        escape_html(res.reason.as_deref().unwrap_or("请核对当前广度判定。"))
+    );
+    notifications::incident(
+        &data_dir,
+        "breadth",
+        (!key.is_empty()).then_some((key, msg.as_str())),
+        "<b>【已恢复】广度门禁判定可用，当前无人工复核项</b>",
+    )
+    .await?;
     Ok(())
 }
 
@@ -649,6 +704,7 @@ struct BreadthArgs {
     refresh: bool,
     exclude_low_vol: f64,
     include_crypto: bool,
+    quiet_flips: bool,
     no_align_universe: bool,
     history: bool,
     dump_series: bool,
@@ -661,10 +717,6 @@ struct BreadthArgs {
 // ==========================================
 // 子模块 2: 实盘心跳 (Heartbeat) — 与 heartbeat_real.py 同源
 // ==========================================
-async fn run_heartbeat(fail_threshold: u32, data_dir_opt: Option<PathBuf>) -> Result<()> {
-    heartbeat::run_heartbeat(fail_threshold, data_dir_opt).await
-}
-
 // ==========================================
 // 子模块 3: 对账清单 (Reconcile) — 与 compare_trades.py / reconcile 同源
 // ==========================================
@@ -838,10 +890,12 @@ fn report_positions(conn: &Connection, now: DateTime<Utc>) -> Result<ReportPosit
 async fn run_report(
     date_opt: Option<String>,
     push: bool,
+    digest: bool,
     db_trading_opt: Option<PathBuf>,
 ) -> Result<()> {
     heartbeat::load_dotenv();
-    let day = date_opt.unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string());
+    let now = Utc::now();
+    let day = date_opt.unwrap_or_else(|| now.format("%Y-%m-%d").to_string());
     let db_path = get_db_path("trading_log.db", db_trading_opt)?;
     let db_conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .with_context(|| format!("无法只读打开日报数据库: {}", db_path.display()))?;
@@ -877,6 +931,7 @@ async fn run_report(
     };
     let positions = report_positions(&conn, Utc::now())
         .with_context(|| format!("日报持仓证据无效: {}", db_path.display()))?;
+    let digest_lines = digest.then(|| notifications::digest_lines(&conn, &db_path, &day, now));
     conn.commit().context("无法结束日报只读快照")?;
     let percent = |delta: f64, base: f64| {
         let value = delta / base * 100.0;
@@ -911,7 +966,19 @@ async fn run_report(
     }
     println!("  {}", position_text);
 
-    if push {
+    if let Some(lines) = digest_lines {
+        let msg = format!(
+            "<b>【日报】XNLH · {} UTC 日</b>\n截至 {}\n入账平仓 {} 笔 · 账本净盈亏 {:+.2} USDC\n{}\n{}\n风控 · {}\n{}",
+            escape_html(&day), beijing_display(now), n, sum_pnl, equity_line,
+            escape_html(&position_text),
+            if stopped { format!("熔断中 ({})", escape_html(&reason)) } else { "熔断未触发".to_owned() },
+            escape_html(&lines),
+        );
+        println!("{}", msg.replace("<b>", "").replace("</b>", ""));
+        if push && !heartbeat::send_telegram(&notifications::http_client()?, &msg).await {
+            anyhow::bail!("Telegram 日报发送失败");
+        }
+    } else if push {
         let mut msg = format!(
             "\u{1F4C8} <b>交易日报 {}</b>（UTC 日）\n成交 {} 笔 · 胜率 {:.0}% · 已实现 {:+.2} USDC\n{}\n风控: {}\n北京时间 {}",
             day,
@@ -920,7 +987,7 @@ async fn run_report(
             sum_pnl,
             equity_line,
             if stopped {
-                format!("熔断中 ({})", reason)
+                format!("熔断中 ({})", escape_html(&reason))
             } else {
                 "正常".to_string()
             },
@@ -1150,20 +1217,44 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     }
 
     println!("\n[Doctor] 共发现 {} 个问题", problems);
-    if problems > 0 {
-        let body: String = issues
-            .iter()
-            .map(|s| format!("• {}", s))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let msg = format!(
-            "\u{1FA7A} <b>系统体检发现 {} 个问题</b>\n{}",
-            problems,
-            escape_html(&body)
-        );
-        let http = reqwest::Client::new();
-        heartbeat::send_telegram(&http, &msg).await;
-    }
+    drop(conn);
+    let body = issues
+        .iter()
+        .take(12)
+        .map(|s| format!("• {}", s))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let now = beijing_display(Utc::now());
+    let msg = format!(
+        "<b>【需处理】系统体检发现 {} 个问题</b>\n{}\n{}",
+        problems,
+        now,
+        escape_html(&body)
+    );
+    let recovery = format!("<b>【已恢复】系统体检无异常</b>\n{}", now);
+    let data_dir = db_path.parent().context("体检数据目录不可用")?;
+    let mut fingerprint: Vec<_> = issues
+        .iter()
+        .map(|issue| {
+            if issue.starts_with("持仓快照已 ") || issue.starts_with("equity 已 ") {
+                issue
+                    .split_once("已 ")
+                    .map(|(name, _)| name)
+                    .unwrap_or(issue.as_str())
+            } else {
+                issue.as_str()
+            }
+        })
+        .collect();
+    fingerprint.sort_unstable();
+    let key = fingerprint.join("|");
+    notifications::incident(
+        data_dir,
+        "doctor",
+        (problems > 0).then_some((key.as_str(), msg.as_str())),
+        &recovery,
+    )
+    .await?;
     Ok(problems)
 }
 
@@ -1183,7 +1274,7 @@ fn parse_ts_ms(s: &str) -> Option<i64> {
 /// 以交易所成交回报为准, 找出 trades 表漏记的平仓。
 /// 盘前自检门禁 (T-OBS-4): 静态检查 (时钟/磁盘/服务/引擎活性/日志/门禁/信号链路)
 /// + 账户可达 (鉴权只读), 渲染并可选推送 Telegram。返回红色项数 (0 = 可交易)。
-async fn run_preflight(push: bool) -> Result<usize> {
+async fn run_preflight(push: bool, alerts_only: bool) -> Result<usize> {
     heartbeat::load_dotenv();
     let data_dir = detect_data_dir()?;
     let trading_db = get_db_path("trading_log.db", None)?;
@@ -1196,11 +1287,39 @@ async fn run_preflight(push: bool) -> Result<usize> {
 
     let text = preflight::render(&checks, now);
     println!("{}", text);
-    if push {
+    let fails = preflight::fail_count(&checks);
+    if alerts_only {
+        let failed: Vec<_> = checks
+            .iter()
+            .filter(|c| c.level == preflight::Level::Fail)
+            .collect();
+        let key = failed.iter().map(|c| c.name).collect::<Vec<_>>().join("|");
+        let details = failed
+            .iter()
+            .map(|c| format!("{} · {}", c.name, c.detail))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let msg = format!(
+            "<b>【需处理】盘前检查失败</b>\n{}\n{}",
+            beijing_display(now),
+            escape_html(&details)
+        );
+        let recovery = format!(
+            "<b>【已恢复】盘前检查无失败项</b>\n{}",
+            beijing_display(now)
+        );
+        notifications::incident(
+            &data_dir,
+            "preflight",
+            (fails > 0).then_some((key.as_str(), msg.as_str())),
+            &recovery,
+        )
+        .await?;
+    } else if push {
         let http = reqwest::Client::new();
         heartbeat::send_telegram(&http, &text).await;
     }
-    Ok(preflight::fail_count(&checks))
+    Ok(fails)
 }
 
 /// 信号健康观测 (T-OBS-1/2): 读 signals 表按日聚合, 输出频次/日桶去重/方向分布/
@@ -1257,78 +1376,76 @@ async fn run_signals(
     Ok(())
 }
 
+fn beijing_display(now: DateTime<Utc>) -> String {
+    format!(
+        "{} 北京时间",
+        (now + chrono::Duration::hours(8)).format("%m-%d %H:%M:%S")
+    )
+}
+
 async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathBuf>) -> Result<()> {
     heartbeat::load_dotenv();
     let db_path = get_db_path("trading_log.db", db_trading_opt)?;
-    let since_ms = (chrono::Utc::now() - chrono::Duration::days(since_days)).timestamp_millis();
+    let since = chrono::Duration::try_days(since_days)
+        .filter(|span| *span > chrono::Duration::zero())
+        .and_then(|span| Utc::now().checked_sub_signed(span))
+        .context("对账回溯天数无效")?;
+    let tolerance_ms = tolerance
+        .checked_mul(1000)
+        .filter(|ms| *ms >= 0)
+        .context("对账时间容差无效")?;
     let client = hl_client::HlClient::from_env().await?;
-    let fills = client.get_my_trades(Some(since_ms)).await?;
-    println!("[Fills] 近 {} 天交易所成交 {} 笔", since_days, fills.len());
-
-    let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let mut stmt = conn.prepare("SELECT symbol, ts FROM trades")?;
-    let booked: Vec<(String, i64)> = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-        .filter_map(|r| r.ok())
-        .filter_map(|(sym, ts)| parse_ts_ms(&ts).map(|ms| (sym, ms)))
-        .collect();
-
-    let tol_ms = tolerance * 1000;
-    let mut missing = 0usize;
-    let mut missing_lines: Vec<String> = Vec::new();
-    for f in &fills {
-        if !f.dir.contains("Close") {
-            continue;
-        }
-        let hit = booked
-            .iter()
-            .any(|(sym, ms)| sym == f.symbol.as_str() && (ms - f.time_ms).abs() <= tol_ms);
-        let ts = chrono::DateTime::from_timestamp_millis(f.time_ms)
-            .map(|d| d.format("%Y-%m-%d %H:%M:%S").to_string())
-            .unwrap_or_else(|| f.time_ms.to_string());
-        if hit {
-            println!(
-                "  {}  {:<6} {} sz={:<8} pnl={:<9} [已记账]",
-                ts,
-                f.symbol.as_str(),
-                f.dir,
-                f.sz,
-                f.closed_pnl
-            );
-        } else {
-            missing += 1;
-            let line = format!(
-                "{} {} sz={} pnl={:.4}",
-                ts,
-                f.symbol.as_str(),
-                f.sz,
-                f.closed_pnl
-            );
-            missing_lines.push(line.clone());
-            println!("  {}  [漏记]", line);
-        }
-    }
-    println!("[Fills] 平仓漏记 {} 笔 (容差 {}s)", missing, tolerance);
-    if missing > 0 {
-        let lost: f64 = fills
-            .iter()
-            .filter(|f| f.dir.contains("Close"))
-            .filter(|f| {
-                !booked
-                    .iter()
-                    .any(|(sym, ms)| sym == f.symbol.as_str() && (ms - f.time_ms).abs() <= tol_ms)
-            })
-            .map(|f| f.closed_pnl)
-            .sum();
-        let msg = format!(
-            "\u{1F4CA} <b>成交对账: {} 笔平仓漏记</b>\n合计 pnl {:.4} USDC\n{}",
-            missing,
-            lost,
-            escape_html(&missing_lines.join("\n"))
+    let scope = client.readonly_ledger_context()?.scope();
+    let fills = client.get_my_trades(Some(since.timestamp_millis())).await?;
+    let orders = fill_check::close_orders(&fills)?;
+    let matched = {
+        let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let tx = conn.unchecked_transaction()?;
+        let matched = fill_check::matched_orders(&tx, &orders, Some(&scope), tolerance_ms)?;
+        tx.commit()?;
+        matched
+    };
+    let mut pending = Vec::new();
+    for (order, matched) in orders.iter().zip(matched) {
+        println!(
+            "  {} [{}]",
+            order.summary(),
+            if matched { "已核对" } else { "待核对" }
         );
-        let http = reqwest::Client::new();
-        heartbeat::send_telegram(&http, &msg).await;
+        if !matched {
+            pending.push(order);
+        }
     }
+    println!(
+        "[Fills] 平仓订单 {} 笔 · 待核对 {} 笔",
+        orders.len(),
+        pending.len()
+    );
+    let key = pending
+        .iter()
+        .map(|o| o.oid.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let details = pending
+        .iter()
+        .take(8)
+        .map(|o| o.summary())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let msg = format!(
+        "<b>【需处理】{} 笔平仓订单待核对</b>\n{}\n请核对交易所成交与账本记录。",
+        pending.len(),
+        escape_html(&details)
+    );
+    let recovery = "<b>【已恢复】本次对账窗口内无待核对平仓</b>";
+    let data_dir = db_path.parent().context("对账数据目录不可用")?;
+    notifications::incident(
+        data_dir,
+        "fills",
+        (!pending.is_empty()).then_some((key.as_str(), msg.as_str())),
+        recovery,
+    )
+    .await?;
     Ok(())
 }
 
@@ -2987,6 +3104,7 @@ async fn main() -> Result<()> {
             refresh,
             exclude_low_vol,
             include_crypto,
+            quiet_flips,
             no_align_universe,
             history,
             dump_series,
@@ -3001,6 +3119,7 @@ async fn main() -> Result<()> {
                 refresh,
                 exclude_low_vol,
                 include_crypto,
+                quiet_flips,
                 no_align_universe,
                 history,
                 dump_series,
@@ -3013,9 +3132,10 @@ async fn main() -> Result<()> {
         }
         Commands::Heartbeat {
             fail_threshold,
+            quiet_success,
             data_dir,
         } => {
-            run_heartbeat(fail_threshold, data_dir).await?;
+            heartbeat::run_heartbeat(fail_threshold, data_dir, quiet_success).await?;
         }
         Commands::Reconcile { limit, db_trading } => {
             run_reconcile(limit, db_trading).await?;
@@ -3060,8 +3180,8 @@ async fn main() -> Result<()> {
         } => {
             run_signals(days, push, json, db_trading).await?;
         }
-        Commands::Preflight { push } => {
-            let fails = run_preflight(push).await?;
+        Commands::Preflight { push, alerts_only } => {
+            let fails = run_preflight(push, alerts_only).await?;
             if fails > 0 {
                 std::process::exit(1);
             }
@@ -3121,9 +3241,10 @@ async fn main() -> Result<()> {
         Commands::Report {
             date,
             push,
+            digest,
             db_trading,
         } => {
-            run_report(date, push, db_trading).await?;
+            run_report(date, push, digest, db_trading).await?;
         }
         Commands::Doctor { strict, db_trading } => {
             let problems = run_doctor(db_trading).await?;

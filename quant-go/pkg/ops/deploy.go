@@ -46,15 +46,15 @@ const (
 var (
 	DefaultServices = []string{"xnlh-real", "xnlh-dashboard"}
 
-	CronSelection   = "15 12 * * 2 cd /opt/xnlh && .venv/bin/python -m quant.universe.run_daily >> /opt/xnlh/data/logs/universe.log 2>&1"
-	CronHeartbeat   = "*/5 * * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat >> /opt/xnlh/data/logs/heartbeat.log 2>&1"
-	CronBreadth     = "15 7 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops breadth --refresh --write >> /opt/xnlh/data/logs/breadth_gate.log 2>&1"
+	CronSelection   = "15 12 * * 2 cd /opt/xnlh && .venv/bin/python -m quant.universe.run_daily --quiet-breadth-success >> /opt/xnlh/data/logs/universe.log 2>&1"
+	CronHeartbeat   = "*/5 * * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat --quiet-success >> /opt/xnlh/data/logs/heartbeat.log 2>&1"
+	CronBreadth     = "15 7 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops breadth --refresh --write --quiet-flips >> /opt/xnlh/data/logs/breadth_gate.log 2>&1"
 	CronDoctor      = "30 * * * * cd /opt/xnlh && ./bin/xnlh-ops doctor >> /opt/xnlh/data/logs/doctor.log 2>&1"
 	CronFills       = "0 13 * * * cd /opt/xnlh && ./bin/xnlh-ops fills --since-days 2 >> /opt/xnlh/data/logs/fills.log 2>&1"
-	CronReport      = "0 21 * * * cd /opt/xnlh && ./bin/xnlh-ops report --push >> /opt/xnlh/data/logs/report.log 2>&1"
-	CronSignals     = "10 21 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops signals --push >> /opt/xnlh/data/logs/signals.log 2>&1"
-	CronPreflightAM = "45 0 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops preflight --push >> /opt/xnlh/data/logs/preflight.log 2>&1"
-	CronPreflightPM = "45 12 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops preflight --push >> /opt/xnlh/data/logs/preflight.log 2>&1"
+	CronReport      = "15 21 * * * cd /opt/xnlh && ./bin/xnlh-ops report --digest --push >> /opt/xnlh/data/logs/report.log 2>&1"
+	CronSignals     = "10 21 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops signals >> /opt/xnlh/data/logs/signals.log 2>&1"
+	CronPreflightAM = "45 0 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops preflight --alerts-only >> /opt/xnlh/data/logs/preflight.log 2>&1"
+	CronPreflightPM = "45 12 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops preflight --alerts-only >> /opt/xnlh/data/logs/preflight.log 2>&1"
 
 	CronManaged = []string{
 		CronSelection,

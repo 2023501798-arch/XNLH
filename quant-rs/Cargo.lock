@@ -3576,6 +3576,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "signal-builder",
  "sltp-engine",
  "thiserror 1.0.69",
