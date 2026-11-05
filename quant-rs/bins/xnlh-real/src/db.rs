@@ -1788,6 +1788,15 @@ pub fn delete_inflight_entry(conn: &Connection, sym: &str) -> Result<()> {
     delete_shadow_key(conn, &k_entry_inflight(sym))
 }
 
+/// Release only the exact intent proven to have no execution; never delete a replacement.
+pub fn delete_inflight_entry_if_cloid(conn: &Connection, sym: &str, cloid: &str) -> Result<bool> {
+    let deleted = conn.execute(
+        "DELETE FROM shadow_state WHERE key=?1 AND json_extract(value,'$.cloid_hex')=?2",
+        params![k_entry_inflight(sym), cloid],
+    )?;
+    Ok(deleted == 1 || get_inflight_entry(conn, sym)?.is_none())
+}
+
 /// 开仓成交落盘数据封装
 pub struct EntryFillCommit<'a> {
     pub symbol: &'a str,

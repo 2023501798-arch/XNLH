@@ -89,12 +89,6 @@ struct HlCandleRaw {
     v: String,
 }
 
-#[derive(Serialize)]
-struct MetaReqBody {
-    #[serde(rename = "type")]
-    req_type: &'static str,
-}
-
 #[derive(Deserialize)]
 struct HlMetaResponse {
     universe: Vec<HlAssetMetaItem>,
@@ -484,30 +478,44 @@ impl DexScanBatchOutcome {
     }
 }
 
-/// perpDexs 返回 [null, {name:"xyz",...}] — 数组下标即 perp_dex_index。
-/// 解析失败退回实测事实 (主网 xyz=index 1) 并 WARN — 不静默跳过注入。
-async fn resolve_perp_dex_index(http: &reqwest::Client, info_url: &str, dex_name: &str) -> u32 {
+/// Builder asset IDs require a successful current DEX-index response, never a guessed index.
+async fn resolve_perp_dex_index(
+    http: &reqwest::Client,
+    info_url: &str,
+    dex_name: &str,
+) -> Result<u32> {
     #[derive(Deserialize)]
     struct PerpDexInfo {
         name: String,
     }
-    let payload = serde_json::json!({ "type": "perpDexs" });
-    if let Ok(resp) = http.post(info_url).json(&payload).send().await {
-        if let Ok(dexs) = resp.json::<Vec<Option<PerpDexInfo>>>().await {
-            for (idx, d) in dexs.iter().enumerate() {
-                if let Some(d) = d {
-                    if d.name == dex_name {
-                        return idx as u32;
-                    }
-                }
-            }
-        }
-    }
-    eprintln!(
-        "[HL Client] WARN: perpDexs 解析失败, '{}' 退回实测 dex_index=1 (主网事实)",
+    let resp = http
+        .post(info_url)
+        .json(&serde_json::json!({"type":"perpDexs"}))
+        .send()
+        .await?;
+    anyhow::ensure!(
+        resp.status().is_success(),
+        "DEX index response {}",
+        resp.status()
+    );
+    let dexs: Vec<Option<PerpDexInfo>> = resp.json().await?;
+    anyhow::ensure!(
+        dexs.first().is_some_and(Option::is_none),
+        "DEX registry missing main reserved slot"
+    );
+    anyhow::ensure!(
+        dexs.iter()
+            .filter(|d| d.as_ref().is_some_and(|d| d.name == dex_name))
+            .count()
+            == 1,
+        "DEX index is missing or ambiguous for {}",
         dex_name
     );
-    1
+    let index = dexs
+        .iter()
+        .position(|d| d.as_ref().is_some_and(|d| d.name == dex_name))
+        .ok_or_else(|| anyhow!("DEX index missing for {}", dex_name))?;
+    Ok(u32::try_from(index)?)
 }
 
 /// HL 限价/触发价必须 ≤5 位有效数字 (docs: exchange-endpoint "Valid prices"),
@@ -526,7 +534,7 @@ pub fn round_px_5_sig_figs(px: f64) -> f64 {
 pub struct HlClient {
     pub config: HlConfig,
     pub info: Arc<InfoClient>,
-    pub exchange: Arc<ExchangeClient>,
+    pub exchange: Arc<tokio::sync::RwLock<ExchangeClient>>,
     pub http: reqwest::Client,
     pub ws_mids: Arc<tokio::sync::RwLock<HashMap<String, Price>>>,
     pub last_ws_ts_ms: Arc<std::sync::atomic::AtomicU64>,
@@ -590,16 +598,24 @@ impl HlClient {
             "dex": "xyz"
         });
         let mut xyz_universe: Vec<hyperliquid_rust_sdk::AssetMeta> = Vec::new();
+        let mut xyz_index = None;
         if let Ok(resp) = http.post(config.info_url()).json(&xyz_payload).send().await {
             if let Ok(xyz_meta) = resp.json::<hyperliquid_rust_sdk::Meta>().await {
                 println!(
                     "[HL Client] Merged {} HIP-2 assets from 'xyz' DEX into ExchangeClient meta",
                     xyz_meta.universe.len()
                 );
-                combined_meta
-                    .universe
-                    .extend(xyz_meta.universe.iter().cloned());
-                xyz_universe = xyz_meta.universe;
+                if let Ok(index) = resolve_perp_dex_index(&http, config.info_url(), "xyz").await {
+                    xyz_index = Some(index);
+                    combined_meta
+                        .universe
+                        .extend(xyz_meta.universe.iter().cloned());
+                    xyz_universe = xyz_meta.universe;
+                } else {
+                    eprintln!(
+                        "[HL Client] xyz asset IDs unavailable; will retry metadata before entry"
+                    );
+                }
             }
         }
 
@@ -619,8 +635,7 @@ impl HlClient {
         // 按官方公式注入正确映射 (docs: Asset IDs):
         //   builder-deployed perp asset = 100000 + perp_dex_index * 10000 + index_in_meta
         // 主网 xyz dex_index=1 → xyz:SNDK = 110016; 主 DEX 键 (0..233) 不受影响。
-        if !xyz_universe.is_empty() {
-            let dex_index = resolve_perp_dex_index(&http, config.info_url(), "xyz").await;
+        if let Some(dex_index) = xyz_index {
             let n =
                 apply_builder_dex_asset_ids(&mut exchange.coin_to_asset, dex_index, &xyz_universe);
             println!(
@@ -631,7 +646,7 @@ impl HlClient {
             );
         }
 
-        let exchange = Arc::new(exchange);
+        let exchange = Arc::new(tokio::sync::RwLock::new(exchange));
 
         let ws_mids = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
         let last_ws_ts_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -1483,6 +1498,30 @@ impl HlClient {
         };
 
         let api_name = resolve_hl_api_coin(symbol.as_str());
+        let mapped = self
+            .exchange
+            .read()
+            .await
+            .coin_to_asset
+            .contains_key(&api_name);
+        if !mapped {
+            self.get_asset_metas().await.map_err(|_| {
+                crate::models::OrderNotSent(format!("metadata unavailable for {}", symbol))
+            })?;
+            if !self
+                .exchange
+                .read()
+                .await
+                .coin_to_asset
+                .contains_key(&api_name)
+            {
+                return Err(crate::models::OrderNotSent(format!(
+                    "asset mapping missing for {}",
+                    symbol
+                ))
+                .into());
+            }
+        }
         let req = ClientOrderRequest {
             asset: api_name,
             is_buy: intent.is_buy,
@@ -1493,11 +1532,19 @@ impl HlClient {
             order_type: client_order,
         };
 
-        let resp_status = self
-            .exchange
-            .order(req, None)
-            .await
-            .map_err(|e| anyhow!("Hyperliquid order call failed: {:?}", e))?;
+        let resp_status =
+            self.exchange
+                .read()
+                .await
+                .order(req, None)
+                .await
+                .map_err(|e| match e {
+                    hyperliquid_rust_sdk::Error::AssetNotFound
+                    | hyperliquid_rust_sdk::Error::NonceExhausted => anyhow::Error::from(
+                        crate::models::OrderNotSent(format!("local SDK preflight: {e}")),
+                    ),
+                    other => anyhow!("Hyperliquid order call failed: {:?}", other),
+                })?;
 
         match resp_status {
             ExchangeResponseStatus::Ok(resp) => {
@@ -1575,6 +1622,8 @@ impl HlClient {
         };
         let resp = self
             .exchange
+            .read()
+            .await
             .cancel_by_cloid(req, None)
             .await
             .map_err(|e| anyhow!("Hyperliquid cancel_by_cloid failed for {}: {:?}", symbol, e))?;
@@ -1620,6 +1669,8 @@ impl HlClient {
         };
         let resp = self
             .exchange
+            .read()
+            .await
             .cancel(req, None)
             .await
             .map_err(|e| anyhow!("Hyperliquid cancel failed for {}: {:?}", symbol, e))?;
@@ -1703,6 +1754,8 @@ impl HlClient {
         let api_name = resolve_hl_api_coin(symbol.as_str());
         let resp = self
             .exchange
+            .read()
+            .await
             .update_leverage(leverage, &api_name, is_cross, None)
             .await;
 
@@ -1824,50 +1877,84 @@ impl HlClient {
 
     pub async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
         let mut metas = HashMap::new();
-
-        // 1. main DEX (原生 Crypto)
-        let body = MetaReqBody { req_type: "meta" };
-        if let Ok(resp) = self.post_with_retry(&body).await {
-            if resp.status().is_success() {
-                if let Ok(meta_resp) = resp.json::<HlMetaResponse>().await {
-                    for item in meta_resp.universe {
-                        let price_decimals = 5u8.saturating_sub(item.sz_decimals).max(1);
-                        let meta = AssetMeta::new(item.sz_decimals, price_decimals, 10.0);
-                        metas.insert(item.name, meta);
+        // Install the same successful response into both sizing and SDK addressing.
+        // Network I/O completes before taking the short metadata write lock.
+        for dex in [None, Some("xyz")] {
+            let mut payload = serde_json::json!({"type":"meta"});
+            if let Some(name) = dex {
+                payload["dex"] = name.into();
+            }
+            let response = async {
+                let resp = self.post_with_retry(&payload).await?;
+                anyhow::ensure!(
+                    resp.status().is_success(),
+                    "metadata response {}",
+                    resp.status()
+                );
+                let parsed: HlMetaResponse = resp.json().await?;
+                let mut names = std::collections::HashSet::new();
+                anyhow::ensure!(
+                    parsed
+                        .universe
+                        .iter()
+                        .all(|item| !item.name.is_empty() && names.insert(&item.name)),
+                    "duplicate or empty asset name in metadata"
+                );
+                let base = if let Some(name) = dex {
+                    resolve_perp_dex_index(&self.http, self.config.info_url(), name)
+                        .await?
+                        .checked_mul(10_000)
+                        .and_then(|n| n.checked_add(100_000))
+                        .ok_or_else(|| anyhow!("DEX asset index overflow"))?
+                } else {
+                    0
+                };
+                Ok::<_, anyhow::Error>((parsed, base))
+            }
+            .await;
+            let (parsed, base) = match response {
+                Ok(v) => v,
+                Err(_) => {
+                    eprintln!("[HL Client] metadata unavailable for {:?}; affected symbols remain unready", dex);
+                    continue;
+                }
+            };
+            let mut exchange = self.exchange.write().await;
+            for (index, item) in parsed.universe.into_iter().enumerate() {
+                let asset_id = base
+                    .checked_add(u32::try_from(index)?)
+                    .ok_or_else(|| anyhow!("asset index overflow"))?;
+                let meta = AssetMeta::new(
+                    item.sz_decimals,
+                    5u8.saturating_sub(item.sz_decimals).max(1),
+                    10.0,
+                );
+                if dex.is_none() {
+                    exchange.coin_to_asset.insert(item.name.clone(), asset_id);
+                    metas.insert(item.name, meta);
+                } else {
+                    let clean = item.name.strip_prefix("xyz:").unwrap_or(&item.name);
+                    if clean.is_empty() || clean.contains(':') {
+                        continue;
+                    }
+                    exchange
+                        .coin_to_asset
+                        .insert(format!("xyz:{clean}"), asset_id);
+                    for name in [format!("xyz:{clean}"), format!("XYZ-{clean}")] {
+                        metas.insert(name, meta);
+                    }
+                    if resolve_hl_api_coin(clean) == format!("xyz:{clean}") {
+                        metas.insert(clean.to_string(), meta);
+                    }
+                    if clean == "SMSN" {
+                        metas.insert("SAMSUNG".into(), meta);
+                    }
+                    if clean == "SKHX" {
+                        metas.insert("SKHYNIX".into(), meta);
                     }
                 }
             }
         }
-
-        // 2. xyz DEX (HIP-2 美股与创新区资产)
-        let xyz_body = serde_json::json!({
-            "type": "meta",
-            "dex": "xyz"
-        });
-        if let Ok(resp) = self.post_with_retry(&xyz_body).await {
-            if resp.status().is_success() {
-                if let Ok(meta_resp) = resp.json::<HlMetaResponse>().await {
-                    for item in meta_resp.universe {
-                        let price_decimals = 5u8.saturating_sub(item.sz_decimals).max(1);
-                        let meta = AssetMeta::new(item.sz_decimals, price_decimals, 10.0);
-                        let full_name = item.name.clone(); // 如 "xyz:KORU"
-                        let clean_name = item.name.trim_start_matches("xyz:").to_string(); // 如 "KORU"
-                        let hip2_name = format!("XYZ-{}", clean_name); // 如 "XYZ-KORU"
-
-                        metas.insert(full_name, meta);
-                        metas.insert(clean_name.clone(), meta);
-                        metas.insert(hip2_name, meta);
-
-                        if clean_name == "SMSN" {
-                            metas.insert("SAMSUNG".to_string(), meta);
-                        } else if clean_name == "SKHX" {
-                            metas.insert("SKHYNIX".to_string(), meta);
-                        }
-                    }
-                }
-            }
-        }
-
         Ok(metas)
     }
 
@@ -4125,6 +4212,147 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn entry_recovery_http_metadata_installs_sdk_ids_and_preserves_dex_identity() {
+        let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = ready.clone();
+        let (url,server)=run_mock_info_server(move |body| {
+            match body["type"].as_str() {
+                Some("meta") if body.get("dex").is_none() => (200,serde_json::json!({"universe":[{"name":"BTC","szDecimals":5}]})),
+                Some("meta") if !seen.load(std::sync::atomic::Ordering::SeqCst) => (500,serde_json::json!({"error":"temporary"})),
+                Some("meta") => (200,serde_json::json!({"universe":[{"name":"xyz:AMD","szDecimals":6},{"name":"xyz:SMSN","szDecimals":3},{"name":"xyz:BTC","szDecimals":1}]})),
+                Some("perpDexs") => (200,serde_json::json!([null,{"name":"xyz"}])),
+                _=>panic!("unexpected fixture request")
+            }
+        }).await;
+        let client = create_mock_client(&url).await;
+        assert!(!client.get_asset_metas().await.unwrap().contains_key("AMD"));
+        assert!(!client
+            .exchange
+            .read()
+            .await
+            .coin_to_asset
+            .contains_key("xyz:AMD"));
+        ready.store(true, std::sync::atomic::Ordering::SeqCst);
+        let metas = client.get_asset_metas().await.unwrap();
+        assert_eq!(metas["AMD"].sz_decimals, 6);
+        assert_eq!(metas["SAMSUNG"].sz_decimals, 3);
+        assert_eq!(metas["BTC"].sz_decimals, 5);
+        assert_eq!(metas["XYZ-BTC"].sz_decimals, 1);
+        let exchange = client.exchange.read().await;
+        assert_eq!(exchange.coin_to_asset["xyz:AMD"], 110000);
+        assert_eq!(exchange.coin_to_asset["xyz:SMSN"], 110001);
+        assert_eq!(exchange.coin_to_asset["BTC"], 0);
+        drop(exchange);
+        server.abort();
+    }
+    #[tokio::test]
+    async fn entry_recovery_http_unknown_dex_index_never_advertises_ready_metadata() {
+        let (url, server) = run_mock_info_server(|body| match body["type"].as_str() {
+            Some("meta") if body.get("dex").is_none() => (200, serde_json::json!({"universe":[]})),
+            Some("meta") => (
+                200,
+                serde_json::json!({"universe":[{"name":"xyz:AMD","szDecimals":6}]}),
+            ),
+            Some("perpDexs") => (500, serde_json::json!({"error":"unavailable"})),
+            _ => panic!("unexpected fixture request"),
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        assert!(!client.get_asset_metas().await.unwrap().contains_key("AMD"));
+        assert!(!client
+            .exchange
+            .read()
+            .await
+            .coin_to_asset
+            .contains_key("xyz:AMD"));
+        server.abort();
+    }
+    fn recovery_order() -> OrderIntent {
+        OrderIntent {
+            symbol: Symbol::new("AMD"),
+            client_order_id: ClientOrderId::from_raw(23),
+            is_buy: true,
+            quantity: Quantity::new(1.0).unwrap(),
+            price: Price::new(103.0),
+            reduce_only: false,
+            kind: OrderKind::Limit { tif: OrderTif::Ioc },
+        }
+    }
+    #[tokio::test]
+    async fn entry_recovery_http_presend_failure_sends_no_exchange_request() {
+        let sent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = sent.clone();
+        let (url, server) = run_mock_info_server(move |body| {
+            if body.get("action").is_some() {
+                seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            (200, serde_json::json!({"universe":[]}))
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let error = client.place_order(recovery_order()).await.unwrap_err();
+        assert!(error.downcast_ref::<crate::OrderNotSent>().is_some());
+        assert_eq!(sent.load(std::sync::atomic::Ordering::SeqCst), 0);
+        server.abort();
+    }
+    #[tokio::test]
+    async fn entry_recovery_http_response_failure_retains_unknown_send_classification() {
+        let sent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = sent.clone();
+        let (url, server) = run_mock_info_server(move |body| {
+            assert!(body.get("action").is_some());
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (
+                500,
+                serde_json::json!({"error":"after possible acceptance"}),
+            )
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        client
+            .exchange
+            .write()
+            .await
+            .coin_to_asset
+            .insert("xyz:AMD".into(), 110000);
+        let error = client.place_order(recovery_order()).await.unwrap_err();
+        assert!(error.downcast_ref::<crate::OrderNotSent>().is_none());
+        assert_eq!(sent.load(std::sync::atomic::Ordering::SeqCst), 1);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn entry_recovery_http_ambiguous_metadata_never_installs_an_asset_id() {
+        for registry in [
+            serde_json::json!([]),
+            serde_json::json!([{"name":"xyz"}]),
+            serde_json::json!([null,{"name":"xyz"},{"name":"xyz"}]),
+        ] {
+            let (url, server) = run_mock_info_server(move |body| match body["type"].as_str() {
+                Some("meta") if body.get("dex").is_none() => {
+                    (200, serde_json::json!({"universe":[]}))
+                }
+                Some("meta") => (
+                    200,
+                    serde_json::json!({"universe":[{"name":"xyz:AMD","szDecimals":6}]}),
+                ),
+                Some("perpDexs") => (200, registry.clone()),
+                _ => panic!("unexpected request"),
+            })
+            .await;
+            let client = create_mock_client(&url).await;
+            assert!(!client.get_asset_metas().await.unwrap().contains_key("AMD"));
+            assert!(!client
+                .exchange
+                .read()
+                .await
+                .coin_to_asset
+                .contains_key("xyz:AMD"));
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
     async fn test_mock_client_initialization_is_local_and_request_free() {
         let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let seen = requests.clone();
@@ -4139,9 +4367,9 @@ mod tests {
         assert_eq!(client.config.custom_info_url.as_deref(), Some(url.as_str()));
         let base_url = url.strip_suffix("/info").unwrap();
         assert_eq!(client.info.http_client.base_url, base_url);
-        assert_eq!(client.exchange.http_client.base_url, base_url);
-        assert!(client.exchange.meta.universe.is_empty());
-        assert!(client.exchange.coin_to_asset.is_empty());
+        assert_eq!(client.exchange.read().await.http_client.base_url, base_url);
+        assert!(client.exchange.read().await.meta.universe.is_empty());
+        assert!(client.exchange.read().await.coin_to_asset.is_empty());
 
         let mids = client.info.all_mids().await.unwrap();
         assert_eq!(mids.get("BTC").map(String::as_str), Some("123.5"));
@@ -4193,7 +4421,7 @@ mod tests {
         HlClient {
             config,
             info,
-            exchange: Arc::new(exchange),
+            exchange: Arc::new(tokio::sync::RwLock::new(exchange)),
             http: reqwest::Client::builder()
                 // Each fixture response closes its socket. Never involve a host
                 // proxy or recycle an idle connection across these local requests.

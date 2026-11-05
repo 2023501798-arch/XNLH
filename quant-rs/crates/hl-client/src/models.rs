@@ -13,6 +13,11 @@ impl std::fmt::Display for OrderRejected {
 
 impl std::error::Error for OrderRejected {}
 
+/// Proven local failure before the exchange request was transmitted.
+#[derive(Debug, thiserror::Error)]
+#[error("order not sent: {0}")]
+pub struct OrderNotSent(pub String);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HlPosition {
     pub symbol: Symbol,

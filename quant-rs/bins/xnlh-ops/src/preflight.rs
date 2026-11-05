@@ -46,6 +46,14 @@ fn mk(name: &'static str, level: Level, detail: impl Into<String>) -> Check {
     }
 }
 
+fn completed_signal_count(conn: &Connection, ts: &str) -> Result<i64> {
+    Ok(conn.query_row(
+        "SELECT COUNT(DISTINCT symbol) FROM signals WHERE substr(ts,1,13)=substr(?1,1,13) AND direction IN ('LONG','SHORT','FLAT','HOLDING')",
+        [ts],
+        |row| row.get(0),
+    )?)
+}
+
 fn run_cmd(cmd: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(cmd).args(args).output().ok()?;
     if !out.status.success() {
@@ -271,13 +279,7 @@ pub fn static_checks(
                 let age = crate::heartbeat::parse_any_datetime(&ts)
                     .map(|d| (now - d).num_minutes())
                     .unwrap_or(i64::MAX);
-                let n_latest: i64 = conn
-                    .query_row(
-                        "SELECT COUNT(DISTINCT symbol) FROM signals WHERE substr(ts,1,13)=substr(?1,1,13)",
-                        [&ts],
-                        |r| r.get(0),
-                    )
-                    .unwrap_or(0);
+                let n_latest = completed_signal_count(&conn, &ts).unwrap_or(0);
                 let lvl = if age <= 75 && n_latest as usize >= symbols.len().max(1) {
                     Level::Ok
                 } else {
@@ -612,6 +614,28 @@ pub async fn run_smoke(symbol: &str, execute: bool) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unavailable_observation_is_not_completed_signal_coverage() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE signals (ts TEXT, symbol TEXT, direction TEXT);
+             INSERT INTO signals VALUES ('2026-11-05 16:00:05','AMD','UNAVAILABLE');
+             INSERT INTO signals VALUES ('2026-11-05 16:00:05','KORU','FLAT');
+             INSERT INTO signals VALUES ('2026-11-05 15:00:05','NBIS','LONG');",
+        )
+        .unwrap();
+        assert_eq!(
+            completed_signal_count(&conn, "2026-11-05 16:00:30").unwrap(),
+            1
+        );
+        conn.execute("UPDATE signals SET direction='LONG' WHERE symbol='AMD'", [])
+            .unwrap();
+        assert_eq!(
+            completed_signal_count(&conn, "2026-11-05 16:00:30").unwrap(),
+            2
+        );
+    }
 
     fn meta() -> AssetMeta {
         AssetMeta::new(2, 4, 10.0)

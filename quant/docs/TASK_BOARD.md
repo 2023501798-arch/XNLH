@@ -5,9 +5,11 @@
 
 ## 当前工作
 
+- T-FIX-20261105-ENTRY-RECOVERY · codex · directed_tests_passed_full_gate_pending：第一批B01–B09已实现候选：元数据/SDK同源恢复、有限时窗重试、未发出与发送未知区分、精确意图清理及逐标的阻断留痕；D01/D03保持。Rust整包与恢复/HTTP用例通过，完整门禁待跑；未合入、未连接生产、未部署。[本批修复与边界](../../archive/docs/ENTRY_RECOVERY_FIX_CODEX_20261105.md)。
+
 - T-AUD-20261105-SYSTEM · codex · inventory_started_plan_recorded：保留ENTRY-BLOCKERS九项与原始证据，建立14域源码入口/数据/状态核查清单；入口清点后按6个工作包处理开仓、保护对账、行情选股、存储后台、面板告警、联合演练。已核实服务/权益心跳不表达完整开仓就绪的跨层缺口；不重复新增缺陷数。尚未完成全系统行为验证，未改业务、未连生产。[总计划与批次](../../archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md)。
 
-- T-AUD-20261105-ENTRY-BLOCKERS · codex · audit_completed_fixes_pending：已部署2d190a6的开仓全链路清单已查；9项待修（8项入口探针、1项SDK静态链路）与3项政策/输入边界分开。隔离副本真实引擎13个审计函数（含16项守卫场景）通过，正常突破正例可下单；未改业务、未连生产、未放宽门禁。[问题与完整拦截清单](../../archive/docs/ENTRY_BLOCKERS_AUDIT_CODEX_20261105.md)。
+- T-AUD-20261105-ENTRY-BLOCKERS · codex · audit_completed_first_batch_candidate_not_deployed：已部署2d190a6的开仓全链路清单已查；原9项已作为第一批实现候选，尚未部署（原证据8项入口探针、1项SDK静态链路）；3项政策/输入边界分开。隔离副本真实引擎13个审计函数（含16项守卫场景）通过，正常突破正例可下单；未改业务、未连生产、未放宽门禁。[问题与完整拦截清单](../../archive/docs/ENTRY_BLOCKERS_AUDIT_CODEX_20261105.md)。
 
 - T-FIX-20261105-REDUCTION-SNAPSHOT · codex · deployed_verified_pending_merge：来源2d190a6完整13/13，06:09:28 UTC real96fd3793/PID3112810上线，06:09:40自动解除NBIS隔离。后检权益780.995996/FLAT0/成交35且全表摘要一致；KORU启动评估被EOD拦截，无补开。06:21:29远端暂存CLEAN，旧件备份保留。[修复与发布收据](../../archive/docs/NBIS_REDUCTION_SNAPSHOT_CODEX_20261105.md)。
 

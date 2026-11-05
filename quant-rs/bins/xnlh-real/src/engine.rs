@@ -23,6 +23,7 @@ use signal_builder::{classify_session, SessionType, SignalFactor};
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// Independent of live position keys: an internal full exit must not erase unknown slices.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -643,6 +644,16 @@ fn external_fill_cycle(
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryCycleOutcome {
+    Complete,
+    RetryPending,
+    Expired,
+}
+pub const ENTRY_RETRY_SECS: u64 = 15;
+pub const ENTRY_WINDOW_MINUTES: u32 = 15;
+const META_RETRY_SECS: u64 = 30;
+
 pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub broker: Arc<B>,
     pub factor: F,
@@ -686,6 +697,12 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     external_closes_unknown: bool,
     external_reductions: HashMap<String, ReductionCursor>,
     cost_scope: Option<hl_client::models::LedgerScope>,
+    entry_cycle_outcome: EntryCycleOutcome,
+    entry_cycle_started: Option<Instant>,
+    entry_cycle_details: Vec<serde_json::Value>,
+    entry_global_block: Option<String>,
+    last_meta_refresh: Option<Instant>,
+    proven_no_entry: HashMap<String, String>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -964,14 +981,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             external_closes_unknown: false,
             external_reductions: HashMap::new(),
             cost_scope: None,
+            entry_cycle_outcome: EntryCycleOutcome::Complete,
+            entry_cycle_started: None,
+            entry_cycle_details: Vec::new(),
+            entry_global_block: None,
+            last_meta_refresh: None,
+            proven_no_entry: HashMap::new(),
         })
     }
 
-    pub async fn run_cycle(&mut self) -> Result<()> {
+    pub async fn run_cycle(&mut self) -> Result<EntryCycleOutcome> {
         let now = Utc::now();
         self.evaluate_exits_and_risk(now, true).await?;
-        self.sync_candles_and_evaluate_entries(now).await?;
-        Ok(())
+        self.sync_candles_and_evaluate_entries(now).await
     }
 
     pub fn has_active_positions(&self) -> bool {
@@ -996,10 +1018,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
     /// T-OPS-38: 重新从 broker 拉取资产元数据并刷新 incomplete_symbols
     pub async fn refresh_asset_metas(&mut self) -> Result<()> {
+        self.last_meta_refresh = Some(Instant::now());
         let metas = self.broker.get_asset_metas().await?;
+        self.metas = metas;
         self.incomplete_symbols.clear();
         for s in &self.active_pool {
-            if !metas.contains_key(s) {
+            if !self.metas.contains_key(s) {
                 self.incomplete_symbols.insert(s.clone());
             }
         }
@@ -1343,7 +1367,158 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         Ok(())
     }
 
-    pub async fn sync_candles_and_evaluate_entries(&mut self, now: DateTime<Utc>) -> Result<()> {
+    fn release_proven_no_entry(&mut self, sym: &str, cloid: &str) -> Result<()> {
+        self.in_flight_entries.insert(sym.into());
+        self.proven_no_entry.insert(sym.into(), cloid.into());
+        anyhow::ensure!(
+            db::delete_inflight_entry_if_cloid(&self.conn, sym, cloid)?,
+            "intent identity changed while releasing {}",
+            sym
+        );
+        self.in_flight_entries.remove(sym);
+        self.proven_no_entry.remove(sym);
+        Ok(())
+    }
+
+    pub fn report_entry_cycle_failure(&mut self, now: DateTime<Utc>) {
+        self.entry_cycle_details.clear();
+        self.entry_global_block = Some("启动周期未完成，等待原时窗内重试".into());
+        self.publish_entry_progress(now, "retry_pending");
+    }
+    pub fn report_entry_window_expired(&mut self, now: DateTime<Utc>) {
+        self.entry_cycle_outcome = EntryCycleOutcome::Expired;
+        self.publish_entry_progress(now, "expired");
+        ts_eprintln!("[Entry] Entry window expired; incomplete signals discarded, never chased");
+    }
+
+    fn entry_decision_time(&self, now: DateTime<Utc>) -> DateTime<Utc> {
+        // Advance the supplied observation clock by actual I/O time. Fixtures and
+        // production use the same clock path; a slow request cannot freeze the entry deadline.
+        self.entry_cycle_started.map_or(now, |start| {
+            now + chrono::Duration::from_std(start.elapsed()).unwrap_or(chrono::Duration::hours(1))
+        })
+    }
+
+    fn publish_entry_progress(&self, now: DateTime<Utc>, phase: &str) {
+        let at = self
+            .entry_decision_time(now)
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string();
+        let previous = get_shadow_str(&self.conn, "entry_cycle_status")
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
+        let blocked_since = self.entry_global_block.as_ref().map(|reason| {
+            previous
+                .as_ref()
+                .filter(|p| p["global_reason"].as_str() == Some(reason.as_str()))
+                .and_then(|p| p["blocked_since"].as_str())
+                .unwrap_or(&at)
+                .to_string()
+        });
+        let last_complete = if phase == "evaluated" {
+            Some(at.clone())
+        } else {
+            previous
+                .as_ref()
+                .filter(|p| p["process_id"].as_u64() == Some(u64::from(std::process::id())))
+                .and_then(|p| p["last_complete"].as_str())
+                .map(str::to_string)
+        };
+        let attempted_at = if phase == "expired" && self.entry_cycle_started.is_none() {
+            previous
+                .as_ref()
+                .and_then(|p| p["attempted_at"].as_str())
+                .map(str::to_string)
+        } else {
+            Some(now.format("%Y-%m-%d %H:%M:%S").to_string())
+        };
+        let tracking_keys = if self.entry_global_block.is_some() {
+            (|| -> Result<Vec<String>> {
+                let mut stmt=self.conn.prepare("SELECT key FROM shadow_state WHERE key GLOB 'external_close_pending_*' OR key GLOB 'external_reduction_*' OR key GLOB 'entry_inflight_*' ORDER BY key LIMIT 30")?;
+                let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
+                Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+            })().ok()
+        } else {
+            Some(Vec::new())
+        };
+        let payload = json!({"schema":1,"phase":phase,"observed_at":at,"tracking_keys":tracking_keys,
+            "attempted_at":attempted_at,
+            "hour":now.timestamp().div_euclid(3600),"process_id":std::process::id(),"last_complete":last_complete,
+            "global_reason":self.entry_global_block,"blocked_since":blocked_since,
+            "retry_after_s":if phase=="retry_pending" {Some(ENTRY_RETRY_SECS)}else{None},
+            "symbols":self.entry_cycle_details});
+        // Diagnostic persistence must never become an additional trading gate.
+        if let Err(e) = set_shadow_str(&self.conn, "entry_cycle_status", &payload.to_string()) {
+            ts_eprintln!("[Entry] Cannot persist execution progress: {}", e);
+        }
+    }
+
+    fn entry_block_record(
+        &self,
+        sym: &str,
+        now: DateTime<Utc>,
+        bars: Option<&Vec<quant_core::Bar>>,
+        reason: &str,
+    ) -> db::SignalLogRecord {
+        let clean = bars
+            .map(|b| signal_builder::dedup_bars_keep_last(b))
+            .unwrap_or_default();
+        let factor = if clean.len() >= 10 {
+            Some(self.factor.evaluate(sym, &clean))
+        } else {
+            None
+        };
+        let direction = match factor.as_ref().map(|f| f.signal) {
+            Some(1) => "LONG",
+            Some(-1) => "SHORT",
+            Some(_) => "FLAT",
+            None => "UNAVAILABLE",
+        };
+        let bar = clean
+            .last()
+            .map(|b| format!(" bar={}", b.timestamp.to_rfc3339()))
+            .unwrap_or_default();
+        db::SignalLogRecord {
+            ts: now.to_rfc3339(),
+            symbol: sym.into(),
+            direction: direction.into(),
+            score: factor.as_ref().map_or(0.0, |f| f.score),
+            confidence: factor.as_ref().map_or(0.0, |f| f.confidence),
+            reason: format!("{}{} | {}", self.factor.name(), bar, reason),
+            alpha_name: self.factor.name().into(),
+            status: "BLOCKED".into(),
+        }
+    }
+
+    pub async fn sync_candles_and_evaluate_entries(
+        &mut self,
+        now: DateTime<Utc>,
+    ) -> Result<EntryCycleOutcome> {
+        self.entry_cycle_outcome = EntryCycleOutcome::Complete;
+        self.entry_cycle_started = Some(Instant::now());
+        self.entry_cycle_details.clear();
+        self.entry_global_block = None;
+        let result = self.sync_candles_and_evaluate_entries_inner(now).await;
+        let phase = if result.is_err() {
+            "retry_pending"
+        } else {
+            if self.entry_decision_time(now).minute() >= ENTRY_WINDOW_MINUTES {
+                self.entry_cycle_outcome = EntryCycleOutcome::Expired;
+            }
+            match self.entry_cycle_outcome {
+                EntryCycleOutcome::Complete => "evaluated",
+                EntryCycleOutcome::RetryPending => "retry_pending",
+                EntryCycleOutcome::Expired => "expired",
+            }
+        };
+        if result.is_err() {
+            self.entry_global_block = Some("开仓周期取数或状态核查失败；详见引擎错误日志".into());
+        }
+        self.publish_entry_progress(now, phase);
+        self.entry_cycle_started = None;
+        result.map(|()| self.entry_cycle_outcome)
+    }
+
+    async fn sync_candles_and_evaluate_entries_inner(&mut self, now: DateTime<Utc>) -> Result<()> {
         let now_str = now.format("%Y-%m-%d %H:%M:%S UTC").to_string();
         // T-OBS-23: 不带前导 \n — 它会让 ts_println! 的时间戳落在空行之后,
         // 该行自身没有前缀 (实测 42 行里有 1 行如此)。分隔空行由日志消费者
@@ -1376,6 +1551,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             Err(e) => ts_eprintln!("[Engine] Pool reload failed, keeping current pool: {}", e),
         }
 
+        if !self.incomplete_symbols.is_empty()
+            && self
+                .last_meta_refresh
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(META_RETRY_SECS))
+        {
+            if let Err(e) = self.refresh_asset_metas().await {
+                ts_eprintln!("[Entry] Metadata refresh unavailable: {}", e);
+            }
+        }
+
         // 1. 并发/逐一拉取池内标的最近 72 小时 1H K 线并写入 alpha_os.db (核心保鲜)
         let end_ms = now.timestamp_millis();
         let start_ms = end_ms - (72 * 3600 * 1000);
@@ -1390,6 +1575,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .await
             {
                 Ok(b) if !b.is_empty() => {
+                    let b = signal_builder::dedup_bars_keep_last(&b);
                     all_bars_to_sync.extend(b.clone());
                     pool_bars.insert(sym.clone(), b);
                 }
@@ -2028,6 +2214,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         breaker_allowed: bool,
         at_max_positions: bool,
     ) -> Result<()> {
+        self.entry_cycle_outcome = EntryCycleOutcome::Complete;
+        self.entry_cycle_details.clear();
+        self.entry_global_block = None;
         // T-FIX-20261018-OPEN01: 开仓前对账在途开仓意图，无损恢复持仓/止损/去重或释放终态
         self.reconcile_inflight_entries(now).await?;
 
@@ -2066,20 +2255,21 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             );
             true
         });
-        if self.external_closes_unknown
+        let global_block = if self.external_closes_unknown
             || !self.pending_external_closes.is_empty()
             || external_pending
             || unrepresented_tracking
         {
-            ts_eprintln!("[Entry] External close execution evidence pending; new entries blocked.");
-            return Ok(());
-        }
-
-        if self.entries_blocked_due_to_db_corruption {
-            ts_eprintln!(
-                "[Entry] [CRITICAL] New entries blocked because SQLite inflight table has unidentifiable corruption or scan failed."
-            );
-            return Ok(());
+            Some("全账户暂停入场：外部成交对账或持仓归属待核实")
+        } else if self.entries_blocked_due_to_db_corruption {
+            Some("全账户暂停入场：在途订单记录损坏或扫描失败")
+        } else {
+            None
+        };
+        if let Some(reason) = global_block {
+            self.entry_global_block = Some(reason.into());
+            self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
+            ts_eprintln!("[Entry] {}", reason);
         }
 
         let held_symbols: Vec<String> = current_positions
@@ -2098,22 +2288,36 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let mut ctx_records: Vec<db::SignalContextRecord> = Vec::new();
         let active_pool = self.active_pool.clone();
         for sym in &active_pool {
-            // T-FIX-25 / T-OPS-38: 仅对缺元数据的标的跳过新开仓 (其余正常标的开仓不受影响)
-            if self.incomplete_symbols.contains(sym) {
-                ts_println!(
-                    "[Entry] T-FIX-25: meta missing for {} — skip opening this cycle (exits/reconcile unaffected)",
-                    sym
-                );
+            if let Some(reason) = global_block {
+                sig_records.push(self.entry_block_record(sym, now, pool_bars.get(sym), reason));
+                continue;
+            }
+            if self.incomplete_symbols.contains(sym) || !self.metas.contains_key(sym) {
+                self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
+                sig_records.push(self.entry_block_record(
+                    sym,
+                    now,
+                    pool_bars.get(sym),
+                    "元数据缺失，等待重试（仅此标的）",
+                ));
                 continue;
             }
             let symbol = Symbol::new(sym);
-            let bars = match pool_bars.get(sym) {
-                Some(b) if b.len() >= 10 => b,
-                _ => {
-                    ts_println!("[Entry] Insufficient candles for {}. Skip.", sym);
-                    continue;
-                }
-            };
+            let normalized = pool_bars
+                .get(sym)
+                .map(|b| signal_builder::dedup_bars_keep_last(b))
+                .unwrap_or_default();
+            if normalized.len() < 10 {
+                self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
+                sig_records.push(self.entry_block_record(
+                    sym,
+                    now,
+                    pool_bars.get(sym),
+                    "有效闭合K线不足，等待重试",
+                ));
+                continue;
+            }
+            let bars = &normalized;
 
             let last_bar_ts = bars
                 .last()
@@ -2244,6 +2448,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 None
             };
 
+            if degraded
+                || has_pending_fill
+                || (!gate_allowed && gate_reason.starts_with("Error:"))
+                || (!breaker_allowed
+                    && matches!(self.breaker.state, crate::breaker::BreakerState::Normal))
+            {
+                self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
+            }
             if let Some(reason_text) = block_reason {
                 let status = if is_held {
                     "HOLDING".to_string()
@@ -2277,6 +2489,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let cur_px = match mids.get(sym) {
                 Some(p) => *p,
                 None => {
+                    self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
                     sig_records.push(db::SignalLogRecord {
                         ts: now.to_rfc3339(),
                         symbol: sym.clone(),
@@ -2299,7 +2512,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .metas
                 .get(sym)
                 .copied()
-                .unwrap_or(AssetMeta::new(2, 4, 10.0));
+                .ok_or_else(|| anyhow::anyhow!("checked metadata disappeared for {}", sym))?;
             let target_notional = equity * WEIGHT_PER_ASSET * LEVERAGE;
             let raw_qty = target_notional / cur_px.as_f64();
 
@@ -2362,6 +2575,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let sl_v = sl.as_f64();
                 let gap_through = if is_long { px <= sl_v } else { px >= sl_v };
                 if gap_through {
+                    sig_records.push(self.entry_block_record(
+                        sym,
+                        now,
+                        Some(bars),
+                        "当前价格已穿越结构止损，放弃入场",
+                    ));
                     ts_println!(
                         "[Entry] {} GAP through dynamic SL (price={:.4} sl={:.4}); skip entry",
                         sym,
@@ -2426,8 +2645,24 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 created_at: now.to_rfc3339(),
             };
 
+            let decision_now = self.entry_decision_time(now);
+            if decision_now.timestamp().div_euclid(3600) != now.timestamp().div_euclid(3600)
+                || decision_now.minute() >= ENTRY_WINDOW_MINUTES
+                || is_eod(sym, decision_now)
+            {
+                sig_records.push(self.entry_block_record(
+                    sym,
+                    now,
+                    Some(bars),
+                    "信号入场时窗已过期，不补开",
+                ));
+                self.entry_cycle_outcome = EntryCycleOutcome::Expired;
+                continue;
+            }
+
             // 发单前原子持久化在途开仓意图至 SQLite (写入失败则绝不发单)
             if let Err(e) = db::record_entry_intent(&self.conn, &intent_record) {
+                self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
                 ts_eprintln!(
                     "[Entry] Failed to persist entry intent for {}: {}. Aborting placement.",
                     sym,
@@ -2451,6 +2686,27 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 continue;
             }
 
+            let decision_now = self.entry_decision_time(now);
+            if decision_now.timestamp().div_euclid(3600) != now.timestamp().div_euclid(3600)
+                || decision_now.minute() >= ENTRY_WINDOW_MINUTES
+                || is_eod(sym, decision_now)
+            {
+                if let Err(e) = self.release_proven_no_entry(sym, &cloid.to_hex()) {
+                    ts_eprintln!(
+                        "[Entry] Expired unsent intent cleanup pending for {}: {}",
+                        sym,
+                        e
+                    );
+                }
+                sig_records.push(self.entry_block_record(
+                    sym,
+                    now,
+                    Some(bars),
+                    "意图落盘后入场时窗已过期，未发送订单",
+                ));
+                self.entry_cycle_outcome = EntryCycleOutcome::Expired;
+                continue;
+            }
             self.in_flight_entries.insert(sym.to_string());
 
             let place_res = if !self.dry_run {
@@ -2492,6 +2748,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             .ok()
                             .filter(|v| v.is_finite() && *v >= 0.0);
                         let Some(f_sz) = fill_size else {
+                            self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
                             occupied.insert(sym.clone());
                             ts_eprintln!("[Entry] Invalid fill quantity for {}: {:?}; retaining the entry slot until reconciliation.", sym, total_sz);
                             sig_records.push(db::SignalLogRecord {
@@ -2555,6 +2812,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         (f_sz, f_px)
                     }
                     other => {
+                        self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
                         ts_println!(
                             "[Entry] Order outcome unconfirmed ({:?}); retaining the entry slot for {}",
                             other,
@@ -2581,16 +2839,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 },
                 Err(e) => {
                     let err_msg = e.to_string();
+                    let not_sent = e.downcast_ref::<hl_client::OrderNotSent>().is_some();
                     let rejected = e.downcast_ref::<hl_client::OrderRejected>().is_some();
-                    if rejected {
-                        if let Err(del_err) = db::delete_inflight_entry(&self.conn, sym) {
-                            ts_eprintln!(
-                                "[Entry] Failed to delete inflight entry for rejected {}: {}. Retaining memory lock.",
-                                sym,
-                                del_err
-                            );
-                        } else {
-                            self.in_flight_entries.remove(sym);
+                    if not_sent || !rejected {
+                        self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
+                    }
+                    if rejected || not_sent {
+                        if let Err(del_err) = self.release_proven_no_entry(sym, &cloid.to_hex()) {
+                            ts_eprintln!("[Entry] Cannot release proven no-fill intent for {}: {}; retrying exact identity",sym,del_err);
                         }
                     } else {
                         occupied.insert(sym.clone());
@@ -2609,7 +2865,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             e
                         ),
                         alpha_name: self.factor.name().to_string(),
-                        status: if rejected { "FAILED" } else { "PENDING" }.to_string(),
+                        status: if rejected || not_sent {
+                            "FAILED"
+                        } else {
+                            "PENDING"
+                        }
+                        .to_string(),
                     });
                     continue;
                 }
@@ -2707,6 +2968,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .await;
         }
 
+        self.entry_cycle_details=sig_records.iter().map(|r|json!({"symbol":r.symbol,"direction":r.direction,"status":r.status,"reason":r.reason})).collect();
         if let Err(e) = db::insert_signal_contexts(&self.conn, &ctx_records) {
             ts_eprintln!("[Signal] Failed to insert signal contexts: {}", e);
         }
@@ -2734,6 +2996,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
         }
 
+        if self.entry_cycle_started.is_none() {
+            self.publish_entry_progress(
+                now,
+                match self.entry_cycle_outcome {
+                    EntryCycleOutcome::Complete => "evaluated",
+                    EntryCycleOutcome::RetryPending => "retry_pending",
+                    EntryCycleOutcome::Expired => "expired",
+                },
+            );
+        }
         Ok(())
     }
 
@@ -3492,6 +3764,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
         };
 
+        self.entries_blocked_due_to_db_corruption = scan.unidentifiable_corrupted;
         if scan.unidentifiable_corrupted {
             ts_eprintln!(
                 "[EntryReconcile] Unidentifiable corruption in inflight entries table! Blocking new entries."
@@ -3513,6 +3786,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         for intent in scan.valid_entries {
             let sym = intent.symbol.clone();
+            if self.proven_no_entry.get(&sym) == Some(&intent.cloid_hex) {
+                if let Err(e) = self.release_proven_no_entry(&sym, &intent.cloid_hex) {
+                    ts_eprintln!(
+                        "[EntryReconcile] Proven no-fill cleanup still pending for {}: {}",
+                        sym,
+                        e
+                    );
+                }
+                continue;
+            }
+            self.proven_no_entry.remove(&sym);
             let symbol = Symbol::new(&sym);
             let cloid = match ClientOrderId::from_hex(&intent.cloid_hex) {
                 Ok(c) => c,
@@ -7777,6 +8061,7 @@ mod tests {
     include!("open_lifecycle_audit_tests.rs");
     include!("external_close_evidence_tests.rs");
     include!("risk_decision_audit_tests.rs");
+    include!("entry_recovery_tests.rs");
     #[tokio::test]
     async fn cost_real_entry_ack_and_recovery_persist_oid_then_attribute_without_cloid() {
         use hl_client::models::{LedgerBatch, LedgerPage, LedgerSource, LedgerWindow};

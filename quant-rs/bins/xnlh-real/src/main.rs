@@ -15,7 +15,7 @@ mod tslog;
 use chrono::{Timelike, Utc};
 use clap::Parser;
 use config::{calculate_params_hash, AppConfig};
-use engine::RealTradingEngine;
+use engine::{EntryCycleOutcome, RealTradingEngine, ENTRY_RETRY_SECS, ENTRY_WINDOW_MINUTES};
 use hl_client::{Broker, HlClient, NullBroker};
 use lock::ProcessLock;
 use pool::SqliteUniversePool;
@@ -155,6 +155,61 @@ impl Drop for DryRunDirectory {
     }
 }
 
+/// Completion is per UTC hour, not merely a successful Rust function return.
+struct HourlyEntrySchedule {
+    completed_hour: Option<i64>,
+    last_attempt: Option<Instant>,
+}
+impl HourlyEntrySchedule {
+    fn after_boot(
+        now: chrono::DateTime<Utc>,
+        at: Instant,
+        outcome: Option<EntryCycleOutcome>,
+    ) -> Self {
+        Self {
+            completed_hour: match outcome {
+                Some(EntryCycleOutcome::Complete | EntryCycleOutcome::Expired) => {
+                    Some(now.timestamp().div_euclid(3600))
+                }
+                _ => None,
+            },
+            last_attempt: Some(at),
+        }
+    }
+    fn due(&self, now: chrono::DateTime<Utc>, at: Instant) -> bool {
+        self.completed_hour != Some(now.timestamp().div_euclid(3600))
+            && now.minute() < ENTRY_WINDOW_MINUTES
+            && (now.minute() > 0 || now.second() >= 1)
+            && self.last_attempt.is_none_or(|last| {
+                at.saturating_duration_since(last) >= Duration::from_secs(ENTRY_RETRY_SECS)
+            })
+    }
+    fn observe(
+        &mut self,
+        now: chrono::DateTime<Utc>,
+        at: Instant,
+        outcome: Option<EntryCycleOutcome>,
+    ) {
+        self.last_attempt = Some(at);
+        if matches!(
+            outcome,
+            Some(EntryCycleOutcome::Complete | EntryCycleOutcome::Expired)
+        ) {
+            self.completed_hour = Some(now.timestamp().div_euclid(3600));
+        }
+    }
+    fn expire(&mut self, now: chrono::DateTime<Utc>) -> bool {
+        let hour = now.timestamp().div_euclid(3600);
+        if self.completed_hour != Some(hour) && now.minute() >= ENTRY_WINDOW_MINUTES {
+            self.completed_hour = Some(hour);
+            self.last_attempt = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     mut engine: RealTradingEngine<B, F, P>,
     once: bool,
@@ -181,13 +236,19 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
 
     // 0. 启动时强制执行一次完整周期 (保证 boot 即同步 alpha_os.db K 线并校验状态)
     let boot_time = Utc::now();
+    let boot_attempt = Instant::now();
     ts_println!(
         "[Boot] Running initial cycle to synchronize candles and check state at {}",
         boot_time.format("%Y-%m-%d %H:%M:%S UTC")
     );
-    if let Err(e) = engine.run_cycle().await {
-        ts_eprintln!("[Boot] Initial cycle warning: {}", e);
-    }
+    let boot_outcome = match engine.run_cycle().await {
+        Ok(outcome) => Some(outcome),
+        Err(e) => {
+            ts_eprintln!("[Boot] Initial cycle warning: {}", e);
+            engine.report_entry_cycle_failure(boot_time);
+            None
+        }
+    };
 
     if once {
         ts_println!("[Loop] Run-once flag active. Exiting.");
@@ -203,8 +264,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
             }
         }
     });
-    let mut last_hour_synced = boot_time.hour();
-    let mut last_hourly_attempt: Option<Instant> = None;
+    let mut entry_schedule = HourlyEntrySchedule::after_boot(boot_time, boot_attempt, boot_outcome);
     let mut last_reconcile = Instant::now();
     let mut last_equity_record = Instant::now();
 
@@ -296,41 +356,62 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                     }
                 }
 
-                // 2. UTC 整点精准事件驱动 (整点后 ≥1 秒的任意时刻触发，且本小时未执行过)。
-                // P1 修复 (整点窗口单次性): 旧条件 minute()==0 若被 >59s 的慢调用阻塞错过,
-                // 该小时同步+入场评估整小时缺失且无兜底; 现在错过 00 分窗口会在本小时
-                // 任意后续时刻自愈触发 (晚触发只损失及时性, 不损失整小时窗口)。
-                let current_hour = now.hour();
-                let in_window = now.minute() < 15 && (now.minute() > 0 || now.second() >= 1);
-                let can_retry = match last_hourly_attempt {
-                    Some(last) => last.elapsed() >= Duration::from_secs(15),
-                    None => true,
-                };
-
-                if current_hour != last_hour_synced && in_window && can_retry {
-                    ts_println!(
-                        "\n[Hourly Trigger] Hour boundary reached: {} (UTC). Syncing candles & evaluating entries.",
-                        now.format("%Y-%m-%d %H:%M:%S")
-                    );
-                    last_hourly_attempt = Some(Instant::now());
+                // Sample again after exit/risk I/O; do not evaluate entries against a clock
+                // captured before a potentially slow reconciliation request.
+                let now=Utc::now();
+                let at=Instant::now();
+                if entry_schedule.due(now,at) {
                     match engine.sync_candles_and_evaluate_entries(now).await {
-                        Ok(()) => {
-                            last_hour_synced = current_hour;
-                            last_hourly_attempt = None;
-                        }
-                        Err(e) => {
-                            ts_eprintln!(
-                                "[Hourly Trigger] Error during hourly cycle (will retry in 15s): {}",
-                                e
-                            );
+                        Ok(outcome)=>entry_schedule.observe(now,at,Some(outcome)),
+                        Err(e)=>{
+                            entry_schedule.observe(now,at,None);
+                            ts_eprintln!("[Hourly Trigger] Entry cycle unavailable; retry in {}s within original window: {}",ENTRY_RETRY_SECS,e);
                         }
                     }
-                } else if current_hour != last_hour_synced && now.minute() >= 15 {
-                    // 超过 15 分钟窗口放弃本轮重试，推进时钟避免后续周期无谓触发
-                    last_hour_synced = current_hour;
-                    last_hourly_attempt = None;
+                }else if entry_schedule.expire(now) {
+                    engine.report_entry_window_expired(now);
                 }
+
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod entry_schedule_tests {
+    use super::*;
+    use chrono::TimeZone;
+    #[test]
+    fn failed_or_partial_boot_remains_due_but_completed_boot_does_not() {
+        let t = Utc.with_ymd_and_hms(2026, 11, 5, 16, 0, 5).unwrap();
+        let at = Instant::now();
+        for outcome in [None, Some(EntryCycleOutcome::RetryPending)] {
+            let mut schedule = HourlyEntrySchedule::after_boot(t, at, outcome);
+            assert!(!schedule.due(t, at + Duration::from_secs(14)));
+            assert!(schedule.due(t, at + Duration::from_secs(15)));
+            schedule.observe(
+                t,
+                at + Duration::from_secs(15),
+                Some(EntryCycleOutcome::Complete),
+            );
+            assert!(!schedule.due(t, at + Duration::from_secs(30)));
+        }
+        let done = HourlyEntrySchedule::after_boot(t, at, Some(EntryCycleOutcome::Complete));
+        assert!(!done.due(t, at + Duration::from_secs(30)));
+    }
+    #[test]
+    fn deadline_discards_retry_and_next_hour_is_independent() {
+        let t = Utc.with_ymd_and_hms(2026, 11, 5, 16, 0, 5).unwrap();
+        let at = Instant::now();
+        let mut schedule = HourlyEntrySchedule::after_boot(t, at, None);
+        let late = Utc.with_ymd_and_hms(2026, 11, 5, 16, 15, 0).unwrap();
+        assert!(!schedule.due(late, at + Duration::from_secs(900)));
+        assert!(schedule.expire(late));
+        assert!(!schedule.expire(late));
+        let next = Utc.with_ymd_and_hms(2026, 11, 5, 17, 0, 5).unwrap();
+        assert!(schedule.due(next, at + Duration::from_secs(3600)));
+        // An entire day with the same hour number cannot look like the same completed hour.
+        let tomorrow = t + chrono::Duration::days(1);
+        assert!(schedule.due(tomorrow, at + Duration::from_secs(86400)));
     }
 }
