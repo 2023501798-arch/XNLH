@@ -2347,20 +2347,64 @@ pub fn archive_event_log(conn: &Connection, days_to_keep: i64) -> Result<usize> 
     Ok(deleted)
 }
 
-/// 读取某标的**最近一条**持仓快照 → (size, entry_price)。
-///
-/// 供 `reconcile_external_closes` 在 `cached_positions` 缺失时回退取
-/// 最后已知持仓量。否则 `size = 0` 会走 else 分支**静默丢弃成交记录** ——
-/// 这是 `trades` 表自 2026-09-14 起停写的直接原因 (根因是 get_positions 的
-/// xyz 盲区导致 cached_positions 恒空, 已由双 DEX 修复解决; 此处加防御性回退)。
-pub fn get_last_snapshot(conn: &Connection, sym: &str) -> Option<(f64, f64)> {
-    conn.query_row(
-        "SELECT size, entry_price FROM position_snapshots
-         WHERE symbol = ? ORDER BY ts DESC LIMIT 1",
-        params![sym],
-        |r| Ok((r.get::<_, f64>(0)?, r.get::<_, f64>(1)?)),
-    )
-    .ok()
+/// Latest snapshot of the current lifecycle, accepting legacy and RFC3339 UTC rows.
+pub fn get_lifecycle_snapshot(
+    conn: &Connection,
+    sym: &str,
+    entered_at: chrono::DateTime<chrono::Utc>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<Option<(f64, f64)>> {
+    use rusqlite::OptionalExtension;
+    Ok(conn
+        .query_row(
+            "SELECT size, entry_price FROM position_snapshots
+         WHERE symbol = ?1 AND ts >= ?4 AND julianday(ts) BETWEEN julianday(?2) AND julianday(?3)
+         ORDER BY julianday(ts) DESC, id DESC LIMIT 1",
+            params![
+                sym,
+                entered_at.to_rfc3339(),
+                now.to_rfc3339(),
+                entered_at.date_naive().to_string()
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+/// An engine-owned fill is the initial position baseline until its first snapshot.
+pub fn owned_entry_size(
+    conn: &Connection,
+    sym: &str,
+    entered_at: chrono::DateTime<chrono::Utc>,
+) -> Result<Option<f64>> {
+    let Some(id) = get_shadow_str(conn, &k_entry_trade_id(sym)) else {
+        return Ok(None);
+    };
+    let (count, payload): (i64, Option<String>) = conn.query_row(
+        "SELECT COUNT(*), MIN(data) FROM event_log
+         WHERE symbol=?1 AND trade_id=?2 AND event_type='position_opened'
+           AND julianday(timestamp)=julianday(?3)",
+        params![sym, id, entered_at.to_rfc3339()],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    anyhow::ensure!(
+        count == 1,
+        "missing or ambiguous opening evidence for {sym}"
+    );
+    let data: serde_json::Value = serde_json::from_str(
+        payload
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("opening event payload missing for {sym}"))?,
+    )?;
+    let direction = data["direction"]
+        .as_i64()
+        .filter(|d| matches!(d, 1 | -1))
+        .ok_or_else(|| anyhow::anyhow!("invalid opening direction for {sym}"))?;
+    let quantity = get_shadow_str(conn, &k_entry_sz(sym))
+        .and_then(|raw| raw.parse::<f64>().ok())
+        .and_then(quant_core::Quantity::new)
+        .ok_or_else(|| anyhow::anyhow!("invalid opening quantity for {sym}"))?;
+    Ok(Some(direction as f64 * quantity.as_f64()))
 }
 
 /// 定期清理 position_snapshots 中过旧的历史快照 (如 > days_to_keep 天前)

@@ -1898,3 +1898,109 @@ async fn test_manual_close_cancelled_stop_without_complete_fills_stays_pending()
         std::fs::remove_file(path).unwrap();
     }
 }
+
+#[tokio::test]
+async fn test_reduction_ignores_snapshot_from_prior_position() {
+    let (mut e, _b, path, now) = ef_engine(None, -1.0).await;
+    e.cached_positions.clear();
+    db::clear_position_keys(&e.conn, "ETH").unwrap();
+    let entry_time = (now - chrono::Duration::seconds(8)).to_rfc3339();
+    db::commit_entry_fill_tx(
+        &e.conn,
+        &db::EntryFillCommit {
+            symbol: "ETH",
+            trade_id: "TRD_ETH_NEW",
+            direction: -1,
+            fill_sz: 2.17,
+            fill_px: 100.0,
+            sl_pct: 0.03,
+            entry_time: &entry_time,
+            today_period: "test",
+            last_sig_key: "test_signal",
+            delete_inflight: false,
+        },
+    )
+    .unwrap();
+    let current = taud01_pos("ETH", -2.17);
+    e.reconcile_external_reductions(&[current], false, now)
+        .await
+        .unwrap();
+    assert!(load_reductions(&e.conn).unwrap().is_empty());
+    assert!(!pending_external_exists(&e.conn).unwrap());
+
+    // The current lifecycle's own entry can still prove a genuine expansion.
+    let expanded = taud01_pos("ETH", -2.20);
+    assert!(e
+        .reconcile_external_reductions(&[expanded], false, now)
+        .await
+        .is_err());
+    assert!(load_reductions(&e.conn).unwrap()[0].quarantined);
+    drop(e);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[tokio::test]
+async fn test_reduction_retirement_requires_full_owned_flat_lifecycle() {
+    let (mut e, b, path, now) = ef_engine(None, -1.0).await;
+    e.bind_cost_scope(hl_client::models::LedgerScope {
+        network: "mainnet".into(),
+        origin: "https://api.hyperliquid.xyz".into(),
+        account: format!("0x{}", "1".repeat(40)),
+        abstraction: json!("unifiedAccount"),
+    });
+    let (entry_time, _) = resolve_entry_time(&e.conn, "ETH", now);
+    let cursor = ReductionCursor {
+        anchor: PendingExternalClose {
+            symbol: Symbol::new("ETH"),
+            entry_time,
+            detected_at: now,
+            direction: -1,
+            quantity: Quantity::new(1.0).unwrap(),
+            entry_price: Price::new(100.0).unwrap(),
+            stop_reference: None,
+            last_query: None,
+            risk_streak_before: e.breaker.consecutive_losses,
+            risk_row_before: 0,
+            risk_anchor_id: None,
+        },
+        remaining: 1.0,
+        internal: vec![],
+        booked: vec![],
+        quarantined: true,
+    };
+    save_reduction(&e.conn, &cursor).unwrap();
+    e.external_reductions.insert("ETH".into(), cursor);
+    b.inner.set_positions(vec![taud01_pos("ETH", -1.0)]);
+    let exit = now + chrono::Duration::seconds(3);
+    reduction_force_internal(&mut e, &b, exit, -1.0, 1.0).await;
+    assert_eq!(reduction_rows(&e), 1);
+    assert!(pending_external_exists(&e.conn).unwrap());
+    let losses = e.breaker.consecutive_losses;
+
+    let open = ef_fill(now, true, -1.0, 100.0, 1.0, 801);
+    let close = reduction_internal_fill(exit, -1.0, 1.0, 802);
+    let mut unowned_close = close.clone();
+    unowned_close.cloid = None;
+    *b.history.lock().unwrap() = Ok(vec![open.clone(), unowned_close]);
+    assert!(e
+        .reconcile_external_reductions(&[], false, exit + chrono::Duration::seconds(1))
+        .await
+        .is_err());
+    assert!(pending_external_exists(&e.conn).unwrap());
+
+    let later = exit + chrono::Duration::seconds(32);
+    *b.history.lock().unwrap() = Ok(vec![open, close]);
+    assert!(e
+        .reconcile_external_reductions(&[], true, later)
+        .await
+        .is_ok());
+    assert!(pending_external_exists(&e.conn).unwrap());
+    e.reconcile_external_reductions(&[], false, later)
+        .await
+        .unwrap();
+    assert!(!pending_external_exists(&e.conn).unwrap());
+    assert_eq!(reduction_rows(&e), 1);
+    assert_eq!(e.breaker.consecutive_losses, losses);
+    drop(e);
+    std::fs::remove_file(path).unwrap();
+}

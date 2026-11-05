@@ -309,7 +309,9 @@ fn unbooked_reduction_fills(
     });
     let qty = external.iter().map(|f| f.sz).sum::<f64>();
     anyhow::ensure!(
-        external_quantity_matches(qty, c.outstanding()),
+        external_quantity_matches(qty, c.outstanding())
+            || (external.is_empty()
+                && c.outstanding().abs() <= quantity_tolerance(p.quantity.as_f64())),
         "unbooked reduction quantity mismatch"
     );
     Ok(external)
@@ -4404,12 +4406,23 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .cached_positions
                 .iter()
                 .find(|p| p.symbol.as_str() == sym);
-            let snap = db::get_last_snapshot(&self.conn, sym);
-            let old_size = previous.map(|p| p.size).or_else(|| snap.map(|s| s.0));
+            let (entry_time, _) = resolve_entry_time(&self.conn, sym, now);
+            let snap = if previous.is_none_or(|p| p.entry_price.is_none()) {
+                db::get_lifecycle_snapshot(&self.conn, sym, entry_time, now)?
+            } else {
+                None
+            };
+            let opening = if previous.is_none() && snap.is_none() {
+                db::owned_entry_size(&self.conn, sym, entry_time)?
+            } else {
+                None
+            };
+            let old_size = opening
+                .or_else(|| previous.map(|p| p.size))
+                .or_else(|| snap.map(|s| s.0));
             let Some(old_size) = old_size.filter(|q| q.is_finite() && q.abs() > 1e-8) else {
                 return Ok(());
             };
-            let (entry_time, _) = resolve_entry_time(&self.conn, sym, now);
             let px = get_shadow_float(&self.conn, &k_entry_px(sym))
                 .or_else(|| previous.and_then(|p| p.entry_price.map(|p| p.as_f64())))
                 .or_else(|| snap.map(|s| s.1))
@@ -4539,6 +4552,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         self.external_reductions.insert(sym.to_string(), c.clone());
         save_reduction(&self.conn, &c)?;
         if c.quarantined {
+            if !degraded
+                && current.is_none()
+                && self.retire_proven_closed_reduction(&mut c, now).await?
+            {
+                return Ok(());
+            }
             anyhow::bail!("ambiguous/reversed/expanded or conflicting reduction lifecycle");
         }
         if !c.pending() {
@@ -4590,6 +4609,80 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             self.sl_armed_at.remove(sym);
         }
         Ok(())
+    }
+
+    /// Retire a false quarantine only if one already-booked engine exit explains
+    /// the entire flat lifecycle. It must have no unbooked external execution.
+    async fn retire_proven_closed_reduction(
+        &mut self,
+        c: &mut ReductionCursor,
+        now: DateTime<Utc>,
+    ) -> Result<bool> {
+        let [close] = c.internal.as_slice() else {
+            return Ok(false);
+        };
+        let sym = c.anchor.symbol.as_str();
+        if c.remaining != 0.0
+            || !c.booked.is_empty()
+            || !external_quantity_matches(close.quantity, c.anchor.quantity.as_f64())
+            || get_shadow_str(&self.conn, &k_entry_time(sym)).is_some()
+            || get_shadow_str(&self.conn, &db::k_entry_trade_id(sym)).is_some()
+            || c.anchor
+                .last_query
+                .is_some_and(|last| (now - last).num_seconds() < 30)
+        {
+            return Ok(false);
+        }
+        let Some(audit) = db::load_risk_decision(&self.conn, &close.trade_id)? else {
+            return Ok(false);
+        };
+        let dir = if c.anchor.direction == 1 {
+            "LONG"
+        } else {
+            "SHORT"
+        };
+        if audit.commit_mode != db::RiskCommitMode::SameExecutionTransaction
+            || audit.trade_binding != db::RiskTradeBinding::Matched
+            || audit.risk_store != db::RiskStoreObservation::Matched
+            || !matches!((&audit.scope, &self.cost_scope), (db::RiskAuditScope::Bound(a), Some(b)) if a == b)
+            || audit.trade.symbol != sym
+            || audit.trade.direction != dir
+            || audit.trade.entry_time != c.anchor.entry_time.format("%Y-%m-%d %H:%M:%S").to_string()
+            || audit.trade.entry_price != c.anchor.entry_price.as_f64()
+            || audit.trade.exit_price != close.price
+            || !external_quantity_matches(audit.quantity.as_f64(), close.quantity)
+        {
+            return Ok(false);
+        }
+        confirm_existing_trade(&self.conn, &audit.trade)?;
+        c.anchor.last_query = Some(now);
+        save_reduction(&self.conn, c)?;
+        self.external_reductions.insert(sym.to_string(), c.clone());
+
+        let fills = self
+            .broker
+            .get_my_trades(Some(c.anchor.entry_time.timestamp_millis()))
+            .await?;
+        let mut proof = c.clone();
+        proof.anchor.detected_at = now;
+        // The full fill history must prove the open and the owned exit and leave
+        // no quantity outside the already committed trade.
+        if !unbooked_reduction_fills(&proof, &fills)?.is_empty() {
+            return Ok(false);
+        }
+        anyhow::ensure!(
+            self.conn.execute(
+                "DELETE FROM shadow_state WHERE key=?1 AND value=?2",
+                rusqlite::params![c.key(), serde_json::to_string(c)?]
+            )? == 1,
+            "closed reduction cursor changed before retirement for {sym}"
+        );
+        self.external_reductions.remove(sym);
+        ts_println!(
+            "[Reduction] {} closed lifecycle fully reconciled; retired stale quarantine.",
+            sym
+        );
+        Ok(true)
     }
 
     fn book_external_reduction(
@@ -4917,8 +5010,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .cached_positions
                 .iter()
                 .find(|p| p.symbol.as_str() == sym);
-            let snapshot = db::get_last_snapshot(&self.conn, &sym);
-            let size = previous.map(|p| p.size).or_else(|| snapshot.map(|p| p.0));
+            let snapshot = if previous.is_none_or(|p| p.entry_price.is_none()) {
+                db::get_lifecycle_snapshot(&self.conn, &sym, entry_time, now)?
+            } else {
+                None
+            };
+            let opening = if previous.is_none() && snapshot.is_none() {
+                db::owned_entry_size(&self.conn, &sym, entry_time)?
+            } else {
+                None
+            };
+            let size = opening
+                .or_else(|| previous.map(|p| p.size))
+                .or_else(|| snapshot.map(|p| p.0));
             let price = get_shadow_float(&self.conn, &k_entry_px(&sym))
                 .or_else(|| previous.and_then(|p| p.entry_price.map(|x| x.as_f64())))
                 .or_else(|| snapshot.map(|x| x.1));
