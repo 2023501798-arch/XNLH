@@ -29,10 +29,18 @@
   },
   "probe_source_sha256": "cd97a948b30bf08e906cd980f8bdf16fd3a95caf62210f5fc99356e63d944c24",
   "artifacts_sha256": {
-    "probe-output-final.log": "44029ce2572b8fe35b540e9cd149363f2244c9d5d79e29fe301da75bbcc3b96c",
-    "probe-output-first.log": "11be2406a1500fc1adea9029d6a1b25c73d6b021ccc71b6b1e90300197c0626d",
     "PROBES.md": "a576acb32fa27ecf99a75b8933db7ad106588f87bdab03f5fdc77cdae87ab0cd"
   },
   "test_shell_exit_code_observed": 0,
-  "exit_code_provenance": "exec_command reported exit_code 0 for set -e shell executing the test command; not an independent subprocess capture"
+  "exit_code_provenance": "exec_command reported exit_code 0 for set -e shell executing the test command; not an independent subprocess capture",
+  "gzip_logs": {
+    "probe-output-final.log.gz": {
+      "sha256": "2bae2c8093cc0fe05185cd326acf955d6a5e7040e5da7b609bf54d07a494cef2",
+      "uncompressed_sha256": "44029ce2572b8fe35b540e9cd149363f2244c9d5d79e29fe301da75bbcc3b96c"
+    },
+    "probe-output-first.log.gz": {
+      "sha256": "3c9b3fc4740ffa5bb56362970ab6a1aa10cacde95ea6982d3471acbd7816af65",
+      "uncompressed_sha256": "11be2406a1500fc1adea9029d6a1b25c73d6b021ccc71b6b1e90300197c0626d"
+    }
+  }
 }

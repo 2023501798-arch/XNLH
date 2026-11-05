@@ -114,7 +114,7 @@ P1表示会阻断正常执行或形成长期锁定的高优先问题，不表示
 - 首轮09错误假设因子会返回排序后末项，实际会映射回原输入顺序。更正断言与结论后完成重跑，首轮失败原始输出保留，不修改业务实现迎合探针。
 - 只做审计与文档，未跑完整发布门禁，也未将旧13/13当本轮可上线证明。
 
-[最终原始输出](entry-blockers-20261105/probe-output-final.log) · [首次失败原始输出](entry-blockers-20261105/probe-output-first.log) · [审计源与摘要](entry-blockers-20261105/receipt.json) · [完整探针与复现](entry-blockers-20261105/PROBES.md)
+[最终原始输出](entry-blockers-20261105/probe-output-final.log.gz) · [首次失败原始输出](entry-blockers-20261105/probe-output-first.log.gz) · [审计源与摘要](entry-blockers-20261105/receipt.json) · [完整探针与复现](entry-blockers-20261105/PROBES.md)
 
 ## 五、建议修复顺序（尚未实施）
 
