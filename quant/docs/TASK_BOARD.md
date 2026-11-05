@@ -1,9 +1,11 @@
 # XNLH 任务面板
 
-> 更新：2026-11-03；维护者 codex（面板数据加载修复）。本页管理工作队列；运行事实与版本时点见 [STATUS](STATUS.md)。
+> 更新：2026-11-05；维护者 codex（开仓拦截全链路核查）。本页管理工作队列；运行事实与版本时点见 [STATUS](STATUS.md)。
 > 项目入口见 [README](../../README.md#工作入口)，模块与证据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)；操作规则仍以 [AGENTS](../../AGENTS.md) 为准。
 
 ## 当前工作
+
+- T-AUD-20261105-ENTRY-BLOCKERS · codex · audit_completed_fixes_pending：已部署2d190a6的开仓全链路清单已查；9项待修（8项入口探针、1项SDK静态链路）与3项政策/输入边界分开。隔离副本真实引擎13个审计函数（含16项守卫场景）通过，正常突破正例可下单；未改业务、未连生产、未放宽门禁。[问题与完整拦截清单](../../archive/docs/ENTRY_BLOCKERS_AUDIT_CODEX_20261105.md)。
 
 - T-FIX-20261105-REDUCTION-SNAPSHOT · codex · deployed_verified_pending_merge：来源2d190a6完整13/13，06:09:28 UTC real96fd3793/PID3112810上线，06:09:40自动解除NBIS隔离。后检权益780.995996/FLAT0/成交35且全表摘要一致；KORU启动评估被EOD拦截，无补开。06:21:29远端暂存CLEAN，旧件备份保留。[修复与发布收据](../../archive/docs/NBIS_REDUCTION_SNAPSHOT_CODEX_20261105.md)。
 

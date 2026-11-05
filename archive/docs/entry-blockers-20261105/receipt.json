@@ -1,0 +1,38 @@
+{
+  "scope": "read-only entry blocker audit; test-only source mirror",
+  "source_commit": "09eab8d1060eb919696fe21b7319894d8589c8e9",
+  "deployed_business_source": "2d190a6beb13a598d9e8457f0f0dfb8a37f02e05",
+  "created_utc": "2026-11-05T06:58:07.182305+00:00",
+  "command": "cargo test --locked --offline -p xnlh-real entry_audit_ -- --nocapture --test-threads=1",
+  "passed_test_functions": 13,
+  "table_guard_scenarios": 16,
+  "production_network_used": false,
+  "business_source_diff_from_deployed": "empty",
+  "mirror_source_verified": true,
+  "mirror_modification": "one test-only include line in engine::tests",
+  "source_sha256": {
+    "quant-rs/bins/xnlh-real/src/main.rs": "60e704ac237ab6ffb0382fae3b8d1a6c13332423271f3a199ded78cfb5b7727b",
+    "quant-rs/bins/xnlh-real/src/engine.rs": "0af84a86db98715be6491dee4c945ff463b95ec5c4662529b8537766638c30f7",
+    "quant-rs/bins/xnlh-real/src/db.rs": "e7f60ef08f51a6999280d164becde160af6733317dcabceaebf414267cd74849",
+    "quant-rs/bins/xnlh-real/src/gate.rs": "03a2f6217bf00fa4fa032c8c955da46f1be177e4dd7f9551f6118831549582ef",
+    "quant-rs/bins/xnlh-real/src/breaker.rs": "97b6ee4bb6bf39bb6a3e03f0d05dfa3c365fab1a1fcc78e11551b9fc73a8653e",
+    "quant-rs/bins/xnlh-real/src/pool.rs": "931ec53e47760b2f3f44314f7c936d0c9af4e1788fd32ae813d908a47f8b004e",
+    "quant-rs/bins/xnlh-real/src/config.rs": "7c6dd2910ec7402ae404d391673a9fe73b7c78854dfe80ab54ce3345adedb4df",
+    "quant-rs/bins/xnlh-real/src/market_calendar.rs": "93f4ed240d97f8c98136e7f8176004dda4a28b9d9c076eccb188d084c9eb98e6",
+    "quant-rs/crates/hl-client/src/client.rs": "8f7e473ddda91484bf30596726e37ed0bf91c39d82fb961664f99c36036db8b9",
+    "quant-rs/crates/hl-client/src/models.rs": "db57d3648f3fee5664189d2e5dbdd6be238d4332b97ddef2db7cf7007505308c",
+    "quant-rs/crates/hl-client/src/broker.rs": "f961458b0091aad987d357b1cbec23d135bda74394432d4f2cb03996aea0b778",
+    "quant-rs/crates/signal-builder/src/lib.rs": "cbe2b9c2bc353407475789196cea778e615978cf790e779d8a3b7b7160f17cac",
+    "quant-rs/vendor/hyperliquid_rust_sdk/src/exchange/order.rs": "dc3451d7320b00ac55341a905f1637264bc6e29a1079d308b3ff9dcb7a5f6b76",
+    "quant-rs/vendor/hyperliquid_rust_sdk/src/exchange/exchange_client.rs": "bd90a7dd3059de81bf4c168e634a7e0f159640cb14ccf66b0b47d77635190835",
+    "quant-rs/vendor/hyperliquid_rust_sdk/src/helpers.rs": "6cfe1e87f7c45d01078287a3435566af51db1e9f16fda90a55da7d8fe9e75130"
+  },
+  "probe_source_sha256": "cd97a948b30bf08e906cd980f8bdf16fd3a95caf62210f5fc99356e63d944c24",
+  "artifacts_sha256": {
+    "probe-output-final.log": "44029ce2572b8fe35b540e9cd149363f2244c9d5d79e29fe301da75bbcc3b96c",
+    "probe-output-first.log": "11be2406a1500fc1adea9029d6a1b25c73d6b021ccc71b6b1e90300197c0626d",
+    "PROBES.md": "a576acb32fa27ecf99a75b8933db7ad106588f87bdab03f5fdc77cdae87ab0cd"
+  },
+  "test_shell_exit_code_observed": 0,
+  "exit_code_provenance": "exec_command reported exit_code 0 for set -e shell executing the test command; not an independent subprocess capture"
+}
