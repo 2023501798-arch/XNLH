@@ -1,0 +1,64 @@
+{
+  "status": "verified",
+  "source_db_sha256": "d665a21e5127c59ce77ea7e7fd36e1e1576b49652a8ba329c23b2e7c389eecf6",
+  "state": {
+    "breadth_gate_state": "{\"asof\":\"2026-11-04 06:00:00\",\"day\":\"2026-11-04\",\"n_elig\":70,\"b_now\":0.2286,\"b_ref_7d\":0.2429,\"drop_pp\":-1.4,\"new_trigger\":false,\"state\":\"OFF\",\"cycle\":null,\"needs_human\":false,\"reason\":null}",
+    "capital": "780.995996",
+    "consecutive_losses": "0",
+    "daily_anchor_day": "2026-11-05",
+    "day_start_equity": "780.995996",
+    "kill_switch_reason": "",
+    "kill_switch_stopped": "0",
+    "peak_equity": "805.651642"
+  },
+  "equity": [
+    "2026-11-05 06:10:10",
+    780.995996,
+    780.995996,
+    0
+  ],
+  "positions": [
+    [
+      "2026-11-05 06:10:10",
+      "__FLAT__",
+      0.0
+    ]
+  ],
+  "trades": 35,
+  "all_trade_rows_sha256": "1875a2037bfdd34cefa76b3c3295ecee1bda1e262b04e7c3e66308885ddebe35",
+  "unresolved_keys": [],
+  "koru_catchup_openings": 0,
+  "new_signals": [
+    [
+      "2026-11-05T06:09:37.278502950+00:00",
+      "AMD",
+      "FLAT",
+      "dual_mode_1h bar=2026-11-05 05:00:00+00:00"
+    ],
+    [
+      "2026-11-05T06:09:37.278502950+00:00",
+      "CRWV",
+      "FLAT",
+      "dual_mode_1h bar=2026-11-05 05:00:00+00:00"
+    ],
+    [
+      "2026-11-05T06:09:37.278502950+00:00",
+      "KORU",
+      "BLOCKED",
+      "dual_mode_1h bar=2026-11-05 05:00:00+00:00 | EOD session block"
+    ],
+    [
+      "2026-11-05T06:09:37.278502950+00:00",
+      "NBIS",
+      "FLAT",
+      "dual_mode_1h bar=2026-11-05 05:00:00+00:00"
+    ],
+    [
+      "2026-11-05T06:09:37.278502950+00:00",
+      "NET",
+      "FLAT",
+      "dual_mode_1h bar=2026-11-05 05:00:00+00:00"
+    ]
+  ],
+  "method": "read-only deployed backup report"
+}

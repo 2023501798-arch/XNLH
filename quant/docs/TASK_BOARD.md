@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-FIX-20261105-REDUCTION-SNAPSHOT · codex · candidate_targeted_verified：NBIS 新空仓误用历史持仓快照，导致减仓隔离持续阻止整点新信号。当前持仓快照限于同一生命周期，已有隔离只在同账户完整成交和已入账风控凭据均确认后解除。生产副本离线回放及 Rust 343 项通过。本次错过的 KORU 信号作废。待全量门禁、独立批准合入和发布。[证据与验收](../../archive/docs/NBIS_REDUCTION_SNAPSHOT_CODEX_20261105.md)。
+- T-FIX-20261105-REDUCTION-SNAPSHOT · codex · deployed_verified_pending_merge：来源2d190a6完整13/13，06:09:28 UTC real96fd3793/PID3112810上线，06:09:40自动解除NBIS隔离。后检权益780.995996/FLAT0/成交35且全表摘要一致；KORU启动评估被EOD拦截，无补开。06:21:29远端暂存CLEAN，旧件备份保留。[修复与发布收据](../../archive/docs/NBIS_REDUCTION_SNAPSHOT_CODEX_20261105.md)。
 
 - T-DEP-20261103-DASHBOARD-DATA · codex · deployed_verified_merged_main：user“部署吧”授权仅发布候选4a18c3c的app.py/panel.js；17:56:11 UTC新dashboard PID3075214/worker3075216上线，2026-11-02 17:58:27 UTC独立后检active/running/NRestarts0、两件SHA匹配、其他静态件未变、未认证401。real3070170/collector2976573及启动时间保持，暂存清理/旧件备份保留。[发布与收据](../../archive/docs/DASHBOARD_DATA_RELEASE_CODEX_20261103.md)。首次SSH握手超时在写入前中断，换代理复核后完成；未读生产库/凭据、未回滚、无子代理。user随后明确“合入吧”，源码及发布收据随本次快进合入main。
 

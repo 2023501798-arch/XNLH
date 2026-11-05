@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "collector_pid": 568,
+  "root": "/mnt/d/XNLH-wt/codex-reduction-snapshot-20261105",
+  "started_utc": "2026-11-05 06:01:49",
+  "source_before": {
+    "commit": "2d190a6beb13a598d9e8457f0f0dfb8a37f02e05",
+    "dirty": false,
+    "worktree_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "requested_args": [
+    "--full",
+    "--report-dir",
+    "scratch/nbis-full-gate"
+  ],
+  "mode": "full",
+  "interpreter": {
+    "path": "/home/man_shan_ji/xnlh-venv/bin/python",
+    "resolved": "/usr/bin/python3.12",
+    "version": "3.12.3",
+    "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+  },
+  "data_environment": {
+    "XNLH_DATA_DIR": "/mnt/d/XNLH-wt/codex-telegram-20261104/scratch/telegram-gate-input/live",
+    "BASELINE_DATA_DIR": "/mnt/d/XNLH-wt/codex-telegram-20261104/scratch/telegram-gate-input/pinned-baseline"
+  },
+  "producer_sha256": {
+    "/mnt/d/XNLH-wt/codex-reduction-snapshot-20261105/quant/scripts/code_check.py": "e33a25476e88193d88694b5e9255e320e70eec6bb4408510c5ce456b5c0035c8",
+    "/mnt/d/XNLH-wt/codex-reduction-snapshot-20261105/quant/scripts/gate_receipt.py": "9e018848093fd752e3e3cff751a830a07330a7fc1a464d72a403844091719335"
+  },
+  "finished_utc": "2026-11-05 06:04:57",
+  "elapsed_s": 190.693455752,
+  "actual_child_argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "-u",
+    "-B",
+    "/mnt/d/XNLH-wt/codex-reduction-snapshot-20261105/quant/scripts/code_check.py",
+    "--full",
+    "--_gate-events",
+    "/mnt/d/XNLH-wt/codex-reduction-snapshot-20261105/scratch/nbis-full-gate/20261105T060149505100-adlisnak/events.jsonl"
+  ],
+  "proc_returncode": 0,
+  "parent_returncode": 0,
+  "interrupted_signal": null,
+  "capture_error": null,
+  "event_errors": [],
+  "console_available": true,
+  "source_after": {
+    "commit": "2d190a6beb13a598d9e8457f0f0dfb8a37f02e05",
+    "dirty": false,
+    "worktree_listing_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "log": "/mnt/d/XNLH-wt/codex-reduction-snapshot-20261105/scratch/nbis-full-gate/20261105T060149505100-adlisnak/output.log",
+  "log_sha256": "33121203475480b077d024d0f691d7184753cf192ec643eeeea5e9a6e52e73f4",
+  "events_sha256": "8d52731e75e5ea8e4239bfa21c962daad4777dc74c5cb0dd42222cb9e09ef072",
+  "checks": [
+    {
+      "seq": 1,
+      "name": "SYNTAX",
+      "status": "PASS",
+      "detail": "198 files",
+      "elapsed_s": 1.4833054089999962
+    },
+    {
+      "seq": 2,
+      "name": "F821",
+      "status": "PASS",
+      "detail": "all clean",
+      "elapsed_s": 0.2746529850000172
+    },
+    {
+      "seq": 3,
+      "name": "DOCS_AUDIT",
+      "status": "PASS",
+      "detail": "README/依赖清单/环境模板 100% 同源无过时残留",
+      "elapsed_s": 0.24951887799997507
+    },
+    {
+      "seq": 4,
+      "name": "PARAM_AUDIT",
+      "status": "PASS",
+      "detail": "🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。",
+      "elapsed_s": 3.4248822659999973
+    },
+    {
+      "seq": 5,
+      "name": "RUST_CONTRACT",
+      "status": "PASS",
+      "detail": "汇总: 实盘域 ERROR 0 / WARN 35   ｜   回测域记录 137 处（豁免）",
+      "elapsed_s": 1.6249671180000007
+    },
+    {
+      "seq": 6,
+      "name": "DATA",
+      "status": "PASS",
+      "detail": "实盘池 ['ARM', 'KIOXIA', 'NBIS', 'SKHYNIX', 'SNDK'], 长周期哨兵 [('SNDK', 4985), ('SPCX', 3938)], universe 175 标的, hyperliquid_1h 332 标的 (最新 2.0 天前), 格式统一无重复",
+      "elapsed_s": 9.043581085999989
+    },
+    {
+      "seq": 7,
+      "name": "PARITY_CONTRACT",
+      "status": "PASS",
+      "detail": "2 passed, 20 deselected in 2.88s",
+      "elapsed_s": 3.5692700240000192
+    },
+    {
+      "seq": 8,
+      "name": "RUST_PARITY",
+      "status": "PASS",
+      "detail": "RESULT: 0 discrepancies",
+      "elapsed_s": 7.851107622000001
+    },
+    {
+      "seq": 9,
+      "name": "GO",
+      "status": "PASS",
+      "detail": "静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)",
+      "elapsed_s": 40.30957685199999
+    },
+    {
+      "seq": 10,
+      "name": "OPS_PARITY",
+      "status": "PASS",
+      "detail": "🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)",
+      "elapsed_s": 63.494280893999985
+    },
+    {
+      "seq": 11,
+      "name": "INTEGRATION",
+      "status": "PASS",
+      "detail": "RESULT: 6 PASS / 0 FAIL",
+      "elapsed_s": 76.07118724
+    },
+    {
+      "seq": 12,
+      "name": "TESTS",
+      "status": "PASS",
+      "detail": "806 passed, 6 skipped in 85.11s (0:01:25)",
+      "elapsed_s": 86.138693437
+    },
+    {
+      "seq": 13,
+      "name": "BLIND",
+      "status": "PASS",
+      "detail": "Total Return:        +20.29% | U-1 guard ON",
+      "elapsed_s": 131.721007749
+    }
+  ],
+  "missing_checks": [],
+  "failed_checks": [],
+  "skipped_checks": [],
+  "child_elapsed_s": 185.732172023,
+  "elapsed_scope": "collector start through metadata finalization; excludes final receipt serialization",
+  "full_gate_passed": true
+}
