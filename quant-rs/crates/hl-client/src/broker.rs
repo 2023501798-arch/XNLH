@@ -1,5 +1,5 @@
 use crate::models::{
-    CancelOutcome, HlEquity, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent,
+    CancelOutcome, HlEquity, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent, OrderKind,
     OrderOutcome,
 };
 use anyhow::Result;
@@ -172,19 +172,25 @@ impl Broker for NullBroker {
     }
 
     async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
-        let avg_px = intent
-            .price
-            .map(|p| p.as_f64().to_string())
-            .unwrap_or_else(|| "100.0".to_string());
-        let total_sz = intent.quantity.as_f64().to_string();
+        let outcome = match intent.kind {
+            OrderKind::Trigger { .. } => OrderOutcome::WaitingForTrigger,
+            _ => {
+                let avg_px = intent
+                    .price
+                    .map(|p| p.as_f64().to_string())
+                    .unwrap_or_else(|| "100.0".to_string());
+                let total_sz = intent.quantity.as_f64().to_string();
+                OrderOutcome::Filled {
+                    oid: 0,
+                    avg_px,
+                    total_sz,
+                }
+            }
+        };
         Ok(OrderExecutionResult {
             symbol: intent.symbol,
             client_order_id: intent.client_order_id,
-            outcome: OrderOutcome::Filled {
-                oid: 0,
-                avg_px,
-                total_sz,
-            },
+            outcome,
         })
     }
 
