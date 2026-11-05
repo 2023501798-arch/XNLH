@@ -13,7 +13,7 @@
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, NaiveDate, Utc};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -144,14 +144,14 @@ pub fn update_symbol_state(
     // 状态转移审计 —— 表名与字段对齐 Python `universe/db.py:100/165`。
     // 此前写的是**不存在的** `state_transitions` 表 (字段名也不同), 且错误被
     // `let _ =` 吞掉 → 状态机所有转移记录静默丢失 (表里 322 行全是 Python 时代留下的)。
-    let _ = conn.execute(
+    conn.execute(
         "CREATE TABLE IF NOT EXISTS state_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             symbol TEXT, from_state TEXT, to_state TEXT, reason TEXT, timestamp TEXT
         )",
         [],
-    );
-    let _ = conn.execute(
+    )?;
+    conn.execute(
         "INSERT INTO state_log (symbol, from_state, to_state, reason, timestamp)
          VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
@@ -161,17 +161,24 @@ pub fn update_symbol_state(
             reason,
             now_str
         ],
-    );
+    )?;
 
     Ok(())
 }
 
-/// 确保 kv 表存在并读取 last_rotation_date
-pub fn get_last_rotation_date(conn: &Connection) -> Result<Option<String>> {
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)",
+/// Read the completion stamp without creating a database table.
+fn has_rotation_kv(conn: &Connection) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='kv')",
         [],
-    )?;
+        |r| r.get(0),
+    )?)
+}
+
+pub fn get_last_rotation_date(conn: &Connection) -> Result<Option<String>> {
+    if !has_rotation_kv(conn)? {
+        return Ok(None);
+    }
 
     let mut stmt = conn.prepare("SELECT v FROM kv WHERE k='last_rotation_date'")?;
     let mut rows = stmt.query([])?;
@@ -190,16 +197,108 @@ pub fn set_last_rotation_date(conn: &Connection, date_str: &str) -> Result<()> {
     Ok(())
 }
 
-/// 执行状态机轮换 (对应 Python _check_rotation + step4_rotate)
+const PENDING_ROTATION_KEY: &str = "rust_rotation_bridge_pending_v1";
+
+fn validate_pending(conn: &Connection, report: &RotationReport) -> Result<()> {
+    anyhow::ensure!(
+        report.due && report.converged && !report.production_after.is_empty(),
+        "invalid pending rotation decision"
+    );
+    NaiveDate::parse_from_str(&report.today, "%Y-%m-%d")?;
+    let mut target = report.target_pool.clone();
+    target.sort();
+    target.dedup();
+    let actual: Vec<_> = get_all_symbols(conn)?
+        .into_iter()
+        .filter(|s| s.state == SymbolState::Production)
+        .map(|s| s.symbol)
+        .collect();
+    anyhow::ensure!(
+        target == report.production_after && actual == report.production_after,
+        "pending rotation pool changed; refusing to bridge a different decision"
+    );
+    anyhow::ensure!(
+        get_last_rotation_date(conn)? == report.last_rotation_date,
+        "rotation completion baseline changed"
+    );
+    Ok(())
+}
+
+/// Commit a frozen registry decision; the trading-pool caller must acknowledge it later.
 pub fn run_rotation(
     conn: &Connection,
     today_date: NaiveDate,
     force: bool,
     vol_percentile_map: Option<&HashMap<String, f64>>,
 ) -> Result<RotationReport> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT)",
+        [],
+    )?;
+    let report = run_rotation_inner(&tx, today_date, force, vol_percentile_map, true)?;
+    tx.commit()?;
+    Ok(report)
+}
+
+/// Pure database reads: no preview transaction writes or schema creation.
+pub fn preview_rotation(
+    conn: &Connection,
+    today_date: NaiveDate,
+    force: bool,
+    vol_percentile_map: Option<&HashMap<String, f64>>,
+) -> Result<RotationReport> {
+    run_rotation_inner(conn, today_date, force, vol_percentile_map, false)
+}
+
+/// Called only after the exact trading-pool transaction has succeeded.
+pub fn complete_rotation_bridge(conn: &Connection, report: &RotationReport) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    validate_pending(&tx, report)?;
+    let raw: String = tx.query_row(
+        "SELECT v FROM kv WHERE k=?1",
+        [PENDING_ROTATION_KEY],
+        |row| row.get(0),
+    )?;
+    anyhow::ensure!(
+        raw == serde_json::to_string(report)?,
+        "pending rotation identity changed"
+    );
+    set_last_rotation_date(&tx, &report.today)?;
+    tx.execute("DELETE FROM kv WHERE k=?1", [PENDING_ROTATION_KEY])?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// 执行状态机轮换 (对应 Python _check_rotation + step4_rotate)
+fn run_rotation_inner(
+    conn: &Connection,
+    today_date: NaiveDate,
+    force: bool,
+    vol_percentile_map: Option<&HashMap<String, f64>>,
+    apply: bool,
+) -> Result<RotationReport> {
     let cfg = AssetScoreV2Config::default();
     let today_str = today_date.format("%Y-%m-%d").to_string();
     let last_date_str = get_last_rotation_date(conn)?;
+    let pending: Option<String> = if has_rotation_kv(conn)? {
+        conn.query_row("SELECT v FROM kv WHERE k=?1", [PENDING_ROTATION_KEY], |r| {
+            r.get(0)
+        })
+        .optional()?
+    } else {
+        None
+    };
+    if let Some(raw) = pending {
+        let report: RotationReport = serde_json::from_str(&raw)?;
+        validate_pending(conn, &report)?;
+        anyhow::ensure!(
+            NaiveDate::parse_from_str(&report.today, "%Y-%m-%d")? <= today_date,
+            "pending rotation date is in the future"
+        );
+        println!("  [ROTATION] Pending bridge: retry the frozen decision without rescoring");
+        return Ok(report);
+    }
 
     let mut elapsed = 9999;
     if let Some(ref l_str) = last_date_str {
@@ -261,19 +360,25 @@ pub fn run_rotation(
     let target_syms: Vec<String> = target_assets.iter().map(|a| a.symbol.clone()).collect();
     let target_set: HashSet<&str> = target_syms.iter().map(|s| s.as_str()).collect();
 
+    anyhow::ensure!(
+        !target_syms.is_empty(),
+        "empty rotation target; existing production pool retained"
+    );
     let now_utc = Utc::now();
     let mut changes = Vec::new();
 
     // 1. 现生产 ∉ 目标池 → 降回 SHADOW
     for sym in &prod_before {
         if !target_set.contains(sym.as_str()) {
-            update_symbol_state(
-                conn,
-                sym,
-                SymbolState::Shadow,
-                &format!("v2轮换: 跌出目标池 Top{}", cfg.production_pool_size),
-                now_utc,
-            )?;
+            if apply {
+                update_symbol_state(
+                    conn,
+                    sym,
+                    SymbolState::Shadow,
+                    &format!("v2轮换: 跌出目标池 Top{}", cfg.production_pool_size),
+                    now_utc,
+                )?;
+            }
             changes.push(RotationChange {
                 action: "replace_out".to_string(),
                 symbol_out: Some(sym.clone()),
@@ -289,16 +394,18 @@ pub fn run_rotation(
         let sym = &asset.symbol;
         let st = states_map.get(sym).copied().unwrap_or(SymbolState::Unseen);
         if st.is_promotable() && st != SymbolState::Production {
-            update_symbol_state(
-                conn,
-                sym,
-                SymbolState::Production,
-                &format!(
-                    "v2轮换: 进入目标池 Top{} (L_score={:.1})",
-                    cfg.production_pool_size, asset.l_score
-                ),
-                now_utc,
-            )?;
+            if apply {
+                update_symbol_state(
+                    conn,
+                    sym,
+                    SymbolState::Production,
+                    &format!(
+                        "v2轮换: 进入目标池 Top{} (L_score={:.1})",
+                        cfg.production_pool_size, asset.l_score
+                    ),
+                    now_utc,
+                )?;
+            }
             changes.push(RotationChange {
                 action: "promote_in".to_string(),
                 symbol_out: None,
@@ -316,21 +423,24 @@ pub fn run_rotation(
     }
 
     // 3. 复核收敛性
-    let after_symbols = get_all_symbols(conn)?;
-    let prod_after: Vec<String> = after_symbols
-        .iter()
-        .filter(|s| s.state == SymbolState::Production)
-        .map(|s| s.symbol.clone())
-        .collect();
+    let prod_after: Vec<String> = if apply {
+        get_all_symbols(conn)?
+            .into_iter()
+            .filter(|s| s.state == SymbolState::Production)
+            .map(|s| s.symbol)
+            .collect()
+    } else {
+        let mut proposed = target_syms.clone();
+        proposed.sort();
+        proposed
+    };
 
     let after_set: HashSet<&str> = prod_after.iter().map(|s| s.as_str()).collect();
     let converged = after_set == target_set;
 
     if converged {
-        set_last_rotation_date(conn, &today_str)?;
         println!(
-            "  [ROTATION] ✅ 生产池与 v2 目标池收敛一致, 更新 last_rotation_date={}",
-            today_str
+            "  [ROTATION] Registry converged; waiting for the trading pool commit before stamping"
         );
     } else {
         eprintln!(
@@ -340,7 +450,7 @@ pub fn run_rotation(
         );
     }
 
-    Ok(RotationReport {
+    let report = RotationReport {
         today: today_str,
         due: true,
         elapsed_days: elapsed,
@@ -350,7 +460,14 @@ pub fn run_rotation(
         production_after: prod_after,
         changes,
         converged,
-    })
+    };
+    if converged && apply {
+        conn.execute(
+            "INSERT INTO kv(k,v) VALUES(?1,?2)",
+            params![PENDING_ROTATION_KEY, serde_json::to_string(&report)?],
+        )?;
+    }
+    Ok(report)
 }
 
 // ============================================================

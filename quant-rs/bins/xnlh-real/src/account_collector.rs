@@ -832,6 +832,25 @@ mod tests {
                 break;
             }
         }
+        // Scope discovery may have retried before the first held ledger request.
+        // The contract is no additional HTTP once that batch waits for SQLite.
+        let paused_calls = server.calls.load(Ordering::SeqCst);
+        assert_eq!(observed_requests.len(), paused_calls);
+        assert_eq!(
+            observed_requests
+                .iter()
+                .filter(|kind| kind.as_str() != "userAbstraction")
+                .count(),
+            1
+        );
+        assert_eq!(
+            lock.query_row("SELECT COUNT(*) FROM account_evidence_batches", [], |r| r
+                .get::<_, i64>(
+                0
+            ))
+            .unwrap(),
+            0
+        );
         lock.execute_batch("BEGIN IMMEDIATE").unwrap();
         server.release.store(true, Ordering::Release);
         let until = Instant::now() + Duration::from_secs(3);
@@ -842,14 +861,14 @@ mod tests {
         observed_requests.extend(server.received.try_iter());
         assert_eq!(
             server.calls.load(Ordering::SeqCst),
-            2,
+            paused_calls,
             "requests={observed_requests:?}; {}",
             health.lock().unwrap()
         );
         std::thread::sleep(Duration::from_millis(150));
         assert_eq!(
             server.calls.load(Ordering::SeqCst),
-            2,
+            paused_calls,
             "{}",
             health.lock().unwrap()
         );

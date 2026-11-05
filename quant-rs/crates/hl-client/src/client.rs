@@ -1791,6 +1791,11 @@ impl HlClient {
         start_time_ms: i64,
         end_time_ms: i64,
     ) -> Result<Vec<Bar>> {
+        let interval_ms = candle_interval_ms(interval)?;
+        anyhow::ensure!(
+            start_time_ms >= 0 && end_time_ms >= start_time_ms,
+            "invalid candle query window"
+        );
         let api_coin = resolve_hl_api_coin(symbol.as_str());
         let body = CandleReqBody {
             req_type: "candleSnapshot",
@@ -1813,66 +1818,13 @@ impl HlClient {
             .await
             .map_err(|e| anyhow!("Failed to deserialize candles: {}", e))?;
 
-        let iv_ms: i64 = match interval {
-            "1m" => 60_000,
-            "5m" => 300_000,
-            "15m" => 900_000,
-            "1h" => 3_600_000,
-            "4h" => 14_400_000,
-            "1d" => 86_400_000,
-            _ => 3_600_000,
-        };
-
-        let mut bars = Vec::with_capacity(raw_candles.len());
-        for c in raw_candles {
-            // Forming bar 剔除 (T-49 / T-74): 未闭合 K 线不入库, 保证与回测口径 100% 同源
-            if c.t + iv_ms > end_time_ms {
-                continue;
-            }
-
-            let ts = Utc
-                .timestamp_millis_opt(c.t)
-                .single()
-                .unwrap_or_else(Utc::now);
-            let open = c.o.parse::<f64>().unwrap_or(0.0);
-            let high = c.h.parse::<f64>().unwrap_or(0.0);
-            let low = c.l.parse::<f64>().unwrap_or(0.0);
-            let close = c.c.parse::<f64>().unwrap_or(0.0);
-            let volume = c.v.parse::<f64>().unwrap_or(0.0);
-
-            // OHLC sanity 校验 — 口径与 xnlh-ops refresh (refresh.rs) 及 Python
-            // FeedWatcher.fetch_candles 一致。此前此处只做 parse().unwrap_or(0.0),
-            // 脏响应会产出 0 价 bar 直接写进 alpha_os.db, 而 refresh 链路有完整校验,
-            // 同一条数据链上两处口径不一致。
-            if !open.is_finite()
-                || !high.is_finite()
-                || !low.is_finite()
-                || !close.is_finite()
-                || !volume.is_finite()
-            {
-                continue;
-            }
-            if open <= 0.0 || high <= 0.0 || low <= 0.0 || close <= 0.0 || volume < 0.0 {
-                continue;
-            }
-            let min_oc = open.min(close);
-            let max_oc = open.max(close);
-            if low > min_oc || high < max_oc || high < low {
-                continue;
-            }
-
-            bars.push(Bar {
-                symbol: symbol.as_str().to_string(),
-                timestamp: ts,
-                open,
-                high,
-                low,
-                close,
-                volume,
-            });
-        }
-
-        Ok(bars)
+        Ok(parse_closed_candles(
+            symbol,
+            interval_ms,
+            start_time_ms,
+            end_time_ms,
+            raw_candles,
+        ))
     }
 
     pub async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
@@ -3013,9 +2965,170 @@ pub fn parse_order_status_response(
     parse_order_status_and_fills(raw, &[], expected_symbol, "", None)
 }
 
+/// These are the intervals supported by this adapter, not a fallback for unknown units.
+fn candle_interval_ms(interval: &str) -> Result<i64> {
+    match interval {
+        "1m" => Ok(60_000),
+        "5m" => Ok(300_000),
+        "15m" => Ok(900_000),
+        "1h" => Ok(3_600_000),
+        "4h" => Ok(14_400_000),
+        "1d" => Ok(86_400_000),
+        _ => anyhow::bail!("unsupported candle interval: {}", interval),
+    }
+}
+
+/// Normalize only valid rows, then keep the final valid occurrence for a timestamp.
+/// Query start is inclusive; query end is the latest allowed close instant.
+fn parse_closed_candles(
+    symbol: &Symbol,
+    interval_ms: i64,
+    start_ms: i64,
+    end_ms: i64,
+    raw: Vec<HlCandleRaw>,
+) -> Vec<Bar> {
+    let mut bars = Vec::with_capacity(raw.len());
+    for c in raw {
+        if c.t < start_ms || c.t.checked_add(interval_ms).is_none_or(|end| end > end_ms) {
+            continue;
+        }
+        let Some(timestamp) = Utc.timestamp_millis_opt(c.t).single() else {
+            continue;
+        };
+        let (Ok(open), Ok(high), Ok(low), Ok(close), Ok(volume)) = (
+            c.o.parse::<f64>(),
+            c.h.parse::<f64>(),
+            c.l.parse::<f64>(),
+            c.c.parse::<f64>(),
+            c.v.parse::<f64>(),
+        ) else {
+            continue;
+        };
+        if ![open, high, low, close, volume]
+            .iter()
+            .all(|v| v.is_finite())
+            || open <= 0.
+            || high <= 0.
+            || low <= 0.
+            || close <= 0.
+            || volume < 0.
+            || low > open.min(close)
+            || high < open.max(close)
+            || high < low
+        {
+            continue;
+        }
+        bars.push(Bar {
+            symbol: symbol.as_str().to_string(),
+            timestamp,
+            open,
+            high,
+            low,
+            close,
+            volume,
+        });
+    }
+    bars.sort_by_key(|bar| bar.timestamp);
+    let mut clean: Vec<Bar> = Vec::with_capacity(bars.len());
+    for bar in bars {
+        if let Some(last) = clean.last_mut() {
+            if last.timestamp == bar.timestamp {
+                *last = bar;
+                continue;
+            }
+        }
+        clean.push(bar);
+    }
+    clean
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn data_clock_http_candles_are_bounded_sorted_and_last_valid_duplicate_wins() {
+        let start = 1_800_000_000_000_i64;
+        let raw = serde_json::json!([
+            {"t":start+3_600_000,"o":"100","h":"110","l":"90","c":"102","v":"1"},
+            {"t":start-3_600_000,"o":"100","h":"110","l":"90","c":"101","v":"1"},
+            {"t":start,"o":"100","h":"110","l":"90","c":"103","v":"1"},
+            {"t":start+3_600_000,"o":"100","h":"110","l":"90","c":"104","v":"1"},
+            {"t":start+3_600_000,"o":"100","h":"110","l":"90","c":"105","v":"bad"},
+            {"t":start+7_200_000,"o":"100","h":"110","l":"90","c":"106","v":"1"}
+        ]);
+        let (url, server) = run_mock_info_server(move |body| {
+            assert_eq!(body["type"], "candleSnapshot");
+            assert_eq!(body["req"]["coin"], "xyz:AMD");
+            (200, raw.clone())
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let bars = client
+            .get_candles(&Symbol::new("AMD"), "1h", start, start + 7_200_000)
+            .await
+            .unwrap();
+        assert_eq!(
+            bars.len(),
+            2,
+            "reject out-of-range, forming and malformed rows"
+        );
+        assert_eq!(bars[0].timestamp.timestamp_millis(), start);
+        assert_eq!(bars[0].close, 103.);
+        assert_eq!(bars[1].timestamp.timestamp_millis(), start + 3_600_000);
+        assert_eq!(bars[1].close, 104.);
+        server.abort();
+    }
+    #[tokio::test]
+    async fn data_clock_invalid_query_is_rejected_before_http_and_http_errors_stay_errors() {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = calls.clone();
+        let (url, server) = run_mock_info_server(move |_| {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (400, serde_json::json!({"error":"bad request"}))
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        for (interval, start, end) in [("unknown", 0, 3600000), ("1h", 10, 1), ("1h", -1, 100)] {
+            assert!(client
+                .get_candles(&Symbol::new("AMD"), interval, start, end)
+                .await
+                .is_err());
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert!(client
+            .get_candles(&Symbol::new("AMD"), "1h", 0, 3600000)
+            .await
+            .is_err());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn data_clock_http_extreme_timestamp_never_panics_or_becomes_now() {
+        let (url, server) = run_mock_info_server(move |_| {
+            (
+                200,
+                serde_json::json!([
+                    {"t":i64::MAX,"o":"100","h":"110","l":"90","c":"101","v":"1"}
+                ]),
+            )
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let out = tokio::spawn(async move {
+            client
+                .get_candles(&Symbol::new("AMD"), "1h", 0, i64::MAX)
+                .await
+        })
+        .await;
+        server.abort();
+        assert!(
+            out.is_ok(),
+            "untrusted timestamp overflow must not panic the HTTP task"
+        );
+        assert!(out.unwrap().unwrap().is_empty());
+    }
 
     /// T-OBS-21 (2026-10-06 复核补充): 短路阈值的不变量 — 对应验收 ①。
     ///

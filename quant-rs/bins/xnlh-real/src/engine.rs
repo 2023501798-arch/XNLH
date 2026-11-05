@@ -133,6 +133,41 @@ struct ReductionCursor {
     booked: Vec<hl_client::HlFill>,
     quarantined: bool,
 }
+/// One closed-hour boundary for persistence, actual signals and blocked-signal diagnostics.
+/// Reject bad broker rows before deduplication so they cannot overwrite a valid candle.
+fn closed_signal_bars(
+    symbol: &str,
+    bars: &[quant_core::Bar],
+    asof: DateTime<Utc>,
+) -> Vec<quant_core::Bar> {
+    let valid: Vec<_> = bars
+        .iter()
+        .filter(|bar| {
+            bar.symbol == symbol
+                && bar.timestamp.timestamp() >= 0
+                && bar.timestamp.timestamp().rem_euclid(3600) == 0
+                && bar.timestamp.timestamp_subsec_nanos() == 0
+                && bar
+                    .timestamp
+                    .checked_add_signed(chrono::Duration::hours(1))
+                    .is_some_and(|close| close <= asof)
+                && [bar.open, bar.high, bar.low, bar.close, bar.volume]
+                    .iter()
+                    .all(|v| v.is_finite())
+                && bar.open > 0.
+                && bar.high > 0.
+                && bar.low > 0.
+                && bar.close > 0.
+                && bar.volume >= 0.
+                && bar.low <= bar.open.min(bar.close)
+                && bar.high >= bar.open.max(bar.close)
+                && bar.high >= bar.low
+        })
+        .cloned()
+        .collect();
+    signal_builder::dedup_bars_keep_last(&valid)
+}
+
 fn quantity_tolerance(q: f64) -> f64 {
     1e-8_f64.max(q.abs() * 1e-8)
 }
@@ -1847,7 +1882,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         reason: &str,
     ) -> db::SignalLogRecord {
         let clean = bars
-            .map(|b| signal_builder::dedup_bars_keep_last(b))
+            .map(|b| closed_signal_bars(sym, b, now))
             .unwrap_or_default();
         let factor = if clean.len() >= 10 {
             Some(self.factor.evaluate(sym, &clean))
@@ -1962,7 +1997,11 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                 .await
             {
                 Ok(b) if !b.is_empty() => {
-                    let b = signal_builder::dedup_bars_keep_last(&b);
+                    let clean = closed_signal_bars(sym, &b, now);
+                    if clean.len() != b.len() {
+                        ts_eprintln!("[FeedSync] {}: {} rows filtered/deduplicated; only valid closed hours are consumed",sym,b.len()-clean.len());
+                    }
+                    let b = clean;
                     all_bars_to_sync.extend(b.clone());
                     pool_bars.insert(sym.clone(), b);
                 }
@@ -2666,7 +2705,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             let symbol = Symbol::new(sym);
             let normalized = pool_bars
                 .get(sym)
-                .map(|b| signal_builder::dedup_bars_keep_last(b))
+                .map(|b| closed_signal_bars(sym, b, now))
                 .unwrap_or_default();
             if normalized.len() < 10 {
                 self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;

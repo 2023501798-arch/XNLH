@@ -180,6 +180,22 @@ mod tests {
     }
 
     #[test]
+    fn data_clock_current_us_kr_holidays_match_the_shared_artifact() {
+        let mut day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        while day.year() <= 2027 {
+            for (market, session) in [("US", SessionType::Us), ("KR", SessionType::Kr)] {
+                let shared = quant_core::market_clock::lookup(market, day).unwrap();
+                assert_eq!(
+                    closed_reason(session, day).is_none(),
+                    shared.trading_day,
+                    "{market} {day}"
+                );
+            }
+            day = day.succ_opt().unwrap();
+        }
+    }
+
+    #[test]
     fn test_weekend_blocked_for_stocks() {
         // 2026-09-19 是周六, 2026-09-20 是周日
         assert!(closed_reason(SessionType::Us, d(2026, 9, 19)).is_some());

@@ -596,3 +596,105 @@ async fn entry_recovery_expiry_preserves_original_failure_and_attempt_time() {
         .any(|k| k == "external_close_pending_OTHER"));
     entry_recovery_cleanup(e, p);
 }
+
+#[tokio::test]
+async fn data_clock_forming_bar_does_not_hide_a_valid_closed_breakout() {
+    let (mut e, b, p, n, mut bars) = entry_recovery_setup(false).await;
+    let mut forming = bars.last().unwrap().clone();
+    forming.timestamp = n.date_naive().and_hms_opt(16, 0, 0).unwrap().and_utc();
+    bars.push(forming);
+    entry_recovery_eval(&mut e, n, bars).await;
+    assert_eq!(
+        b.inner
+            .placed_orders
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|i| !i.reduce_only)
+            .count(),
+        1,
+        "the valid just-closed breakout must survive a later forming bar"
+    );
+    entry_recovery_cleanup(e, p);
+}
+#[tokio::test]
+async fn data_clock_invalid_or_foreign_bars_never_create_an_order() {
+    for foreign in [false, true] {
+        let (mut e, b, p, n, mut bars) = entry_recovery_setup(false).await;
+        let latest = bars.last_mut().unwrap();
+        if foreign {
+            latest.symbol = "ETH".into()
+        } else {
+            latest.volume = -1.;
+        }
+        entry_recovery_eval(&mut e, n, bars).await;
+        assert!(
+            b.inner.placed_orders.lock().unwrap().is_empty(),
+            "foreign={foreign}"
+        );
+        entry_recovery_cleanup(e, p);
+    }
+}
+#[tokio::test]
+async fn data_clock_forming_data_cannot_pollute_the_alpha_database() {
+    let (mut e, b, p, n, mut bars) = entry_recovery_setup(false).await;
+    let mut forming = bars.last().unwrap().clone();
+    forming.timestamp = n.date_naive().and_hms_opt(16, 0, 0).unwrap().and_utc();
+    bars.push(forming);
+    *b.candles.lock().unwrap() = bars;
+    e.sync_candles_and_evaluate_entries(n).await.unwrap();
+    let alpha = Connection::open(&e.alpha_db_path).unwrap();
+    let max: String = alpha
+        .query_row("SELECT MAX(ts) FROM ohlcv_1h", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(max, "2026-11-05 15:00:00");
+    assert_eq!(
+        b.inner
+            .placed_orders
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|i| !i.reduce_only)
+            .count(),
+        1
+    );
+    drop(alpha);
+    entry_recovery_cleanup(e, p);
+}
+
+#[tokio::test]
+async fn data_clock_closed_boundary_and_last_valid_duplicate() {
+    let (e, _b, p, n, bars) = entry_recovery_setup(false).await;
+    let bar = bars.last().unwrap().clone();
+    let close = bar.timestamp + chrono::Duration::hours(1);
+    assert!(closed_signal_bars(
+        "AMD",
+        std::slice::from_ref(&bar),
+        close - chrono::Duration::nanoseconds(1)
+    )
+    .is_empty());
+    assert_eq!(
+        closed_signal_bars("AMD", std::slice::from_ref(&bar), close).len(),
+        1
+    );
+    let mut zero_volume = bar.clone();
+    zero_volume.volume = 0.;
+    let mut bad = bar.clone();
+    bad.high = f64::NAN;
+    assert_eq!(
+        closed_signal_bars("AMD", &[bar, zero_volume, bad], n)[0].volume,
+        0.
+    );
+    entry_recovery_cleanup(e, p);
+}
+#[tokio::test]
+async fn data_clock_unknown_anchor_is_preserved_not_assumed_settled() {
+    let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
+    set_shadow_str(&e.conn, &k_entry_time("GHOST"), "2026-10-01 12:00:00").unwrap();
+    e.reconcile_external_closes(&[], n).await.unwrap();
+    assert!(get_shadow_str(&e.conn, &k_entry_time("GHOST")).is_some());
+    assert!(pending_external_exists(&e.conn).unwrap());
+    entry_recovery_eval(&mut e, n, bars).await;
+    assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+    entry_recovery_cleanup(e, p);
+}

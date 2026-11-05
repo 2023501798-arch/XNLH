@@ -2593,6 +2593,22 @@ async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<
 // ==========================================
 // 子模块 4: 选股状态机与慢速轮换 (Rotate)
 // ==========================================
+/// Registry decision -> trading pool -> completion stamp; retries use the same decision.
+fn rotate_and_bridge(
+    universe: &Connection,
+    trading: &mut Connection,
+    day: NaiveDate,
+    force: bool,
+    volumes: Option<&HashMap<String, f64>>,
+) -> Result<universe_engine::registry::RotationReport> {
+    let report = universe_engine::registry::run_rotation(universe, day, force, volumes)?;
+    if report.due && report.converged {
+        sync_pool_symbols(universe, trading, &report.production_after)?;
+        universe_engine::registry::complete_rotation_bridge(universe, &report)?;
+    }
+    Ok(report)
+}
+
 /// 把轮换后的目标池写入 `trading_log.db` 的 `pool_symbols` —— 引擎读池的**唯一来源**
 /// (`quant-core::ledger::PoolSymbolRecord::load_active_symbols`)。
 ///
@@ -2688,6 +2704,8 @@ async fn run_rotate(
     write: bool,
     allow_deprecated_algo: bool,
 ) -> Result<()> {
+    let should_write = write || allow_deprecated_algo;
+
     heartbeat::load_dotenv();
     let trading_path = get_db_path("trading_log.db", db_trading_opt.clone())?;
     let kline_path = get_db_path("hyperliquid_1h.db", db_opt.clone())?;
@@ -2702,6 +2720,10 @@ async fn run_rotate(
             }
         }
     };
+    anyhow::ensure!(
+        !full || should_write,
+        "rotate --full writes data; pass --write explicitly"
+    );
     if full {
         let eval_date = match date_opt.clone() {
             Some(d) => d,
@@ -2737,7 +2759,12 @@ async fn run_rotate(
         )?;
         println!("  步骤 5/5 rotate");
     }
-    let conn = Connection::open(&u_path)
+    let flags = if should_write {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    let conn = Connection::open_with_flags(&u_path, flags)
         .with_context(|| format!("未找到选股数据库: {}", u_path.display()))?;
     let today_date = match date_opt {
         Some(s) => NaiveDate::parse_from_str(&s, "%Y-%m-%d")
@@ -2798,7 +2825,14 @@ async fn run_rotate(
     println!("================================================================");
     println!("  [xnlh-ops rotate] 选股状态机与慢速轮换 (AssetScore v2 + 14D)");
     println!("================================================================");
-    let rep = universe_engine::registry::run_rotation(&conn, today_date, force, vol_map.as_ref())?;
+    let rep = if should_write {
+        let mut trading =
+            Connection::open_with_flags(&trading_path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .with_context(|| format!("无法打开交易库: {}", trading_path.display()))?;
+        rotate_and_bridge(&conn, &mut trading, today_date, force, vol_map.as_ref())?
+    } else {
+        universe_engine::registry::preview_rotation(&conn, today_date, force, vol_map.as_ref())?
+    };
     println!(
         "  评估日期: {} | 轮换到期: {} | 距上次: {} 天",
         rep.today, rep.due, rep.elapsed_days
@@ -2813,24 +2847,22 @@ async fn run_rotate(
             if rep.converged { "✅ 是" } else { "⚠ 否" }
         );
 
-        // 引擎读池的唯一来源是 pool_symbols。
-        // DEC-20260925-02 已闭环同源性，具备接管能力；未带 --write 时维持只读演练防误触。
-        let should_write = write || allow_deprecated_algo;
-        if !should_write {
-            println!(
-                "  [GUARD] 未携带 --write，已跳过写入 trading_log.db pool_symbols (只读演练模式)。"
-            );
-        } else {
-            let mut tconn = Connection::open(&trading_path)
-                .with_context(|| format!("无法打开交易库: {}", trading_path.display()))?;
-            sync_pool_symbols(&conn, &mut tconn, &rep.production_after)?;
-            println!("  [OK] 已成功同步生产池至 trading_log.db pool_symbols。");
+        if should_write && rep.converged {
+            println!("  [OK] 已提交交易池并更新轮换日期。");
         }
     } else {
         println!("  [INFO] 未到 14 天轮换期，生产池保持不变。使用 --force 可强制触发。");
     }
 
+    if !should_write {
+        println!("  [PREVIEW] 只读演练：状态、交易池、轮换日期和通知均未提交。");
+        return Ok(());
+    }
     finalize_rotation(&conn, &trading_path, &rep, &eval_date_str).await?;
+    anyhow::ensure!(
+        !rep.due || rep.converged,
+        "rotation did not converge; no pool completion stamp"
+    );
     Ok(())
 }
 
@@ -3160,6 +3192,248 @@ mod pool_sync_tests {
         )
         .unwrap();
         (u, t)
+    }
+
+    fn rotation_fixture() -> (Connection, Connection) {
+        let (u, t) = setup(&[
+            ("XYZ-A", "A", 0.01, 0.01, 10., 2),
+            ("XYZ-B", "B", 0.01, 0.01, 10., 2),
+        ]);
+        u.execute_batch("ALTER TABLE symbols ADD COLUMN state TEXT;
+            ALTER TABLE symbols ADD COLUMN state_since TEXT;
+            ALTER TABLE symbols ADD COLUMN status TEXT;
+            UPDATE symbols SET state='SHADOW',state_since='',status='ACTIVE';
+            UPDATE symbols SET state='PRODUCTION' WHERE symbol='XYZ-B';
+            CREATE TABLE asset_scores(symbol TEXT,eval_date TEXT,expectancy_30d REAL,pf_30d REAL);
+            CREATE TABLE rolling_eval(symbol TEXT,eval_date TEXT,window TEXT,win_rate REAL,mdd REAL,expectancy REAL,pf REAL,trades INTEGER);
+            CREATE TABLE context_features(symbol TEXT,eval_date TEXT,atr_pct REAL);").unwrap();
+        for date in ["2026-11-01", "2026-11-02"] {
+            for (sym, e, pf, wr) in [("XYZ-A", 2., 2., 0.8), ("XYZ-B", 0.2, 1.1, 0.4)] {
+                u.execute(
+                    "INSERT INTO asset_scores VALUES(?1,?2,?3,?4)",
+                    params![sym, date, e, pf],
+                )
+                .unwrap();
+                u.execute(
+                    "INSERT INTO rolling_eval VALUES(?1,?2,'30D',?3,1,?4,?5,20)",
+                    params![sym, date, wr, e, pf],
+                )
+                .unwrap();
+            }
+        }
+        t.execute("INSERT INTO pool_symbols VALUES('OLD','{}',NULL)", [])
+            .unwrap();
+        (u, t)
+    }
+
+    #[test]
+    fn data_clock_rotation_preview_works_on_a_readonly_connection() {
+        let (u, _t) = rotation_fixture();
+        u.execute_batch("PRAGMA query_only=ON").unwrap();
+        let report = universe_engine::registry::preview_rotation(
+            &u,
+            NaiveDate::from_ymd_opt(2026, 11, 5).unwrap(),
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(report.due && report.converged);
+        assert_eq!(
+            u.query_row("SELECT state FROM symbols WHERE symbol='XYZ-B'", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap(),
+            "PRODUCTION"
+        );
+        assert!(universe_engine::registry::get_last_rotation_date(&u)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn data_clock_rotation_bridge_retry_uses_the_frozen_decision() {
+        let (u, mut t) = rotation_fixture();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        t.execute_batch("CREATE TRIGGER reject_new_pool BEFORE INSERT ON pool_symbols BEGIN SELECT RAISE(ABORT,'bridge unavailable'); END;").unwrap();
+        assert!(rotate_and_bridge(&u, &mut t, day, false, None).is_err());
+        assert!(universe_engine::registry::get_last_rotation_date(&u)
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            t.query_row("SELECT symbol FROM pool_symbols", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "OLD"
+        );
+        let transitions: i64 = u
+            .query_row("SELECT COUNT(*) FROM state_log", [], |r| r.get(0))
+            .unwrap();
+        u.execute_batch("DROP TABLE asset_scores").unwrap(); // Retry must not rescore changed inputs.
+        t.execute_batch("DROP TRIGGER reject_new_pool").unwrap();
+        let report = rotate_and_bridge(&u, &mut t, day.succ_opt().unwrap(), false, None).unwrap();
+        assert_eq!(report.today, "2026-11-05");
+        assert_eq!(
+            t.query_row("SELECT symbol FROM pool_symbols", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "A"
+        );
+        assert_eq!(
+            u.query_row("SELECT COUNT(*) FROM state_log", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            transitions
+        );
+        assert_eq!(
+            universe_engine::registry::get_last_rotation_date(&u)
+                .unwrap()
+                .as_deref(),
+            Some("2026-11-05")
+        );
+        assert!(
+            !universe_engine::registry::run_rotation(&u, day.succ_opt().unwrap(), false, None)
+                .unwrap()
+                .due
+        );
+    }
+    #[test]
+    fn data_clock_rotation_crash_after_bridge_before_stamp_is_retryable() {
+        let (u, mut t) = rotation_fixture();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        u.execute_batch(
+            "CREATE TABLE kv(k TEXT PRIMARY KEY,v TEXT);
+            CREATE TRIGGER reject_stamp BEFORE INSERT ON kv WHEN NEW.k='last_rotation_date'
+            BEGIN SELECT RAISE(ABORT,'stamp unavailable'); END;",
+        )
+        .unwrap();
+        assert!(rotate_and_bridge(&u, &mut t, day, false, None).is_err());
+        assert_eq!(
+            t.query_row("SELECT symbol FROM pool_symbols", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "A"
+        );
+        assert!(universe_engine::registry::get_last_rotation_date(&u)
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            u.query_row(
+                "SELECT COUNT(*) FROM kv WHERE k='rust_rotation_bridge_pending_v1'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        u.execute_batch("DROP TRIGGER reject_stamp; DROP TABLE asset_scores;")
+            .unwrap();
+        rotate_and_bridge(&u, &mut t, day, false, None).unwrap();
+        assert_eq!(
+            u.query_row(
+                "SELECT COUNT(*) FROM kv WHERE k='rust_rotation_bridge_pending_v1'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            u.query_row("SELECT COUNT(*) FROM state_log", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
+    }
+    #[test]
+    fn data_clock_rotation_audit_failure_rolls_back_the_registry_decision() {
+        let (u, _t) = rotation_fixture();
+        u.execute_batch("CREATE TABLE state_log(id INTEGER PRIMARY KEY,symbol TEXT,from_state TEXT,to_state TEXT,reason TEXT,timestamp TEXT);
+            CREATE TRIGGER reject_audit BEFORE INSERT ON state_log BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;").unwrap();
+        assert!(universe_engine::registry::run_rotation(
+            &u,
+            NaiveDate::from_ymd_opt(2026, 11, 5).unwrap(),
+            false,
+            None
+        )
+        .is_err());
+        assert_eq!(
+            u.query_row("SELECT state FROM symbols WHERE symbol='XYZ-B'", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap(),
+            "PRODUCTION"
+        );
+        assert_eq!(
+            u.query_row("SELECT state FROM symbols WHERE symbol='XYZ-A'", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap(),
+            "SHADOW"
+        );
+        assert!(universe_engine::registry::get_last_rotation_date(&u)
+            .unwrap()
+            .is_none());
+    }
+    #[test]
+    fn data_clock_rotation_pending_drift_is_not_silently_completed() {
+        let (u, mut t) = rotation_fixture();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        let report = universe_engine::registry::run_rotation(&u, day, false, None).unwrap();
+        u.execute(
+            "UPDATE symbols SET state='PRODUCTION' WHERE symbol='XYZ-B'",
+            [],
+        )
+        .unwrap();
+        assert!(rotate_and_bridge(&u, &mut t, day, false, None).is_err());
+        assert!(universe_engine::registry::complete_rotation_bridge(&u, &report).is_err());
+        assert_eq!(
+            t.query_row("SELECT symbol FROM pool_symbols", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "OLD"
+        );
+    }
+    #[test]
+    fn data_clock_rotation_empty_target_keeps_the_existing_pool() {
+        let (u, _t) = rotation_fixture();
+        u.execute("DELETE FROM asset_scores", []).unwrap();
+        assert!(universe_engine::registry::run_rotation(
+            &u,
+            NaiveDate::from_ymd_opt(2026, 11, 5).unwrap(),
+            false,
+            None
+        )
+        .is_err());
+        assert_eq!(
+            u.query_row("SELECT state FROM symbols WHERE symbol='XYZ-B'", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap(),
+            "PRODUCTION"
+        );
+        assert!(universe_engine::registry::get_last_rotation_date(&u)
+            .unwrap()
+            .is_none());
+    }
+    #[test]
+    fn data_clock_rotation_must_not_stamp_before_trading_pool_commit() {
+        let (u, mut t) = rotation_fixture();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        let report = universe_engine::registry::run_rotation(&u, day, false, None).unwrap();
+        assert!(report.converged);
+        assert_eq!(report.production_after, vec!["XYZ-A".to_string()]);
+        t.execute_batch("CREATE TRIGGER reject_new_pool BEFORE INSERT ON pool_symbols BEGIN SELECT RAISE(ABORT,'injected bridge failure'); END;").unwrap();
+        assert!(sync_pool_symbols(&u, &mut t, &report.production_after).is_err());
+        assert_eq!(
+            t.query_row("SELECT symbol FROM pool_symbols", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "OLD"
+        );
+        assert!(
+            universe_engine::registry::get_last_rotation_date(&u)
+                .unwrap()
+                .is_none(),
+            "bridge failure must leave the rotation due, rather than freeze it for 14 days"
+        );
     }
 
     #[test]
