@@ -5,9 +5,17 @@
 
 ## 当前工作
 
-- T-FIX-20261105-EXIT-PROTECTION · agy · full_gate_passed_13_of_13_pending_user_merge：第二批持仓保护、退出、对账与风控加载防御已完成候选（ac1f0c0）：PL07 行情缺失解耦 EOD 与超时强平兜底、PL01 平仓落库失败保留 entry_time 锚点、PL02 reduce-only 确认空仓保留锚点供对账扫描、PL03 平仓成交回报数量防膨胀裁剪、PL05 风控关键状态损坏 Fail-Closed 阻止静默洗白。全量门禁 13/13 通过（806 通过 / 6 跳过），Rust 369 项全过；已推 origin/agy/T-AUD-20261105-edgecases，未合入主干、未连生产、未部署。
+- T-FIX-20261105-DATA-CLOCK · agy · in_progress：批次 3 表下核心（数据与时钟防漏单、行情乱序防御、换池过渡加固）以及全局未决拦截的两类规则拆分（真实风险未知全停加告警，已结算审计尾巴自动清理只停单标的）；基于 origin/main@cd59c13 独立推进。
 
-- T-FIX-20261105-ENTRY-RECOVERY · codex · full_gate_passed_13_of_13_pending_user_merge：第一批B01–B09已实现候选：元数据/SDK同源恢复、有限时窗重试、未发出与发送未知区分、精确意图清理及逐标的阻断留痕；D01/D03保持。Rust整包与恢复/HTTP用例通过；业务dc8b7de完整13/13、806通过/6跳过、父子退出码0，受测前后干净；未合入、未连接生产、未部署。[本批修复与边界](../../archive/docs/ENTRY_RECOVERY_FIX_CODEX_20261105.md)。
+- T-FIX-20261105-STORAGE-BG · queued：批次 4 存储与后台（SQLite 多连接锁竞争防御、WAL 自动检查点、写失败退避重试、后台任务死掉自愈检测）。
+
+- T-FEAT-20261105-DASHBOARD-OVERHAUL · queued：批次 5 面板前端与告警可见性（用户明确 UI 留待后续整体重构优化，先放面板排期，集中搞透底层表下工作）。
+
+- T-VERIFY-20261105-E2E-DRILL · queued：批次 6 全系统跨层联合演练（429 掉线、网络超时、进程突然崩溃重启、换池并发平仓等复合故障注入与自愈验证）。
+
+- T-FIX-20261105-EXIT-PROTECTION · agy · merged_main：第二批持仓保护、退出、对账与风控加载防御已合入主干（cd59c13）：PL07 行情缺失解耦 EOD 与超时强平兜底、PL01 平仓落库失败保留 entry_time 锚点、PL02 reduce-only 确认空仓保留锚点供对账扫描、PL03 平仓成交回报数量防膨胀裁剪、PL05 风控关键状态损坏 Fail-Closed 阻止静默洗白。全量门禁 13/13 通过（806 通过 / 6 跳过），Rust 369 项全过。
+
+- T-FIX-20261105-ENTRY-RECOVERY · codex · merged_main：第一批 B01–B09 开仓侧可靠性已合入主干（cd59c13）：元数据/SDK同源恢复、有限时窗重试、未发出与发送未知区分、精确意图清理及逐标的阻断留痕；D01/D03保持。完整门禁 13/13 通过。
 
 - T-AUD-20261105-SYSTEM · codex · inventory_started_plan_recorded：保留ENTRY-BLOCKERS九项与原始证据，建立14域源码入口/数据/状态核查清单；入口清点后按6个工作包处理开仓、保护对账、行情选股、存储后台、面板告警、联合演练。已核实服务/权益心跳不表达完整开仓就绪的跨层缺口；不重复新增缺陷数。尚未完成全系统行为验证，未改业务、未连生产。[总计划与批次](../../archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md)。
 
