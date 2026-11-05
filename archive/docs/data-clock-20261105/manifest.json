@@ -125,6 +125,31 @@
     "python_skipped": 2,
     "clippy": "pass",
     "contract_errors": 0,
-    "full_gate": "not_run_yet"
+    "full_gate": {
+      "checks": 13,
+      "proc_returncode": 0,
+      "parent_returncode": 0,
+      "source_before_dirty": false,
+      "source_after_dirty": false,
+      "elapsed_s": 162.94026430199983,
+      "python_passed": 806,
+      "python_skipped": 6,
+      "log_sha256": "b3c9876de4533dab75afa9a5585d3d3023fe4303da0c343befa5fa4386ffca81"
+    }
+  },
+  "business_commit": "7e3aeeaefeff762db5de6475614e72c780bf06a3",
+  "artifacts": {
+    "xnlh-real": {
+      "sha256": "454630bd6951f600b5094c2d4bdf942427e96ada5e051206f5cd1853db4524e9",
+      "bytes": 7795736
+    },
+    "xnlh-ops": {
+      "sha256": "2b46799c965666abb46cec4cd4cfb14ae3d5d5ebc4758a3644183c33fe2d193d",
+      "bytes": 6927032
+    },
+    "backtest-cli": {
+      "sha256": "8003c828736713310fb711be411e1b16a48db320e321c6ce7db1e483bf46727e",
+      "bytes": 2794352
+    }
   }
 }

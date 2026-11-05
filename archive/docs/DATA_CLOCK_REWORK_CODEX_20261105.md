@@ -37,7 +37,11 @@ agy分支和工作树保持原样。第二批撤销/重做仍在本候选保留�
 
 ## 固定版本验收
 
-等待最终代码冻结后记录完整门禁，不用第二批收据替代本批。
+受测业务7e3aeeaefeff762db5de6475614e72c780bf06a3；受测前后同一提交且dirty=false。重新离线锁定依赖构建real/ops/backtest-cli后，完整13/13 PASS，Python806通过/6跳过，父子进程直接退出码均0，外部耗时162.94s。受控输入沿用本地telegram-gate-input/live及pinned-baseline，没有新生产读库。
+
+[直捕收据](data-clock-20261105/full-gate-receipt.json)、[逐项结果](data-clock-20261105/full-gate-events.jsonl)、[原始日志与产物摘要](data-clock-20261105/manifest.json)已归档。完整门禁消费本工作树重建的后端，源码和断言未为通过门禁而放宽。
+
+本批承接第二批54c7630，组合候选包含退出恢复修复与本次行情/人工换池修复；第二批收据原样保留，本次收据为后继联合源码验证。只有本地候选通过，合入与发布尚待用户明确确认。
 
 ## 不变及剩余覆盖边界
 

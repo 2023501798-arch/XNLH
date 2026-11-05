@@ -8,7 +8,7 @@
   "plan": "archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md",
   "preserved_findings": "archive/docs/ENTRY_BLOCKERS_AUDIT_CODEX_20261105.md",
   "preserved_findings_sha256": "6513f9c70315c847ce3a5d143ff45b4c9925842b4e3853c008dd5bead0f9af35",
-  "audit_status": "batch1_merged_not_deployed_batch2_reworked_full_gate_passed_pending_user_merge_batches3to6_pending",
+  "audit_status": "batch1_merged_not_deployed_batches2and3_candidate_joint_full_gate_passed_pending_user_merge_batches4to6_pending",
   "components": [
     {
       "id": "01",
@@ -79,7 +79,7 @@
     {
       "id": "03",
       "name": "行情与采样",
-      "status": "entrypoints_located_behavior_review_pending",
+      "status": "batch3_scoped_checks_and_fixes_full_gate_passed_not_merged_not_deployed",
       "sources": [
         {
           "path": "quant/scripts/market_collector.py",
@@ -95,12 +95,15 @@
         }
       ],
       "findings": [],
-      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+      "fault_and_recovery_validation": "bounded HTTP/engine/rotation scenarios and 2026-2027 US/KR local calendar consistency; not a full domain or live guarantee",
+      "implementation_report": "archive/docs/DATA_CLOCK_REWORK_CODEX_20261105.md",
+      "candidate_commit": "7e3aeeaefeff762db5de6475614e72c780bf06a3",
+      "full_gate_receipt": "archive/docs/data-clock-20261105/full-gate-receipt.json"
     },
     {
       "id": "04",
       "name": "信号与时间",
-      "status": "entrypoints_located_behavior_review_pending",
+      "status": "batch3_scoped_checks_and_fixes_full_gate_passed_not_merged_not_deployed",
       "sources": [
         {
           "path": "quant-rs/crates/signal-builder/src/lib.rs",
@@ -124,7 +127,10 @@
         }
       ],
       "findings": [],
-      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+      "fault_and_recovery_validation": "bounded HTTP/engine/rotation scenarios and 2026-2027 US/KR local calendar consistency; not a full domain or live guarantee",
+      "implementation_report": "archive/docs/DATA_CLOCK_REWORK_CODEX_20261105.md",
+      "candidate_commit": "7e3aeeaefeff762db5de6475614e72c780bf06a3",
+      "full_gate_receipt": "archive/docs/data-clock-20261105/full-gate-receipt.json"
     },
     {
       "id": "05",
@@ -253,7 +259,7 @@
     {
       "id": "09",
       "name": "选股与换池",
-      "status": "entrypoints_located_behavior_review_pending",
+      "status": "batch3_scoped_checks_and_fixes_full_gate_passed_not_merged_not_deployed",
       "sources": [
         {
           "path": "quant/universe/run_daily.py",
@@ -273,12 +279,15 @@
         }
       ],
       "findings": [],
-      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+      "fault_and_recovery_validation": "bounded HTTP/engine/rotation scenarios and 2026-2027 US/KR local calendar consistency; not a full domain or live guarantee",
+      "implementation_report": "archive/docs/DATA_CLOCK_REWORK_CODEX_20261105.md",
+      "candidate_commit": "7e3aeeaefeff762db5de6475614e72c780bf06a3",
+      "full_gate_receipt": "archive/docs/data-clock-20261105/full-gate-receipt.json"
     },
     {
       "id": "10",
       "name": "共享规则与配置",
-      "status": "entrypoints_located_behavior_review_pending",
+      "status": "batch3_scoped_checks_and_fixes_full_gate_passed_not_merged_not_deployed",
       "sources": [
         {
           "path": "contracts/manifest.json",
@@ -302,7 +311,10 @@
         }
       ],
       "findings": [],
-      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+      "fault_and_recovery_validation": "bounded HTTP/engine/rotation scenarios and 2026-2027 US/KR local calendar consistency; not a full domain or live guarantee",
+      "implementation_report": "archive/docs/DATA_CLOCK_REWORK_CODEX_20261105.md",
+      "candidate_commit": "7e3aeeaefeff762db5de6475614e72c780bf06a3",
+      "full_gate_receipt": "archive/docs/data-clock-20261105/full-gate-receipt.json"
     },
     {
       "id": "11",

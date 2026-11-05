@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-FIX-20261105-DATA-CLOCK-REWORK · codex · targeted_passed_pending_full_gate：第三批行情入口、闭合/信号/落库统一、数值时间防御与Rust人工换池提交恢复已修；生产Python选股及1460个美/韩日期一致性已核查。real382、client71及相关ops/集成与Python89通过/2跳过；待固定版本完整门禁。agy5e3ab7f未整批采用，缺anchor不删；模型/时窗/未知风险政策不变，未合main/部署。[实现与范围](../../archive/docs/DATA_CLOCK_REWORK_CODEX_20261105.md)。
+- T-FIX-20261105-DATA-CLOCK-REWORK · codex · full_gate_passed_pending_user_core_merge：第三批行情入口、闭合/信号/落库统一、数值时间防御与Rust人工换池提交恢复已修；生产Python选股及1460个美/韩日期一致性已核查。real382、client71及相关ops/集成与Python89通过/2跳过；固定业务7e3aeea完整13/13、Python806通过/6跳过、父子退出0且受测前后干净。agy5e3ab7f未整批采用，缺anchor不删；模型/时窗/未知风险政策不变，未合main/部署。[实现与范围](../../archive/docs/DATA_CLOCK_REWORK_CODEX_20261105.md)。
 
 - T-FIX-20261105-LIFECYCLE-REWORK · codex · full_gate_passed_pending_user_core_merge：用户要求接手；隔离候选23eb816反向撤销ac1f0c0并按PL01–06重做：退出回执与风险只记一次、真实SL状态、坏风险保留持仓管理、只读历史单任务隔离。real376通过，client/ops及clippy/契约通过；固定业务46919ce完整13/13，Python806通过/6跳过、父子退出0、受测前后干净。保留agy第三批、D01/D03/D04与行情边界；未合main、未连接生产。[实现与边界](../../archive/docs/LIFECYCLE_REWORK_CODEX_20261105.md)。
 
