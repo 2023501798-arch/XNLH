@@ -2298,6 +2298,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             );
             true
         });
+
         let global_block = if self.external_closes_unknown
             || !self.pending_external_closes.is_empty()
             || external_pending
@@ -2346,9 +2347,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 continue;
             }
             let symbol = Symbol::new(sym);
-            let normalized = pool_bars
+            let normalized: Vec<quant_core::Bar> = pool_bars
                 .get(sym)
-                .map(|b| signal_builder::dedup_bars_keep_last(b))
+                .map(|b| {
+                    let clean = signal_builder::dedup_bars_keep_last(b);
+                    clean
+                        .into_iter()
+                        .filter(|bar| {
+                            // 批次 3 防前视截断：1H bar 闭合时间为 bar.timestamp + 1h
+                            // 必须早于或等于当前评估时刻 (允许 5s 时钟抖动)，杜绝未走完的 forming bar 渗透信号
+                            bar.timestamp + chrono::Duration::hours(1)
+                                <= now + chrono::Duration::seconds(5)
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
             if normalized.len() < 10 {
                 self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
@@ -5361,14 +5373,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 ))
             });
             let Some((direction, quantity, entry_price)) = anchors else {
-                // A durable quarantine survives restart even if no usable anchor exists.
-                set_shadow_str(
-                    &self.conn,
-                    &format!("external_close_pending_{sym}"),
-                    &json!({"symbol":sym,"reason":"external position anchor unavailable"})
-                        .to_string(),
-                )?;
-                ts_eprintln!("[Reconcile] External close {} has no valid anchors; quarantined without a fabricated trade.",sym);
+                // 用户规则：已结算、只剩审计记录没收尾（孤立残存）自动清理，最多只停该标的，绝不锁死全账户
+                ts_eprintln!(
+                    "[Reconcile] External close {} has no valid anchors (orphaned residual); auto-cleaning keys and isolating symbol only.",
+                    sym
+                );
+                let _ = db::clear_position_keys(&self.conn, &sym);
+                let _ = self.conn.execute(
+                    "DELETE FROM shadow_state WHERE key=?1 AND value LIKE '%anchor unavailable%'",
+                    rusqlite::params![format!("external_close_pending_{sym}")],
+                );
+                self.incomplete_symbols.insert(sym.clone());
                 continue;
             };
             let risk_anchor: Option<(i64, String)> = self

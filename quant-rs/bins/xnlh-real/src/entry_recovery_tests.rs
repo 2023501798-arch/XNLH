@@ -596,3 +596,64 @@ async fn entry_recovery_expiry_preserves_original_failure_and_attempt_time() {
         .any(|k| k == "external_close_pending_OTHER"));
     entry_recovery_cleanup(e, p);
 }
+
+#[tokio::test]
+async fn entry_recovery_forming_bar_in_future_is_filtered_and_does_not_trigger() {
+    let (mut e, b, p, n, _) = entry_recovery_setup(false).await;
+    // n is 2026-11-05 16:00:05 UTC.
+    // Construct bars where 14:00 and 15:00 have no breakout (flat around 99.0).
+    // Append a forming bar at 16:00 (which only closes at 17:00 UTC) with a breakout price.
+    let mut bars = entry_clock_bars("AMD", n.date_naive(), 14, 15, 0); // dir=0: flat/no breakout
+    bars.push(Bar {
+        symbol: "AMD".into(),
+        timestamp: n.date_naive().and_hms_opt(16, 0, 0).unwrap().and_utc(),
+        open: 101.0,
+        high: 103.05,
+        low: 100.95,
+        close: 103.0, // breakout long
+        volume: 1000.0,
+    });
+    // With Batch 3 anti-lookahead filter, the 16:00 bar is dropped because 16:00 + 1h = 17:00 > n + 5s.
+    entry_recovery_eval(&mut e, n, bars).await;
+    // Assert no order was placed based on the forming bar
+    assert!(
+        b.inner.placed_orders.lock().unwrap().is_empty(),
+        "Forming bar must be filtered out and never trigger an entry order"
+    );
+    entry_recovery_cleanup(e, p);
+}
+
+#[tokio::test]
+async fn entry_recovery_orphan_key_without_anchor_auto_cleaned_by_reconcile_and_allows_trading() {
+    let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
+    // Inject orphan entry_time key for GHOST symbol with no anchor/snapshot
+    set_shadow_str(&e.conn, &k_entry_time("GHOST"), "2026-10-01 12:00:00").unwrap();
+
+    // Run reconciliation - discover_external_closes will detect orphan residual,
+    // clear position keys, isolate GHOST to incomplete_symbols, and unlock the account.
+    e.reconcile_external_closes(&[], n).await.unwrap();
+
+    // Verify orphan key is cleaned from shadow_state
+    let ghost_key_exists: bool = e
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM shadow_state WHERE key=?1",
+            rusqlite::params![k_entry_time("GHOST")],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap()
+        > 0;
+    assert!(!ghost_key_exists, "Orphan key must be auto-cleaned");
+    assert!(
+        e.incomplete_symbols.contains("GHOST"),
+        "GHOST should be isolated to incomplete_symbols"
+    );
+
+    // Now evaluate AMD - account must NOT be globally blocked, AMD order placed!
+    entry_recovery_eval(&mut e, n, bars).await;
+    assert!(
+        !b.inner.placed_orders.lock().unwrap().is_empty(),
+        "AMD should place order; orphan GHOST residual must not block entire account"
+    );
+    entry_recovery_cleanup(e, p);
+}

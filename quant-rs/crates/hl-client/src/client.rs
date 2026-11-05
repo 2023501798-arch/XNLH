@@ -1813,66 +1813,12 @@ impl HlClient {
             .await
             .map_err(|e| anyhow!("Failed to deserialize candles: {}", e))?;
 
-        let iv_ms: i64 = match interval {
-            "1m" => 60_000,
-            "5m" => 300_000,
-            "15m" => 900_000,
-            "1h" => 3_600_000,
-            "4h" => 14_400_000,
-            "1d" => 86_400_000,
-            _ => 3_600_000,
-        };
-
-        let mut bars = Vec::with_capacity(raw_candles.len());
-        for c in raw_candles {
-            // Forming bar 剔除 (T-49 / T-74): 未闭合 K 线不入库, 保证与回测口径 100% 同源
-            if c.t + iv_ms > end_time_ms {
-                continue;
-            }
-
-            let ts = Utc
-                .timestamp_millis_opt(c.t)
-                .single()
-                .unwrap_or_else(Utc::now);
-            let open = c.o.parse::<f64>().unwrap_or(0.0);
-            let high = c.h.parse::<f64>().unwrap_or(0.0);
-            let low = c.l.parse::<f64>().unwrap_or(0.0);
-            let close = c.c.parse::<f64>().unwrap_or(0.0);
-            let volume = c.v.parse::<f64>().unwrap_or(0.0);
-
-            // OHLC sanity 校验 — 口径与 xnlh-ops refresh (refresh.rs) 及 Python
-            // FeedWatcher.fetch_candles 一致。此前此处只做 parse().unwrap_or(0.0),
-            // 脏响应会产出 0 价 bar 直接写进 alpha_os.db, 而 refresh 链路有完整校验,
-            // 同一条数据链上两处口径不一致。
-            if !open.is_finite()
-                || !high.is_finite()
-                || !low.is_finite()
-                || !close.is_finite()
-                || !volume.is_finite()
-            {
-                continue;
-            }
-            if open <= 0.0 || high <= 0.0 || low <= 0.0 || close <= 0.0 || volume < 0.0 {
-                continue;
-            }
-            let min_oc = open.min(close);
-            let max_oc = open.max(close);
-            if low > min_oc || high < max_oc || high < low {
-                continue;
-            }
-
-            bars.push(Bar {
-                symbol: symbol.as_str().to_string(),
-                timestamp: ts,
-                open,
-                high,
-                low,
-                close,
-                volume,
-            });
-        }
-
-        Ok(bars)
+        Ok(parse_and_sort_raw_candles(
+            symbol,
+            interval,
+            end_time_ms,
+            raw_candles,
+        ))
     }
 
     pub async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
@@ -3013,9 +2959,137 @@ pub fn parse_order_status_response(
     parse_order_status_and_fills(raw, &[], expected_symbol, "", None)
 }
 
+fn parse_and_sort_raw_candles(
+    symbol: &Symbol,
+    interval: &str,
+    end_time_ms: i64,
+    raw_candles: Vec<HlCandleRaw>,
+) -> Vec<Bar> {
+    let iv_ms: i64 = match interval {
+        "1m" => 60_000,
+        "5m" => 300_000,
+        "15m" => 900_000,
+        "1h" => 3_600_000,
+        "4h" => 14_400_000,
+        "1d" => 86_400_000,
+        _ => 3_600_000,
+    };
+
+    let mut bars = Vec::with_capacity(raw_candles.len());
+    for c in raw_candles {
+        // Forming bar 剔除 (T-49 / T-74): 未闭合 K 线不入库, 保证与回测口径 100% 同源
+        if c.t + iv_ms > end_time_ms {
+            continue;
+        }
+
+        let ts = Utc
+            .timestamp_millis_opt(c.t)
+            .single()
+            .unwrap_or_else(Utc::now);
+        let open = c.o.parse::<f64>().unwrap_or(0.0);
+        let high = c.h.parse::<f64>().unwrap_or(0.0);
+        let low = c.l.parse::<f64>().unwrap_or(0.0);
+        let close = c.c.parse::<f64>().unwrap_or(0.0);
+        let volume = c.v.parse::<f64>().unwrap_or(0.0);
+
+        // OHLC sanity 校验 — 口径与 xnlh-ops refresh (refresh.rs) 及 Python
+        // FeedWatcher.fetch_candles 一致。
+        if !open.is_finite()
+            || !high.is_finite()
+            || !low.is_finite()
+            || !close.is_finite()
+            || !volume.is_finite()
+        {
+            continue;
+        }
+        if open <= 0.0 || high <= 0.0 || low <= 0.0 || close <= 0.0 || volume < 0.0 {
+            continue;
+        }
+        let min_oc = open.min(close);
+        let max_oc = open.max(close);
+        if low > min_oc || high < max_oc || high < low {
+            continue;
+        }
+
+        bars.push(Bar {
+            symbol: symbol.as_str().to_string(),
+            timestamp: ts,
+            open,
+            high,
+            low,
+            close,
+            volume,
+        });
+    }
+
+    // T-FIX-B09: 按时间戳递增排序并去重 (保留相同时间戳的最后一条记录)
+    // 保证 REST 响应乱序或重放旧 bar 时下游时序完全确定
+    bars.sort_by_key(|b| b.timestamp);
+    let mut deduped: Vec<Bar> = Vec::with_capacity(bars.len());
+    for b in bars {
+        if let Some(last) = deduped.last_mut() {
+            if last.timestamp == b.timestamp {
+                *last = b;
+                continue;
+            }
+        }
+        deduped.push(b);
+    }
+
+    deduped
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_and_sort_raw_candles_disorder_and_dedup() {
+        let sym = Symbol::new("AMD");
+        let raw = vec![
+            HlCandleRaw {
+                t: 1700003600000, // 2nd hour
+                o: "100.0".into(),
+                c: "105.0".into(),
+                h: "106.0".into(),
+                l: "99.0".into(),
+                v: "1000.0".into(),
+            },
+            HlCandleRaw {
+                t: 1700000000000, // 1st hour
+                o: "95.0".into(),
+                c: "100.0".into(),
+                h: "101.0".into(),
+                l: "94.0".into(),
+                v: "800.0".into(),
+            },
+            HlCandleRaw {
+                t: 1700003600000, // duplicate 2nd hour (updated close)
+                o: "100.0".into(),
+                c: "107.0".into(),
+                h: "108.0".into(),
+                l: "99.0".into(),
+                v: "1200.0".into(),
+            },
+            HlCandleRaw {
+                t: 1700007200000, // 3rd hour - forming bar (beyond end_time_ms)
+                o: "107.0".into(),
+                c: "108.0".into(),
+                h: "109.0".into(),
+                l: "106.0".into(),
+                v: "500.0".into(),
+            },
+        ];
+
+        let end_time_ms = 1700007200000; // 3rd hour start, so 3rd hour hasn't closed yet
+        let bars = parse_and_sort_raw_candles(&sym, "1h", end_time_ms, raw);
+
+        assert_eq!(bars.len(), 2, "Forming bar dropped and duplicate deduped");
+        assert_eq!(bars[0].timestamp.timestamp_millis(), 1700000000000);
+        assert_eq!(bars[0].close, 100.0);
+        assert_eq!(bars[1].timestamp.timestamp_millis(), 1700003600000);
+        assert_eq!(bars[1].close, 107.0, "Duplicate kept latest update");
+    }
 
     /// T-OBS-21 (2026-10-06 复核补充): 短路阈值的不变量 — 对应验收 ①。
     ///

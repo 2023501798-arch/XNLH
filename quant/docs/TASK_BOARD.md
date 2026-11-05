@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-FIX-20261105-DATA-CLOCK · agy · in_progress：批次 3 表下核心（数据与时钟防漏单、行情乱序防御、换池过渡加固）以及全局未决拦截的两类规则拆分（真实风险未知全停加告警，已结算审计尾巴自动清理只停单标的）；基于 origin/main@cd59c13 独立推进。
+- T-FIX-20261105-DATA-CLOCK · agy · full_gate_passed_13_of_13_pending_user_merge：批次 3 表下核心（数据与时钟防漏单、行情乱序与去重防御、未闭合 forming bar 截断）以及全局未决拦截的底层规则拆分（真实未知风险保持全局熔断防御，无 anchor 孤立审计残存自动清理并不再死锁全账户）。Rust 371 项单测全过，hl-client 117 项全过，全量门禁 13/13 通过（808 通过 / 6 跳过）；基于 origin/main@cd59c13 独立完成候选。
 
 - T-FIX-20261105-STORAGE-BG · queued：批次 4 存储与后台（SQLite 多连接锁竞争防御、WAL 自动检查点、写失败退避重试、后台任务死掉自愈检测）。
 
