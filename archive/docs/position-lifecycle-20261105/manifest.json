@@ -1,0 +1,252 @@
+{
+  "schema": 1,
+  "maintainer": "codex",
+  "source_commit": "e6ab9a71abeb80bc80c376d09693318cd6a012dc",
+  "status": "audit_complete_six_findings_reproduced_not_fixed",
+  "production_access": false,
+  "business_source_unchanged": true,
+  "source_sha256": {
+    "quant-rs/bins/xnlh-real/src/engine.rs": "601c83844973849d425826dcb252406af19791211e113671a7a3f915d39484d5",
+    "quant-rs/bins/xnlh-real/src/breaker.rs": "97b6ee4bb6bf39bb6a3e03f0d05dfa3c365fab1a1fcc78e11551b9fc73a8653e",
+    "quant-rs/bins/xnlh-real/src/main.rs": "0da1758824c1059104083b63110adaa3c23fc8c3c9ba435692e496b17337b26a",
+    "quant-rs/bins/xnlh-real/src/db.rs": "f816f24fbe7820e7c4be6b4c4dc412d3edfd266a16e1f9d8cd9b7cfd74e40bd3",
+    "quant-rs/bins/xnlh-real/src/position_protection_tests.rs": "efd1c21228fe0c34457bb3a1e259f4d67e194ac2ce12a37e9f191d8b8b77d972",
+    "quant-rs/bins/xnlh-real/src/external_close_evidence_tests.rs": "a3081b8e195b71f4023769e286455eea77a4b22745646accbd34300ebb22d658",
+    "quant-rs/bins/xnlh-real/src/open_lifecycle_audit_tests.rs": "c40802a41fd659b356836365253a96129637b4030e6413004ba57894d21666e9"
+  },
+  "deployed_source_fragment_comparison": {
+    "evaluate_exits": {
+      "matches_deployed_source_2d190a6": true,
+      "candidate_sha256": "1476d3de05607a9310cdb9d7ddcaa64669425832cd81109f1d0ebab7722ae2ea"
+    },
+    "arm_exchange_sl": {
+      "matches_deployed_source_2d190a6": true,
+      "candidate_sha256": "7445e76721d234ee4dcf586e3a67c47850e59acd8adc25966abd9ed95e5e412a"
+    },
+    "reconcile_inflight_sls": {
+      "matches_deployed_source_2d190a6": true,
+      "candidate_sha256": "9ce59ff3c6eafd6118175795629b23cd812c9bf2f3d6c07d2ddda12e953572be"
+    },
+    "external_reduction": {
+      "matches_deployed_source_2d190a6": true,
+      "candidate_sha256": "20b7ba1ff71a4f19f8b1e612a6780eaa3d17b75f9858ad6079bbf4c92f2245c1"
+    }
+  },
+  "breaker_matches_deployed_source_2d190a6": true,
+  "probe_receipt": "archive/docs/position-lifecycle-20261105/receipt.json",
+  "logs": {
+    "packages-audit.log": {
+      "path": "archive/docs/position-lifecycle-20261105/packages-audit.log.gz",
+      "raw_sha256": "f75b870e07f02c4e32637bde354d12cb6fa59229e37488087e35a45b2b11bffb",
+      "bytes": 387201
+    },
+    "probes-v1.log": {
+      "path": "archive/docs/position-lifecycle-20261105/probes-v1.log.gz",
+      "raw_sha256": "9ee49f8b7dbec54a268f26d0e48397cddf953d129ea6c76dc3f3b2c9d1373ed6",
+      "bytes": 9819
+    },
+    "probes-v2.log": {
+      "path": "archive/docs/position-lifecycle-20261105/probes-v2.log.gz",
+      "raw_sha256": "fe6344e4f5cefcf01b564d13893eb8bb46421910929f85697eadad56fbb2ebc7",
+      "bytes": 12123
+    },
+    "final-probes.log": {
+      "path": "archive/docs/position-lifecycle-20261105/final-probes.log.gz",
+      "raw_sha256": "f407e94f7379cb4592283a0d69d917c1a0c8b4495066b92b69c57c1fdd5eccaa",
+      "bytes": 13766
+    },
+    "runner-failed.log": {
+      "path": "archive/docs/position-lifecycle-20261105/runner-failed.log.gz",
+      "raw_sha256": "f04ffdde5d884ef5e58025d21c117dabc01079d0203eb7e1651981b161f9c822",
+      "bytes": 1185
+    }
+  },
+  "observations": [
+    {
+      "name": "normal_exit",
+      "value": {
+        "filled": "1",
+        "loss_streak": 1,
+        "remaining": 0.0,
+        "trades": 1
+      }
+    },
+    {
+      "name": "normal_exit",
+      "value": {
+        "filled": "0.4",
+        "loss_streak": 1,
+        "remaining": 0.6,
+        "trades": 1
+      }
+    },
+    {
+      "name": "lost_trade_after_write_failure",
+      "value": {
+        "entry_anchor": false,
+        "later_reconcile_recovers": false,
+        "loss_streak": 1,
+        "pending_close": 0,
+        "trades": 0
+      }
+    },
+    {
+      "name": "reduce_only_flat_unbooked",
+      "value": {
+        "entry_anchor": false,
+        "later_reconcile_recovers": false,
+        "loss_streak": 0,
+        "pending_close": 0,
+        "trades": 0
+      }
+    },
+    {
+      "name": "dirty_exit_ack",
+      "value": {
+        "case": "overfill",
+        "recorded_price": 95.0,
+        "recorded_qty": 2.0,
+        "reply_cloid_matches": true,
+        "reply_symbol": "ETH",
+        "requested_qty": 1,
+        "trades": 1
+      }
+    },
+    {
+      "name": "dirty_exit_ack",
+      "value": {
+        "case": "wrong_symbol",
+        "recorded_price": 95.0,
+        "recorded_qty": 1.0,
+        "reply_cloid_matches": true,
+        "reply_symbol": "BTC",
+        "requested_qty": 1,
+        "trades": 1
+      }
+    },
+    {
+      "name": "dirty_exit_ack",
+      "value": {
+        "case": "invalid_price",
+        "recorded_price": 95.0,
+        "recorded_qty": 1.0,
+        "reply_cloid_matches": true,
+        "reply_symbol": "ETH",
+        "requested_qty": 1,
+        "trades": 1
+      }
+    },
+    {
+      "name": "false_sl_armed",
+      "value": {
+        "marked_live": true,
+        "old_cancelled": true,
+        "reply": "Success",
+        "reply_cloid_matches": true,
+        "soft_stop_orders": 0
+      }
+    },
+    {
+      "name": "false_sl_armed",
+      "value": {
+        "marked_live": true,
+        "old_cancelled": true,
+        "reply": "WaitingForFill",
+        "reply_cloid_matches": true,
+        "soft_stop_orders": 0
+      }
+    },
+    {
+      "name": "false_sl_armed",
+      "value": {
+        "marked_live": true,
+        "old_cancelled": true,
+        "reply": "Filled { oid: 7, avg_px: \"97\", total_sz: \"1\" }",
+        "reply_cloid_matches": true,
+        "soft_stop_orders": 0
+      }
+    },
+    {
+      "name": "inflight_sl_missing_view",
+      "value": {
+        "identity_retained": false,
+        "known_cancelled": false,
+        "terminal_order_query": false
+      }
+    },
+    {
+      "name": "unknown_and_degraded_preserved",
+      "value": {
+        "cached_positions": 1,
+        "cancelled_sls": 0,
+        "entry_anchor": true,
+        "trades": 0
+      }
+    },
+    {
+      "name": "history_blocks_exit",
+      "value": {
+        "blocking_scope": "same exit/protection cycle",
+        "exit_orders_after_history_released": 1,
+        "exit_orders_while_history_held": 0,
+        "hold_ms_lower_bound": 50
+      }
+    },
+    {
+      "name": "corrupt_risk_restart",
+      "value": {
+        "entry_allowed": true,
+        "field": "kill_switch_stopped",
+        "loaded_losses": 0,
+        "loaded_state": "Normal",
+        "raw": "corrupt"
+      }
+    },
+    {
+      "name": "corrupt_risk_restart",
+      "value": {
+        "entry_allowed": true,
+        "field": "kill_switch_stopped",
+        "loaded_losses": 0,
+        "loaded_state": "Normal",
+        "raw": "2"
+      }
+    },
+    {
+      "name": "corrupt_risk_restart",
+      "value": {
+        "entry_allowed": true,
+        "field": "consecutive_losses",
+        "loaded_losses": 0,
+        "loaded_state": "Normal",
+        "raw": "corrupt"
+      }
+    }
+  ],
+  "coverage": [
+    "normal full/partial close",
+    "trade write failure then reconciliation",
+    "reduce-only flat race cleanup",
+    "dirty fill values",
+    "non-resting SL acknowledgements and local suppression",
+    "missing inflight SL absence policy",
+    "unknown/degraded retention",
+    "history await blocks exits",
+    "corrupt risk values at startup",
+    "existing xnlh-real full suite 364 tests plus 9 audit tests in private source snapshot: 373 passed"
+  ],
+  "limitations": [
+    "No live incidents or occurrence rates established",
+    "Broker boundary mocked; existing real SDK parser followed statically",
+    "Missing SL identity observation is a policy boundary, not an established live incident",
+    "Probe assertions document bad current behavior; exit zero is not system acceptance"
+  ],
+  "preserved_probe_versions": {
+    "packages-audit.log": "probes-package-run.rs",
+    "final-probes.log": "probes.rs"
+  },
+  "failed_run_notes": [
+    "probes-v1.log: probe SQL used payload instead of event_log.data; helper SQL failed",
+    "runner-failed.log: wrapper replaced literal backslash-n in private snapshot; compile failed before probes; fixed to add exactly one include; business checkout unchanged"
+  ]
+}

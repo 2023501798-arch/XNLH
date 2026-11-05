@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "source_commit": "e6ab9a71abeb80bc80c376d09693318cd6a012dc",
+  "original_engine_sha256": "601c83844973849d425826dcb252406af19791211e113671a7a3f915d39484d5",
+  "probe_sha256": "d43b77ad36642b6132925f61527a9c5b6847610946612357c9ff40b538ddc563",
+  "runner_sha256": "178d1cf837cf91eb1228505a63fce2ea174ea28b2d7daf64803bfe974bf21a6a",
+  "argv": [
+    "/home/man_shan_ji/.cargo/bin/cargo",
+    "test",
+    "--locked",
+    "--offline",
+    "-p",
+    "xnlh-real",
+    "lifecycle_audit_",
+    "--",
+    "--nocapture",
+    "--test-threads=1"
+  ],
+  "proc_returncode": 0,
+  "elapsed_s": 17.234061521,
+  "log_sha256": "f407e94f7379cb4592283a0d69d917c1a0c8b4495066b92b69c57c1fdd5eccaa",
+  "meaning": "Assertions reproduce current behavior; probe success is not system safety acceptance",
+  "production_access": false,
+  "observations": [
+    {
+      "name": "normal_exit",
+      "value": {
+        "filled": "1",
+        "loss_streak": 1,
+        "remaining": 0.0,
+        "trades": 1
+      }
+    },
+    {
+      "name": "normal_exit",
+      "value": {
+        "filled": "0.4",
+        "loss_streak": 1,
+        "remaining": 0.6,
+        "trades": 1
+      }
+    },
+    {
+      "name": "lost_trade_after_write_failure",
+      "value": {
+        "entry_anchor": false,
+        "later_reconcile_recovers": false,
+        "loss_streak": 1,
+        "pending_close": 0,
+        "trades": 0
+      }
+    },
+    {
+      "name": "reduce_only_flat_unbooked",
+      "value": {
+        "entry_anchor": false,
+        "later_reconcile_recovers": false,
+        "loss_streak": 0,
+        "pending_close": 0,
+        "trades": 0
+      }
+    },
+    {
+      "name": "dirty_exit_ack",
+      "value": {
+        "case": "overfill",
+        "recorded_price": 95.0,
+        "recorded_qty": 2.0,
+        "reply_cloid_matches": true,
+        "reply_symbol": "ETH",
+        "requested_qty": 1,
+        "trades": 1
+      }
+    },
+    {
+      "name": "dirty_exit_ack",
+      "value": {
+        "case": "wrong_symbol",
+        "recorded_price": 95.0,
+        "recorded_qty": 1.0,
+        "reply_cloid_matches": true,
+        "reply_symbol": "BTC",
+        "requested_qty": 1,
+        "trades": 1
+      }
+    },
+    {
+      "name": "dirty_exit_ack",
+      "value": {
+        "case": "invalid_price",
+        "recorded_price": 95.0,
+        "recorded_qty": 1.0,
+        "reply_cloid_matches": true,
+        "reply_symbol": "ETH",
+        "requested_qty": 1,
+        "trades": 1
+      }
+    },
+    {
+      "name": "false_sl_armed",
+      "value": {
+        "marked_live": true,
+        "old_cancelled": true,
+        "reply": "Success",
+        "reply_cloid_matches": true,
+        "soft_stop_orders": 0
+      }
+    },
+    {
+      "name": "false_sl_armed",
+      "value": {
+        "marked_live": true,
+        "old_cancelled": true,
+        "reply": "WaitingForFill",
+        "reply_cloid_matches": true,
+        "soft_stop_orders": 0
+      }
+    },
+    {
+      "name": "false_sl_armed",
+      "value": {
+        "marked_live": true,
+        "old_cancelled": true,
+        "reply": "Filled { oid: 7, avg_px: \"97\", total_sz: \"1\" }",
+        "reply_cloid_matches": true,
+        "soft_stop_orders": 0
+      }
+    },
+    {
+      "name": "inflight_sl_missing_view",
+      "value": {
+        "identity_retained": false,
+        "known_cancelled": false,
+        "terminal_order_query": false
+      }
+    },
+    {
+      "name": "unknown_and_degraded_preserved",
+      "value": {
+        "cached_positions": 1,
+        "cancelled_sls": 0,
+        "entry_anchor": true,
+        "trades": 0
+      }
+    },
+    {
+      "name": "history_blocks_exit",
+      "value": {
+        "blocking_scope": "same exit/protection cycle",
+        "exit_orders_after_history_released": 1,
+        "exit_orders_while_history_held": 0,
+        "hold_ms_lower_bound": 50
+      }
+    },
+    {
+      "name": "corrupt_risk_restart",
+      "value": {
+        "entry_allowed": true,
+        "field": "kill_switch_stopped",
+        "loaded_losses": 0,
+        "loaded_state": "Normal",
+        "raw": "corrupt"
+      }
+    },
+    {
+      "name": "corrupt_risk_restart",
+      "value": {
+        "entry_allowed": true,
+        "field": "kill_switch_stopped",
+        "loaded_losses": 0,
+        "loaded_state": "Normal",
+        "raw": "2"
+      }
+    },
+    {
+      "name": "corrupt_risk_restart",
+      "value": {
+        "entry_allowed": true,
+        "field": "consecutive_losses",
+        "loaded_losses": 0,
+        "loaded_state": "Normal",
+        "raw": "corrupt"
+      }
+    }
+  ]
+}

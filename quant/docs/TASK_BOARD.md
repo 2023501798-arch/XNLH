@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-AUD-20261105-POSITION-LIFECYCLE · codex · audit_complete_six_findings_pending_fix：9个真实入口离线探针/16条观测，复现平仓落库失败丢恢复锚点、reduce-only空仓清理漏补账、异常成交回包、SL假武装、坏风险状态重启默认正常、历史对账阻塞退出6项；另保留1条挂单缺席政策边界不升级事故。私有快照364+9回归373通过；业务源码零改动，未合入/生产/部署。[证据与集中修复范围](../../archive/docs/POSITION_LIFECYCLE_AUDIT_CODEX_20261105.md)。
+
 - T-FIX-20261105-ENTRY-RECOVERY · codex · full_gate_passed_13_of_13_pending_user_merge：第一批B01–B09已实现候选：元数据/SDK同源恢复、有限时窗重试、未发出与发送未知区分、精确意图清理及逐标的阻断留痕；D01/D03保持。Rust整包与恢复/HTTP用例通过；业务dc8b7de完整13/13、806通过/6跳过、父子退出码0，受测前后干净；未合入、未连接生产、未部署。[本批修复与边界](../../archive/docs/ENTRY_RECOVERY_FIX_CODEX_20261105.md)。
 
 - T-AUD-20261105-SYSTEM · codex · inventory_started_plan_recorded：保留ENTRY-BLOCKERS九项与原始证据，建立14域源码入口/数据/状态核查清单；入口清点后按6个工作包处理开仓、保护对账、行情选股、存储后台、面板告警、联合演练。已核实服务/权益心跳不表达完整开仓就绪的跨层缺口；不重复新增缺陷数。尚未完成全系统行为验证，未改业务、未连生产。[总计划与批次](../../archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md)。
