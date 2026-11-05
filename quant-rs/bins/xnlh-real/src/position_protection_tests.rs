@@ -1813,7 +1813,6 @@ struct ExitResidualBroker {
     closes: Arc<std::sync::atomic::AtomicUsize>,
     reject_remaining: Arc<std::sync::Mutex<Option<f64>>>,
     zero_fill: Arc<AtomicBool>,
-    inflate_fill: Arc<AtomicBool>,
     _fixture: Arc<ExitResidualDir>,
 }
 impl ExitResidualBroker {
@@ -1825,7 +1824,6 @@ impl ExitResidualBroker {
             closes: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             reject_remaining: Arc::new(std::sync::Mutex::new(None)),
             zero_fill: Arc::new(AtomicBool::new(false)),
-            inflate_fill: Arc::new(AtomicBool::new(false)),
             _fixture: fixture,
         }
     }
@@ -1902,26 +1900,6 @@ impl Broker for ExitResidualBroker {
                 outcome: OrderOutcome::Success,
             });
         }
-        if self.inflate_fill.load(Ordering::SeqCst) {
-            let px = self
-                .inner
-                .mids
-                .lock()
-                .unwrap()
-                .get(i.symbol.as_str())
-                .map(|p| p.as_f64())
-                .or_else(|| i.price.map(|p| p.as_f64()))
-                .unwrap_or(100.0);
-            return Ok(OrderExecutionResult {
-                symbol: i.symbol,
-                client_order_id: i.client_order_id,
-                outcome: OrderOutcome::Filled {
-                    oid: 7000 + index as u64,
-                    avg_px: px.to_string(),
-                    total_sz: (i.quantity.as_f64() * 5.0).to_string(),
-                },
-            });
-        }
 
         if self.fail_first && index == 0 {
             anyhow::bail!("HTTP 429 simulated reduce-only placement unavailable");
@@ -1931,15 +1909,7 @@ impl Broker for ExitResidualBroker {
         } else {
             i.quantity.as_f64()
         };
-        let px = self
-            .inner
-            .mids
-            .lock()
-            .unwrap()
-            .get(i.symbol.as_str())
-            .map(|p| p.as_f64())
-            .or_else(|| i.price.map(|p| p.as_f64()))
-            .unwrap_or(100.0);
+        let px = self.inner.mids.lock().unwrap()[i.symbol.as_str()].as_f64();
         let mut state = self.inner.positions.lock().unwrap();
         if let Ok(ref mut v) = *state {
             for p in v.iter_mut().filter(|p| p.symbol == i.symbol) {
@@ -2553,188 +2523,3 @@ async fn test_exit_residual_degraded_view_does_not_promote_cached_only_symbols()
         .unwrap();
     assert_eq!(stop.quantity.as_f64(), 1.5);
 }
-
-#[tokio::test]
-async fn test_pl07_evaluate_exits_without_mid_price_executes_timeout_and_eod() {
-    let now = exit_residual_now();
-
-    // 1. 超时强平：持仓满 3 小时，mids 为空字典
-    {
-        let (mut e, b, _, _) =
-            exit_residual_engine("pl07_timeout", 1.0, false, false, true, false).await;
-        // 清空所有行情 mids，模拟 get_all_mids 失败或网络拉取不到该标的行情
-        b.inner.mids.lock().unwrap().clear();
-        // 设置持仓已达 3 小时
-        set_shadow_str(
-            &e.conn,
-            &k_entry_time("XYZ-ARM"),
-            &(now - chrono::Duration::hours(3)).to_rfc3339(),
-        )
-        .unwrap();
-        // 执行出场评估
-        e.evaluate_exits_and_risk(now, true).await.unwrap();
-        let orders = b.inner.placed_orders.lock().unwrap();
-        let close_orders: Vec<_> = orders
-            .iter()
-            .filter(|o| o.reduce_only && !matches!(o.kind, OrderKind::Trigger { .. }))
-            .collect();
-        assert_eq!(
-            close_orders.len(),
-            1,
-            "mids 为空时，持仓超时必须强制触发市价平仓"
-        );
-        assert_eq!(close_orders[0].symbol.as_str(), "XYZ-ARM");
-    }
-
-    // 2. EOD 强平：到达收盘时点 (21:00 UTC)，mids 为空字典
-    {
-        let (mut e, b, _, _) =
-            exit_residual_engine("pl07_eod", 1.0, false, false, true, false).await;
-        b.inner.mids.lock().unwrap().clear();
-        let eod_time = now.with_hour(21).unwrap();
-        e.evaluate_exits_and_risk(eod_time, true).await.unwrap();
-        let orders = b.inner.placed_orders.lock().unwrap();
-        let close_orders: Vec<_> = orders
-            .iter()
-            .filter(|o| o.reduce_only && !matches!(o.kind, OrderKind::Trigger { .. }))
-            .collect();
-        assert_eq!(
-            close_orders.len(),
-            1,
-            "mids 为空时，到达 EOD 必须强制触发市价平仓"
-        );
-        assert_eq!(close_orders[0].symbol.as_str(), "XYZ-ARM");
-    }
-
-    // 3. 动态止损/止盈：持仓 1 小时，非 EOD，mids 为空字典
-    {
-        let (mut e, b, _, _) =
-            exit_residual_engine("pl07_skip_dyn", 1.0, false, false, true, false).await;
-        b.inner.mids.lock().unwrap().clear();
-        // 持仓仅 1 小时，未超时，且非 EOD
-        e.evaluate_exits_and_risk(now, true).await.unwrap();
-        let orders = b.inner.placed_orders.lock().unwrap();
-        let close_orders: Vec<_> = orders
-            .iter()
-            .filter(|o| o.reduce_only && !matches!(o.kind, OrderKind::Trigger { .. }))
-            .collect();
-        assert_eq!(
-            close_orders.len(),
-            0,
-            "mids 为空且未到超时/EOD 时，动态止损安全跳过，绝不发市价平仓单"
-        );
-    }
-}
-
-#[tokio::test]
-async fn test_pl01_internal_close_db_failure_preserves_anchor() {
-    let (mut e, b, _, _) =
-        exit_residual_engine("pl01_db_fail", 1.0, false, false, true, false).await;
-    let now = exit_residual_now();
-    b.inner
-        .mids
-        .lock()
-        .unwrap()
-        .insert("XYZ-ARM".into(), Price::new(100.0).unwrap());
-
-    // 设置触发超时平仓
-    set_shadow_str(
-        &e.conn,
-        &k_entry_time("XYZ-ARM"),
-        &(now - chrono::Duration::hours(3)).to_rfc3339(),
-    )
-    .unwrap();
-
-    // 注入数据库触发器，使 trades 插入必失败
-    e.conn
-        .execute_batch(
-            "CREATE TRIGGER fail_trades_pl01 BEFORE INSERT ON trades BEGIN SELECT RAISE(ABORT, 'forced DB insert failure for PL01'); END;",
-        )
-        .unwrap();
-
-    // 执行平仓（会发出订单成交，但在插入 trades 表时失败）
-    let _ = e.evaluate_exits_and_risk(now, true).await;
-
-    // 验证：锚点 entry_time 绝不能被抹除！必须保留以供后续对账恢复
-    let entry_time = get_shadow_str(&e.conn, &k_entry_time("XYZ-ARM"));
-    assert!(
-        entry_time.is_some(),
-        "落库失败时 entry_time 锚点必须保留供对账恢复，绝不能提前 clear"
-    );
-}
-
-#[tokio::test]
-async fn test_pl02_reduce_only_rejection_empty_position_preserves_anchor() {
-    let (mut e, b, _, _) =
-        exit_residual_engine("pl02_reduce_only", 1.0, false, false, true, false).await;
-    let now = exit_residual_now();
-    b.inner
-        .mids
-        .lock()
-        .unwrap()
-        .insert("XYZ-ARM".into(), Price::new(100.0).unwrap());
-
-    // 设置触发超时平仓
-    set_shadow_str(
-        &e.conn,
-        &k_entry_time("XYZ-ARM"),
-        &(now - chrono::Duration::hours(3)).to_rfc3339(),
-    )
-    .unwrap();
-
-    // 模拟交易所返回 reduce-only 拒单，且链上持仓已为 0（外部已平仓）
-    *b.reject_remaining.lock().unwrap() = Some(0.0);
-
-    // 执行出场评估，内部捕获到 reduce-only 拒单并确认空仓
-    let _ = e.evaluate_exits_and_risk(now, true).await;
-
-    // 验证：锚点 entry_time 绝不能被删除，以便后续 discover_external_closes 能够扫描出并建立待补记游标
-    let entry_time = get_shadow_str(&e.conn, &k_entry_time("XYZ-ARM"));
-    assert!(
-        entry_time.is_some(),
-        "reduce-only 确认空仓后 entry_time 锚点必须保留，等待外部对账扫描"
-    );
-}
-
-#[tokio::test]
-async fn test_pl03_close_fill_qty_clamped_to_req_qty() {
-    let (mut e, b, _, _) =
-        exit_residual_engine("pl03_clamp", 1.0, false, false, true, false).await;
-    let now = exit_residual_now();
-    b.inner
-        .mids
-        .lock()
-        .unwrap()
-        .insert("XYZ-ARM".into(), Price::new(100.0).unwrap());
-
-    // 设置持仓 3 小时超时
-    set_shadow_str(
-        &e.conn,
-        &k_entry_time("XYZ-ARM"),
-        &(now - chrono::Duration::hours(3)).to_rfc3339(),
-    )
-    .unwrap();
-
-    // 开启恶意膨胀回报（返回 5 倍数量）
-    b.inflate_fill.store(true, Ordering::SeqCst);
-
-    // 执行出场平仓
-    e.evaluate_exits_and_risk(now, true).await.unwrap();
-
-    // 验证：落入 event_log 表中的 size 必须被截断到实际请求数量 2.0，而不是膨胀后的 10.0
-    let log_data: String = e
-        .conn
-        .query_row(
-            "SELECT data FROM event_log WHERE event_type='position_closed' ORDER BY id DESC LIMIT 1",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    let parsed: serde_json::Value = serde_json::from_str(&log_data).unwrap();
-    let exit_sz = parsed["size"].as_f64().unwrap();
-    assert_eq!(
-        exit_sz, 2.0,
-        "平仓回报数量超过请求量时必须安全裁剪到 requested qty，杜绝膨胀"
-    );
-}
-

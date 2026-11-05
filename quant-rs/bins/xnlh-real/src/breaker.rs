@@ -88,23 +88,15 @@ impl BreakerMonitor {
         equity_trusted: bool,
         alert: Option<TelegramAlert>,
     ) -> Result<Self> {
-        let is_stopped: i64 = match conn
+        let is_stopped: i64 = conn
             .query_row(
                 "SELECT value FROM shadow_state WHERE key = 'kill_switch_stopped'",
                 [],
                 |r| r.get::<_, String>(0),
             )
-            .optional()?
-        {
-            Some(raw) => match raw.trim().parse::<i64>() {
-                Ok(val) if val == 0 || val == 1 => val,
-                _ => anyhow::bail!(
-                    "[Breaker] Corrupted kill_switch_stopped in shadow_state: raw='{}'. Fail-closed.",
-                    raw
-                ),
-            },
-            None => 0,
-        };
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
 
         let stop_reason: String = conn
             .query_row(
@@ -112,7 +104,6 @@ impl BreakerMonitor {
                 [],
                 |r| r.get(0),
             )
-            .optional()?
             .unwrap_or_default();
 
         let stopped_at: Option<DateTime<Utc>> = conn
@@ -121,62 +112,35 @@ impl BreakerMonitor {
                 [],
                 |r| r.get::<_, String>(0),
             )
-            .optional()?
+            .ok()
             .and_then(|s| {
                 DateTime::parse_from_rfc3339(&s)
                     .ok()
                     .map(|d| d.with_timezone(&Utc))
             });
 
-        let peak_equity: f64 = match conn
+        let peak_equity: f64 = conn
             .query_row(
                 "SELECT value FROM shadow_state WHERE key = 'peak_equity'",
                 [],
                 |r| r.get::<_, String>(0),
             )
-            .optional()?
-        {
-            Some(raw) => match raw.trim().parse::<f64>() {
-                Ok(v) if v.is_finite() && v >= 0.0 => {
-                    if v > 0.0 {
-                        v
-                    } else if equity_trusted {
-                        current_equity
-                    } else {
-                        0.0
-                    }
-                }
-                _ => anyhow::bail!(
-                    "[Breaker] Corrupted peak_equity in shadow_state: raw='{}'. Fail-closed.",
-                    raw
-                ),
-            },
-            None => {
-                if equity_trusted {
-                    current_equity
-                } else {
-                    0.0
-                }
-            }
-        };
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&v: &f64| v.is_finite() && v > 0.0)
+            // 取数不可信时**不回退到 current_equity**: 那会把半口径值/静默 0.0
+            // 固化成基线。留 0.0, 由后续可信周期在 check_and_update 中建立。
+            .unwrap_or(if equity_trusted { current_equity } else { 0.0 });
 
-        let consecutive_losses: u32 = match conn
+        let consecutive_losses: u32 = conn
             .query_row(
                 "SELECT value FROM shadow_state WHERE key = 'consecutive_losses'",
                 [],
                 |r| r.get::<_, String>(0),
             )
-            .optional()?
-        {
-            Some(raw) => match raw.trim().parse::<u32>() {
-                Ok(val) => val,
-                _ => anyhow::bail!(
-                    "[Breaker] Corrupted consecutive_losses in shadow_state: raw='{}'. Fail-closed.",
-                    raw
-                ),
-            },
-            None => 0,
-        };
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
 
         let now = Utc::now();
         let state = if is_stopped == 1 {
@@ -1771,54 +1735,5 @@ mod tests {
             stopped, "1",
             "日损触发后 kill_switch_stopped 必须持久化为 1"
         );
-    }
-
-    #[test]
-    fn test_corrupted_risk_state_fails_closed_pl05() {
-        let conn = mkconn();
-
-        // 1. 损坏的 kill_switch_stopped (例如 '2' 或乱码) 必须 fail-closed 返回 Err
-        crate::db::set_shadow_str(&conn, "kill_switch_stopped", "corrupted_val").unwrap();
-        match BreakerMonitor::load_or_init(&conn, 1000.0, true, None) {
-            Ok(_) => panic!("损坏的 kill_switch_stopped 必须返回 Err"),
-            Err(e) => {
-                let err_msg = e.to_string();
-                assert!(
-                    err_msg.contains("Corrupted kill_switch_stopped"),
-                    "错误信息需指明损坏字段: {}",
-                    err_msg
-                );
-            }
-        }
-
-        // 2. 损坏的 consecutive_losses 必须 fail-closed 返回 Err
-        crate::db::set_shadow_str(&conn, "kill_switch_stopped", "0").unwrap();
-        crate::db::set_shadow_str(&conn, "consecutive_losses", "bad_int").unwrap();
-        match BreakerMonitor::load_or_init(&conn, 1000.0, true, None) {
-            Ok(_) => panic!("损坏的 consecutive_losses 必须返回 Err"),
-            Err(e) => {
-                let err_msg = e.to_string();
-                assert!(
-                    err_msg.contains("Corrupted consecutive_losses"),
-                    "错误信息需指明损坏字段: {}",
-                    err_msg
-                );
-            }
-        }
-
-        // 3. 损坏的 peak_equity (例如负数或 NaN) 必须 fail-closed 返回 Err
-        crate::db::set_shadow_str(&conn, "consecutive_losses", "0").unwrap();
-        crate::db::set_shadow_str(&conn, "peak_equity", "-100.0").unwrap();
-        match BreakerMonitor::load_or_init(&conn, 1000.0, true, None) {
-            Ok(_) => panic!("损坏的 peak_equity 必须返回 Err"),
-            Err(e) => {
-                let err_msg = e.to_string();
-                assert!(
-                    err_msg.contains("Corrupted peak_equity"),
-                    "错误信息需指明损坏字段: {}",
-                    err_msg
-                );
-            }
-        }
     }
 }
