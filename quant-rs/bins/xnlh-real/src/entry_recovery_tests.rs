@@ -185,35 +185,24 @@ async fn entry_recovery_01_normal_real_breakout_places() {
     entry_recovery_cleanup(e, p);
 }
 #[tokio::test]
-async fn entry_recovery_02_account_block_is_recorded_without_allowing_entry() {
+async fn entry_recovery_02_unrelated_pending_close_does_not_block_entry() {
+    // ENTRY-SCOPE: was "account block"; another symbol's pending close now pauses only it.
     let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
     set_shadow_str(&e.conn, "external_close_pending_OTHER", "{}").unwrap();
-    entry_recovery_eval(&mut e, n, bars.clone()).await;
-    assert_eq!(b.inner.placed_orders.lock().unwrap().len(), 0);
-    assert_eq!(entry_recovery_count(&e), 1);
-    e.conn
-        .execute(
-            "DELETE FROM shadow_state WHERE key='external_close_pending_OTHER'",
-            [],
-        )
-        .unwrap();
     entry_recovery_eval(&mut e, n, bars).await;
-    assert!(b
-        .inner
-        .placed_orders
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|o| !o.reduce_only));
+    assert_eq!(entry_scope_entries(&b), 1);
+    assert_eq!(entry_recovery_count(&e), 1);
+    assert!(get_shadow_str(&e.conn, "external_close_pending_OTHER").is_some());
     entry_recovery_cleanup(e, p);
 }
 #[tokio::test]
-async fn entry_recovery_03_orphan_tracking_is_visible_and_still_blocks() {
+async fn entry_recovery_03_orphan_tracking_is_kept_and_blocks_only_its_symbol() {
     let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
     set_shadow_str(&e.conn, &k_entry_time("OTHER"), "2026-10-01 12:00:00").unwrap();
     entry_recovery_eval(&mut e, n, bars).await;
     assert_eq!(entry_recovery_count(&e), 1);
-    assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+    assert_eq!(entry_scope_entries(&b), 1);
+    assert!(get_shadow_str(&e.conn, &k_entry_time("OTHER")).is_some());
     entry_recovery_cleanup(e, p);
 }
 #[tokio::test]
@@ -578,8 +567,9 @@ async fn entry_recovery_missing_input_is_not_reported_as_a_flat_model_signal() {
 }
 #[tokio::test]
 async fn entry_recovery_expiry_preserves_original_failure_and_attempt_time() {
+    // ENTRY-SCOPE: an unattributable record is still an account-level block.
     let (mut e, _b, p, n, bars) = entry_recovery_setup(false).await;
-    set_shadow_str(&e.conn, "external_close_pending_OTHER", "{}").unwrap();
+    set_shadow_str(&e.conn, "internal_exit_receipt_broken", "not-json").unwrap();
     entry_recovery_eval(&mut e, n, bars).await;
     let first: serde_json::Value =
         serde_json::from_str(&get_shadow_str(&e.conn, "entry_cycle_status").unwrap()).unwrap();
@@ -593,7 +583,7 @@ async fn entry_recovery_expiry_preserves_original_failure_and_attempt_time() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|k| k == "external_close_pending_OTHER"));
+        .any(|k| k == "internal_exit_receipt_broken"));
     entry_recovery_cleanup(e, p);
 }
 
@@ -694,7 +684,119 @@ async fn data_clock_unknown_anchor_is_preserved_not_assumed_settled() {
     e.reconcile_external_closes(&[], n).await.unwrap();
     assert!(get_shadow_str(&e.conn, &k_entry_time("GHOST")).is_some());
     assert!(pending_external_exists(&e.conn).unwrap());
+    // ENTRY-SCOPE: the GHOST anchor stays for reconciliation; AMD is not frozen by it.
     entry_recovery_eval(&mut e, n, bars).await;
-    assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+    assert_eq!(entry_scope_entries(&b), 1);
+    assert!(get_shadow_str(&e.conn, &k_entry_time("GHOST")).is_some());
+    entry_recovery_cleanup(e, p);
+}
+
+// T-FIX-20261105-ENTRY-SCOPE: unresolved evidence of one symbol blocks only that symbol.
+// 2026-11-04: an NBIS reduction quarantine froze every entry for 14h and KORU's valid
+// breakout was skipped. Account-wide stops stay reserved for account-level facts.
+fn entry_scope_entries(b: &EntryRecoveryBroker) -> usize {
+    b.inner
+        .placed_orders
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|o| !o.reduce_only)
+        .count()
+}
+fn entry_scope_signal(e: &EntryRecoveryEngine, sym: &str) -> (String, String) {
+    e.conn
+        .query_row(
+            "SELECT status, reason FROM signals WHERE symbol=?1 ORDER BY rowid DESC LIMIT 1",
+            [sym],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+}
+fn entry_scope_quarantine(e: &mut EntryRecoveryEngine, sym: &str, now: DateTime<Utc>) {
+    let cursor = ReductionCursor {
+        anchor: PendingExternalClose {
+            symbol: Symbol::new(sym),
+            entry_time: now - chrono::Duration::hours(1),
+            detected_at: now,
+            direction: -1,
+            quantity: Quantity::new(2.17).unwrap(),
+            entry_price: Price::new(100.0).unwrap(),
+            stop_reference: None,
+            last_query: None,
+            risk_streak_before: e.breaker.consecutive_losses,
+            risk_row_before: 0,
+            risk_anchor_id: None,
+        },
+        remaining: 2.17,
+        internal: vec![],
+        booked: vec![],
+        quarantined: true,
+    };
+    save_reduction(&e.conn, &cursor).unwrap();
+    e.external_reductions.insert(sym.into(), cursor);
+    e.external_closes_unknown = true;
+}
+
+#[tokio::test]
+async fn entry_scope_01_quarantined_symbol_does_not_freeze_other_breakouts() {
+    let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
+    entry_scope_quarantine(&mut e, "NBIS", n);
+    e.active_pool.push("NBIS".into());
+    entry_recovery_eval(&mut e, n, bars).await;
+    assert_eq!(entry_scope_entries(&b), 1, "AMD's valid breakout must still be placed");
+    assert!(e.entry_global_block.is_none());
+    let (status, reason) = entry_scope_signal(&e, "NBIS");
+    assert_eq!(status, "BLOCKED");
+    assert!(reason.contains("仅此标的"), "{reason}");
+    // The quarantine itself is untouched: only its blast radius changed.
+    assert!(load_reductions(&e.conn).unwrap()[0].quarantined);
+    entry_recovery_cleanup(e, p);
+}
+
+#[tokio::test]
+async fn entry_scope_02_unbooked_closes_count_as_losses() {
+    // 4 booked losses + 1 unbooked close = 5 < 6: entries continue.
+    let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
+    e.breaker.consecutive_losses = 4;
+    set_shadow_str(&e.conn, &k_entry_time("OTHER"), "2026-10-01 12:00:00").unwrap();
+    entry_recovery_eval(&mut e, n, bars.clone()).await;
+    assert_eq!(entry_scope_entries(&b), 1);
+    entry_recovery_cleanup(e, p);
+
+    // 5 booked losses + 1 unbooked close = 6: treated as the consecutive-loss limit.
+    let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
+    e.breaker.consecutive_losses = 5;
+    set_shadow_str(&e.conn, &k_entry_time("OTHER"), "2026-10-01 12:00:00").unwrap();
+    entry_recovery_eval(&mut e, n, bars.clone()).await;
+    assert_eq!(entry_scope_entries(&b), 0);
+    let reason = e.entry_global_block.clone().unwrap();
+    assert!(reason.contains("连亏"), "{reason}");
+    // Counting is a check only: nothing is persisted and the breaker is not latched.
+    assert_eq!(e.breaker.consecutive_losses, 5);
+    assert!(matches!(e.breaker.state, crate::breaker::BreakerState::Normal));
+    // Resolution as a win removes the provisional loss and entries resume.
+    e.conn
+        .execute("DELETE FROM shadow_state WHERE key=?1", [k_entry_time("OTHER")])
+        .unwrap();
+    entry_recovery_eval(&mut e, n, bars).await;
+    assert_eq!(entry_scope_entries(&b), 1);
+    entry_recovery_cleanup(e, p);
+}
+
+#[tokio::test]
+async fn entry_scope_03_unattributable_record_still_blocks_account() {
+    let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
+    set_shadow_str(&e.conn, "internal_exit_receipt_broken", "not-json").unwrap();
+    entry_recovery_eval(&mut e, n, bars.clone()).await;
+    assert_eq!(entry_scope_entries(&b), 0);
+    assert!(e.entry_global_block.is_some());
+    e.conn
+        .execute(
+            "DELETE FROM shadow_state WHERE key='internal_exit_receipt_broken'",
+            [],
+        )
+        .unwrap();
+    entry_recovery_eval(&mut e, n, bars).await;
+    assert_eq!(entry_scope_entries(&b), 1);
     entry_recovery_cleanup(e, p);
 }

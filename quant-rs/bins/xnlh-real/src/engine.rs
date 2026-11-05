@@ -21,7 +21,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 use signal_builder::{classify_session, SessionType, SignalFactor};
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -635,6 +635,15 @@ fn replay_external_risk_tail(
         };
     }
     Ok((losses, steps))
+}
+
+/// Unsettled execution evidence, attributed to symbols so it pauses only their entries.
+#[derive(Debug, Default)]
+struct UnresolvedEvidence {
+    /// Symbols whose own entries wait for reconciliation.
+    symbols: BTreeSet<String>,
+    /// Closes whose P&L has not reached the consecutive-loss counter yet.
+    unbooked: BTreeSet<String>,
 }
 
 fn pending_external_exists(conn: &Connection) -> Result<bool> {
@@ -1584,6 +1593,76 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             ExecutionEvidence::Trades(fills) => Ok(fills),
             _ => anyhow::bail!("execution history worker result type mismatch"),
         }
+    }
+
+    /// Reads durable and in-memory evidence; a record without an attributable symbol
+    /// returns Err so the caller pauses the whole account instead of guessing.
+    fn unresolved_entry_evidence(
+        &self,
+        current_positions: &[HlPosition],
+    ) -> Result<UnresolvedEvidence> {
+        // One canonical spelling on both sides, so a pause can never miss its own symbol.
+        let canonical = |sym: &str| Symbol::new(sym).as_str().to_string();
+        // Internal receipts: the risk decision is already applied in memory.
+        let mut receipts: BTreeSet<String> = self
+            .pending_internal_exits
+            .iter()
+            .map(|r| canonical(&r.trade.symbol))
+            .collect();
+        let mut unbooked: BTreeSet<String> = self
+            .pending_external_closes
+            .keys()
+            .map(|s| canonical(s))
+            .collect();
+        unbooked.extend(
+            self.external_reductions
+                .iter()
+                .filter(|(_, c)| c.pending())
+                .map(|(s, _)| canonical(s)),
+        );
+        let mut stmt = self.conn.prepare(
+            "SELECT key, value FROM shadow_state WHERE key GLOB 'external_close_pending_*' \
+             OR key GLOB 'external_reduction_*' OR key GLOB 'internal_exit_receipt_*' \
+             OR key GLOB 'entry_time_*'",
+        )?;
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let attributed = |key: &str, sym: &str| -> Result<String> {
+            let sym = canonical(sym);
+            anyhow::ensure!(!sym.is_empty(), "{} has no symbol", key);
+            Ok(sym)
+        };
+        for (key, raw) in rows {
+            if let Some(sym) = key.strip_prefix("external_close_pending_") {
+                unbooked.insert(attributed(&key, sym)?);
+            } else if let Some(sym) = key.strip_prefix("external_reduction_") {
+                // An unreadable cursor is still attributable by its key.
+                let settled = serde_json::from_str::<ReductionCursor>(&raw)
+                    .is_ok_and(|c| c.validate().is_ok() && !c.pending());
+                if !settled {
+                    unbooked.insert(attributed(&key, sym)?);
+                }
+            } else if key.starts_with("internal_exit_receipt_") {
+                let value: serde_json::Value = serde_json::from_str(&raw)
+                    .map_err(|e| anyhow::anyhow!("{} unreadable: {}", key, e))?;
+                let sym = value["trade"]["symbol"].as_str().unwrap_or_default();
+                receipts.insert(attributed(&key, sym)?);
+            } else if let Some(sym) = key.strip_prefix("entry_time_") {
+                // Tracking without a position is a close not yet booked; an order still
+                // in flight is not a close and is blocked by its own pending-fill lock.
+                let held = current_positions.iter().any(|p| p.symbol.as_str() == sym);
+                if !held && !self.in_flight_entries.contains(sym) {
+                    unbooked.insert(attributed(&key, sym)?);
+                }
+            }
+        }
+        let unbooked: BTreeSet<String> = unbooked.difference(&receipts).cloned().collect();
+        receipts.extend(unbooked.iter().cloned());
+        Ok(UnresolvedEvidence {
+            symbols: receipts,
+            unbooked,
+        })
     }
 
     fn internal_execution_pending(&self) -> Result<bool> {
@@ -2606,63 +2685,42 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         // T-FIX-20261018-OPEN01: 开仓前对账在途开仓意图，无损恢复持仓/止损/去重或释放终态
         self.reconcile_inflight_entries(now).await?;
 
-        let external_pending = match pending_external_exists(&self.conn) {
-            Ok(value) => value,
-            Err(e) => {
-                ts_eprintln!(
-                    "[Entry] Cannot verify external execution cursor: {}. Entries blocked.",
-                    e
-                );
-                true
-            }
-        };
-        // A failed cursor write must not permit entry after a crash: entry tracking
-        // remains durable until atomic confirmed booking, even if the cursor was not.
-        let unrepresented_tracking = (|| -> Result<bool> {
-            let mut statement = self
-                .conn
-                .prepare("SELECT key FROM shadow_state WHERE key GLOB 'entry_time_*'")?;
-            let rows = statement.query_map([], |r| r.get::<_, String>(0))?;
-            for key in rows {
-                let key = key?;
-                if !current_positions
-                    .iter()
-                    .any(|p| p.symbol.as_str() == &key["entry_time_".len()..])
-                {
-                    return Ok(true);
+        // T-FIX-20261105-ENTRY-SCOPE: unresolved execution evidence pauses only its own
+        // symbol. Drawdown and daily loss use exchange equity, so an unbooked close cannot
+        // hide from them; the consecutive-loss counter is the only risk input that waits
+        // for booking, covered by the provisional count below. The whole account stops
+        // only for account-level facts or records that cannot be attributed to a symbol.
+        let evidence = self.unresolved_entry_evidence(current_positions);
+        let global_block: Option<String> = if let Some(e) = self.breaker.recovery_error.as_ref() {
+            Some(format!("全账户暂停入场：风控状态待恢复：{}", e))
+        } else if self.entries_blocked_due_to_db_corruption {
+            Some("全账户暂停入场：在途订单记录损坏或扫描失败".into())
+        } else {
+            match &evidence {
+                Err(e) => Some(format!("全账户暂停入场：未结案记录无法归属到标的：{}", e)),
+                Ok(ev) if self.external_closes_unknown && ev.symbols.is_empty() => {
+                    Some("全账户暂停入场：对账报告未结案，但没有可归属到标的的记录".into())
+                }
+                Ok(ev) => {
+                    let booked = self.breaker.consecutive_losses;
+                    let unbooked = u32::try_from(ev.unbooked.len()).unwrap_or(u32::MAX);
+                    (booked.saturating_add(unbooked) >= CONSECUTIVE_LOSS_LIMIT).then(|| {
+                        format!(
+                            "全账户暂停入场：连亏按未结案平仓保守计数 {}+{} 达到上限 {}",
+                            booked, unbooked, CONSECUTIVE_LOSS_LIMIT
+                        )
+                    })
                 }
             }
-            Ok(false)
-        })()
-        .unwrap_or_else(|e| {
-            ts_eprintln!(
-                "[Entry] Cannot verify external entry tracking: {}. Entries blocked.",
-                e
-            );
-            true
-        });
-        let recovery_reason = self
-            .breaker
-            .recovery_error
-            .as_ref()
-            .map(|e| format!("全账户暂停入场：风控状态待恢复：{}", e));
-        let global_block = if let Some(reason) = recovery_reason.as_deref() {
-            Some(reason)
-        } else if !self.pending_internal_exits.is_empty() {
-            Some("全账户暂停入场：已确认退出的入账/风控回执待完成")
-        } else if self.external_closes_unknown
-            || !self.pending_external_closes.is_empty()
-            || external_pending
-            || unrepresented_tracking
-            || !self.pending_internal_exits.is_empty()
-        {
-            Some("全账户暂停入场：外部成交对账或持仓归属待核实")
-        } else if self.entries_blocked_due_to_db_corruption {
-            Some("全账户暂停入场：在途订单记录损坏或扫描失败")
-        } else {
-            None
         };
-        if let Some(reason) = global_block {
+        let unresolved_symbols = evidence.map(|ev| ev.symbols).unwrap_or_default();
+        if !unresolved_symbols.is_empty() {
+            ts_eprintln!(
+                "[Entry] Unresolved execution evidence, entries paused only for: {:?}",
+                unresolved_symbols
+            );
+        }
+        if let Some(reason) = global_block.as_deref() {
             self.entry_global_block = Some(reason.into());
             self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
             ts_eprintln!("[Entry] {}", reason);
@@ -2688,8 +2746,19 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             |reason| format!("风险状态待恢复：{}", reason),
         );
         for sym in &active_pool {
-            if let Some(reason) = global_block {
+            if let Some(reason) = global_block.as_deref() {
                 sig_records.push(self.entry_block_record(sym, now, pool_bars.get(sym), reason));
+                continue;
+            }
+            if unresolved_symbols.contains(Symbol::new(sym).as_str()) {
+                // Retried within the hour: reconciliation may settle before the window closes.
+                self.entry_cycle_outcome = EntryCycleOutcome::RetryPending;
+                sig_records.push(self.entry_block_record(
+                    sym,
+                    now,
+                    pool_bars.get(sym),
+                    "对账未完成，仅此标的暂停开仓",
+                ));
                 continue;
             }
             if self.incomplete_symbols.contains(sym) || !self.metas.contains_key(sym) {
