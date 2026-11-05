@@ -1134,7 +1134,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 self.drain_pending_sl_cancels(now, trusted_orders).await;
             }
         }
-        let mids = self.broker.get_all_mids().await.unwrap_or_default();
+        let mut mids = self.broker.get_all_mids().await.unwrap_or_default();
+        if !positions.is_empty() && mids.is_empty() {
+            // PL07: 快速重试一次获取行情，防止网络瞬断抖动导致出场评估降级
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            mids = self.broker.get_all_mids().await.unwrap_or_default();
+            if mids.is_empty() {
+                ts_eprintln!("[Exit&Risk] WARN [PL07]: All mids missing while holding positions; forced exit fallback active.");
+            }
+        }
 
         if !positions.is_empty() {
             let mut cached_open_orders = None;
@@ -1646,7 +1654,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             );
         }
 
-        let mids = self.broker.get_all_mids().await.unwrap_or_default();
+        let mut mids = self.broker.get_all_mids().await.unwrap_or_default();
+        if !positions.is_empty() && mids.is_empty() {
+            // PL07: 快速重试一次获取行情，防止网络瞬断抖动导致出场评估降级
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            mids = self.broker.get_all_mids().await.unwrap_or_default();
+            if mids.is_empty() {
+                ts_eprintln!("[Exit&Risk] WARN [PL07]: All mids missing while holding positions; forced exit fallback active.");
+            }
+        }
 
         // 5. 开仓判定与信号流水全量持久化
         self.evaluate_entries(
@@ -1674,19 +1690,33 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         self.update_cached_positions(positions, true);
         for pos in positions {
             let sym = pos.symbol.as_str();
-            let cur_px = match mids.get(sym) {
-                Some(p) => *p,
-                None => {
-                    ts_eprintln!("[Exit] No mid price found for {}. Skip exit check.", sym);
-                    continue;
-                }
-            };
-
             let entry_px = match pos.entry_price {
                 Some(p) => p,
                 None => {
                     ts_eprintln!("[Exit] Position {} has invalid entry price.", sym);
                     continue;
+                }
+            };
+
+            // 恢复真实 entry_time 并动态计算持仓小时 (兼容 event_log 恢复)
+            let (entry_time_dt, hours_held) = resolve_entry_time(&self.conn, sym, now);
+            let eod_hit = is_eod(sym, now);
+            let timeout_hit = hours_held >= MAX_HOLD_HOURS;
+
+            let cur_px = match mids.get(sym) {
+                Some(p) => *p,
+                None => {
+                    // PL07 兜底: 缺失行情时，强平逻辑（EOD 收盘清仓与 3 小时超时强平）绝不能被跳过！
+                    if eod_hit || timeout_hit {
+                        ts_eprintln!(
+                            "[Exit] WARN [PL07]: Missing mid price for {}, but forced exit due (eod={}, timeout={}). Using entry price as proxy.",
+                            sym, eod_hit, timeout_hit
+                        );
+                        entry_px
+                    } else {
+                        ts_eprintln!("[Exit] No mid price found for {}. Skip dynamic exit check.", sym);
+                        continue;
+                    }
                 }
             };
 
@@ -1705,10 +1735,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             };
             let peak_px = Price::new(peak_val).unwrap_or(entry_px);
 
-            let _ = set_shadow_float(&self.conn, &peak_key, peak_px.as_f64());
-
-            // 恢复真实 entry_time 并动态计算持仓小时 (兼容 event_log 恢复)
-            let (entry_time_dt, hours_held) = resolve_entry_time(&self.conn, sym, now);
+            if let Err(e) = set_shadow_float(&self.conn, &peak_key, peak_px.as_f64()) {
+                ts_eprintln!("[Exit] WARN: Failed to persist peak for {}: {}", sym, e);
+            }
 
             // R1 (T-75 残留): 引擎内兜底出场此前只吃 config FIXED_SL —— 而交易所触发单
             // 用的是建仓时更紧的结构止损 (sl_pct_{sym} 落库值), 两侧口径不同。
@@ -1861,7 +1890,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                     );
                                 }
                             }
-                            parse_exit_fill(&outcome.outcome, cur_px.as_f64())
+                            let (raw_filled_qty, raw_fill_px) =
+                                parse_exit_fill(&outcome.outcome, cur_px.as_f64());
+                            // PL03: 防御成交数量膨胀与虚假超额回报
+                            let clamped_qty = if raw_filled_qty > req_qty * 1.0001 {
+                                ts_eprintln!(
+                                    "[Exit] WARN [PL03]: Filled quantity {} exceeds requested {} for {}. Clamping.",
+                                    raw_filled_qty, req_qty, sym
+                                );
+                                req_qty
+                            } else {
+                                raw_filled_qty
+                            };
+                            (clamped_qty, raw_fill_px)
                         }
                         Err(e) => {
                             let err_msg = e.to_string();
@@ -1914,7 +1955,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                             self.closed_this_cycle.insert(sym.to_string());
                                             self.in_flight_entries.remove(sym);
                                             self.sl_repair_required.remove(sym);
-                                            let _ = db::clear_position_keys(&self.conn, sym);
+                                            // PL02: 空仓确认仅结束实时保护管理，绝不能提前删除 entry_time 锚点！
+                                            // 保留 entry_time 供后续 discover_external_closes 发现并补写外部平仓入账。
                                             self.cancel_exchange_sl(sym, now).await;
                                             if let Err(e) =
                                                 self.publish_cached_position_snapshot(now, mids)
@@ -2039,10 +2081,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         ts_eprintln!("[Reduction] Internal execution commit failed for {}: {}. Actual exit retained; entry anchors preserved.",sym,e);
                     }
                 } else {
-                    // E01: 数据库落库与熔断器更新异常隔离保护 (即使 DB 报错也不中断循环)
+                    // E01 / PL01: 数据库落库异常隔离保护。若插入失败，绝不标记已提交，保留锚点供后续对账重试
                     if let Err(e) = trade_rec.insert(&self.conn) {
+                        execution_committed = false;
                         ts_eprintln!(
-                            "[Exit] [E01 Warning] Failed to insert trade record for {}: {}",
+                            "[Exit] [CRITICAL] [PL01] Failed to insert trade record for {}: {}. Retaining entry anchors for recovery.",
                             sym,
                             e
                         );
