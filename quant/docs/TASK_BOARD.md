@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-FIX-20261105-ENTRY-SCOPE · claude · full_gate_passed_pending_user_core_merge：清洗第一阶段，用户交由 claude 接手，codex 第四批应用户要求停在 f3d0729。D01 改为单标的范围：外部平仓待核/减仓隔离/孤立 entry_time/内部回执只暂停所属标的；连亏按"已入账+未结案平仓数"保守判断达 6 才拦全账户（只判断不落库）；无法归属标的的记录、风控状态损坏、在途记录损坏仍拦全账户。新增 NBIS 隔离重放等 3 个场景用例（改前 2 个失败），4 个旧用例由"冻结 AMD"改为"只拦所属标的且锚点保留"。real 385 通过、clippy -D warnings 与契约 ERROR 0；固定业务 26b5b2d 完整 13/13（Python 806 通过/6 跳过，父子退出 0，受测前后干净）。此前同环境 3 次 12/13 为计时类用例超时，同环境跑基线 f3d0729 亦为 12/13（采集器 SIGINT 用例）。基于 f3d0729 而非 main（main 含被判不予验收的 ac1f0c0）；未合 main、未部署、未连生产。
+
 - T-FIX-20261105-DATA-CLOCK-REWORK · codex · full_gate_passed_pending_user_core_merge：第三批行情入口、闭合/信号/落库统一、数值时间防御与Rust人工换池提交恢复已修；生产Python选股及1460个美/韩日期一致性已核查。real382、client71及相关ops/集成与Python89通过/2跳过；固定业务7e3aeea完整13/13、Python806通过/6跳过、父子退出0且受测前后干净。agy5e3ab7f未整批采用，缺anchor不删；模型/时窗/未知风险政策不变，未合main/部署。[实现与范围](../../archive/docs/DATA_CLOCK_REWORK_CODEX_20261105.md)。
 
 - T-FIX-20261105-LIFECYCLE-REWORK · codex · full_gate_passed_pending_user_core_merge：用户要求接手；隔离候选23eb816反向撤销ac1f0c0并按PL01–06重做：退出回执与风险只记一次、真实SL状态、坏风险保留持仓管理、只读历史单任务隔离。real376通过，client/ops及clippy/契约通过；固定业务46919ce完整13/13，Python806通过/6跳过、父子退出0、受测前后干净。保留agy第三批、D01/D03/D04与行情边界；未合main、未连接生产。[实现与边界](../../archive/docs/LIFECYCLE_REWORK_CODEX_20261105.md)。
