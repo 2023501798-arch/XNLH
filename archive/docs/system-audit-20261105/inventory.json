@@ -8,7 +8,7 @@
   "plan": "archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md",
   "preserved_findings": "archive/docs/ENTRY_BLOCKERS_AUDIT_CODEX_20261105.md",
   "preserved_findings_sha256": "6513f9c70315c847ce3a5d143ff45b4c9925842b4e3853c008dd5bead0f9af35",
-  "audit_status": "batch1_candidate_passed_batch2_audited_six_findings_unfixed_batches3to6_pending",
+  "audit_status": "batch1_merged_not_deployed_batch2_reworked_full_gate_passed_pending_user_merge_batches3to6_pending",
   "components": [
     {
       "id": "01",
@@ -129,7 +129,7 @@
     {
       "id": "05",
       "name": "开仓执行",
-      "status": "entry_recovery_candidate_full_gate_passed_not_deployed",
+      "status": "entry_recovery_merged_main_cd59c13_not_deployed",
       "sources": [
         {
           "path": "quant-rs/bins/xnlh-real/src/main.rs",
@@ -172,7 +172,7 @@
     {
       "id": "06",
       "name": "持仓保护与退出",
-      "status": "batch2_behavior_audit_complete_findings_pending_fix",
+      "status": "batch2_reworked_full_gate_passed_not_merged_not_deployed",
       "sources": [
         {
           "path": "quant-rs/bins/xnlh-real/src/engine.rs",
@@ -188,14 +188,17 @@
         }
       ],
       "findings": [],
-      "fault_and_recovery_validation": "not_run_in_this_planning_task",
+      "fault_and_recovery_validation": "12 new lifecycle tests plus real376, client and ops regressions; local only, bounded scope",
       "audit_report": "archive/docs/POSITION_LIFECYCLE_AUDIT_CODEX_20261105.md",
-      "probe_receipt": "archive/docs/position-lifecycle-20261105/receipt.json"
+      "probe_receipt": "archive/docs/position-lifecycle-20261105/receipt.json",
+      "implementation_report": "archive/docs/LIFECYCLE_REWORK_CODEX_20261105.md",
+      "candidate_commit": "46919cec615a4835a811ea1f5d6d8189e313dcd1",
+      "full_gate_receipt": "archive/docs/lifecycle-rework-20261105/full-gate-receipt.json"
     },
     {
       "id": "07",
       "name": "对账与资金风控",
-      "status": "batch2_behavior_audit_complete_findings_pending_fix",
+      "status": "batch2_reworked_full_gate_passed_not_merged_not_deployed",
       "sources": [
         {
           "path": "quant-rs/bins/xnlh-real/src/engine.rs",
@@ -215,9 +218,12 @@
         }
       ],
       "findings": [],
-      "fault_and_recovery_validation": "not_run_in_this_planning_task",
+      "fault_and_recovery_validation": "12 new lifecycle tests plus real376, client and ops regressions; local only, bounded scope",
       "audit_report": "archive/docs/POSITION_LIFECYCLE_AUDIT_CODEX_20261105.md",
-      "probe_receipt": "archive/docs/position-lifecycle-20261105/receipt.json"
+      "probe_receipt": "archive/docs/position-lifecycle-20261105/receipt.json",
+      "implementation_report": "archive/docs/LIFECYCLE_REWORK_CODEX_20261105.md",
+      "candidate_commit": "46919cec615a4835a811ea1f5d6d8189e313dcd1",
+      "full_gate_receipt": "archive/docs/lifecycle-rework-20261105/full-gate-receipt.json"
     },
     {
       "id": "08",

@@ -173,5 +173,33 @@
     "quant-rs/bins/xnlh-real/src/stop03_cancel_lifecycle_tests.rs": "b3e43765a5805700962fa56184e2395b3e31d78f9039921aadc6328e5e759f97",
     "quant-rs/crates/hl-client/src/broker.rs": "ac86e93b10198f4c266bfa6548c40d5b78fdfdc93f65ece4e242667c4dbc0fa1",
     "quant-rs/bins/xnlh-real/src/lifecycle_rework_tests.rs": "91b59f2e8c786ffeaef63f64405caea4df8a5badf68fda28c89ff3608f6fb85a"
+  },
+  "business_commit": "46919cec615a4835a811ea1f5d6d8189e313dcd1",
+  "full_gate": {
+    "receipt": "full-gate-receipt.json",
+    "proc_returncode": 0,
+    "parent_returncode": 0,
+    "checks": 13,
+    "python_passed": 806,
+    "python_skipped": 6,
+    "elapsed_s": 178.99048187000005,
+    "log_sha256": "f5d5a7dfcd1949c9f2faa475e5219094e1da759fbc128a0b50d269000389f72a"
+  },
+  "release_build": {
+    "command": "cargo build --locked --offline --release -p xnlh-real -p xnlh-ops -p backtest-cli",
+    "artifacts": {
+      "xnlh-real": {
+        "sha256": "2b5e9edbb2faf284b3d0f773dac47936821f3211475034b695937df44f8f3b35",
+        "bytes": 7787864
+      },
+      "xnlh-ops": {
+        "sha256": "0fa4fb55854eed2d49152af7615bf510cc53977e36404d5b5cdb81f904751976",
+        "bytes": 6884184
+      },
+      "backtest-cli": {
+        "sha256": "8003c828736713310fb711be411e1b16a48db320e321c6ce7db1e483bf46727e",
+        "bytes": 2794352
+      }
+    }
   }
 }

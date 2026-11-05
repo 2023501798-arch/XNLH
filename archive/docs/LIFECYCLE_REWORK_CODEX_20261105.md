@@ -47,4 +47,8 @@
 
 ## 固定源码与完整门禁
 
-待业务提交冻结后执行，当前不冒称13/13。
+受测业务固定为46919cec615a4835a811ea1f5d6d8189e313dcd1；收据确认受测前后HEAD相同、dirty=false。完整13/13 PASS，Python806通过/6跳过，父子进程数字退出码均0，外部耗时178.99s。Rust整包结果见前节，不能将Python计数当Rust覆盖率。
+
+[完整直捕收据](lifecycle-rework-20261105/full-gate-receipt.json)、[逐项事件](lifecycle-rework-20261105/full-gate-events.jsonl)、[产物与日志摘要](lifecycle-rework-20261105/manifest.json)均提交保留。以锁定依赖离线重建real/ops/backtest-cli，门禁消费本工作树的发布产物；没有借旧real替代新源码构建。受控输入为既有本地telegram-gate-input/live和pinned-baseline，无新生产读库。
+
+本次共用候选同时保留前序批2审计、agy复核、反向撤销与重做，不单独合入这些过程分支。业务范围包含engine/breaker/hl-client，属于核心执行风控路径；主干合入仍待用户单独明确确认。
