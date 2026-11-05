@@ -2532,6 +2532,29 @@ fn is_terminal_cancellation(status: &str) -> bool {
     )
 }
 
+/// Documented placement rejections: the order never rested, so it executed nothing.
+fn is_terminal_rejection(status: &str) -> bool {
+    matches!(
+        status,
+        "rejected"
+            | "tickRejected"
+            | "minTradeNtlRejected"
+            | "perpMarginRejected"
+            | "reduceOnlyRejected"
+            | "badAloPxRejected"
+            | "iocCancelRejected"
+            | "badTriggerPxRejected"
+            | "marketOrderNoLiquidityRejected"
+            | "positionIncreaseAtOpenInterestCapRejected"
+            | "positionFlipAtOpenInterestCapRejected"
+            | "tooAggressiveAtOpenInterestCapRejected"
+            | "openInterestIncreaseRejected"
+            | "insufficientSpotBalanceRejected"
+            | "oracleRejected"
+            | "perpMaxPositionRejected"
+    )
+}
+
 /// 订单状态与真实成交合并解析器 (满足全部 R1–R6, B1–B4, D1–D2 契约)
 pub fn parse_order_status_and_fills(
     raw: &serde_json::Value,
@@ -2651,7 +2674,9 @@ pub fn parse_order_status_and_fills(
             });
         }
     };
-    if inner_status == "reduceOnlyCanceled" && purpose != OrderQueryPurpose::ReduceOnly {
+    if matches!(inner_status, "reduceOnlyCanceled" | "reduceOnlyRejected")
+        && purpose != OrderQueryPurpose::ReduceOnly
+    {
         return Ok(OrderStatusQuery::Unknown {
             reason: "reduce-only cancellation cannot describe an entry".into(),
             fills: None,
@@ -2852,7 +2877,7 @@ pub fn parse_order_status_and_fills(
                 }),
             }
         }
-        status if is_terminal_cancellation(status) || status == "rejected" => {
+        status if is_terminal_cancellation(status) || is_terminal_rejection(status) => {
             if purpose == OrderQueryPurpose::ReduceOnly {
                 // Cancellation proves no further execution, not a filled quantity.
                 // Keep received size and independently verified userFills separate;
@@ -5508,6 +5533,64 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_documented_reject_statuses_are_terminal_not_fills() {
+        // Hyperliquid info endpoint: every *Rejected status means rejected at placement.
+        let statuses = [
+            "rejected",
+            "tickRejected",
+            "minTradeNtlRejected",
+            "perpMarginRejected",
+            "reduceOnlyRejected",
+            "badAloPxRejected",
+            "iocCancelRejected",
+            "badTriggerPxRejected",
+            "marketOrderNoLiquidityRejected",
+            "positionIncreaseAtOpenInterestCapRejected",
+            "positionFlipAtOpenInterestCapRejected",
+            "tooAggressiveAtOpenInterestCapRejected",
+            "openInterestIncreaseRejected",
+            "insufficientSpotBalanceRejected",
+            "oracleRejected",
+            "perpMaxPositionRejected",
+        ];
+        let parse = |raw: &serde_json::Value, e: &OrderQueryExpectation| {
+            parse_order_status_and_fills(
+                raw,
+                &[],
+                &Symbol::new("NBIS"),
+                "0x9ca7307915f90f236ac276274aa6f097",
+                Some(e),
+            )
+            .unwrap()
+        };
+        for buy in [true, false] {
+            for status in statuses {
+                let (mut raw, _, expected) = live_stop_wire_fixture(buy);
+                raw["order"]["status"] = serde_json::json!(status);
+                let parsed = parse(&raw, &expected);
+                assert!(
+                    matches!(parsed, OrderStatusQuery::Cancelled { fills: None, .. }),
+                    "{status}: {parsed:?}"
+                );
+            }
+        }
+        let (mut raw, _, mut expected) = live_stop_wire_fixture(false);
+        for status in ["futureRejected", "REDUCEONLYREJECTED", "Rejected"] {
+            raw["order"]["status"] = serde_json::json!(status);
+            assert!(matches!(
+                parse(&raw, &expected),
+                OrderStatusQuery::Unknown { .. }
+            ));
+        }
+        raw["order"]["status"] = serde_json::json!("reduceOnlyRejected");
+        expected.purpose = OrderQueryPurpose::Entry;
+        assert!(matches!(
+            parse(&raw, &expected),
+            OrderStatusQuery::Unknown { .. }
+        ));
     }
 
     #[test]

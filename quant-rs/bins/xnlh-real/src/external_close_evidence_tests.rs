@@ -1668,6 +1668,40 @@ async fn test_live_stop_wire_recovery_three_losses_and_restart() {
 }
 
 #[tokio::test]
+async fn test_rejected_owned_stop_books_close_from_fills() {
+    // 2026-11-05 NBIS: the owned stop reported reduceOnlyRejected after the position closed.
+    for status in ["reduceOnlyRejected", "rejected"] {
+        for side in [1.0, -1.0] {
+            let (mut e, b, path, now) =
+                ef_engine(Some(if side > 0.0 { 97.0 } else { 103.0 }), side).await;
+            let cloid = ClientOrderId::from_raw(701).to_hex();
+            let exit = 100.0 - side * 4.0;
+            b.raw_orders.lock().unwrap().insert(cloid.clone(),json!({"status":"order","order":{
+                "status":status,"order":{"coin":"ETH","side":if side>0.0 {"A"} else {"B"},
+                "reduceOnly":true,"cloid":cloid,"oid":701,"limitPx":"97.0","origSz":"1.0","sz":"1.0"}}}));
+            *b.history.lock().unwrap() = Ok(vec![
+                ef_fill(now, true, side, 100.0, 1.0, 1),
+                ef_fill(now, false, side, exit, 1.0, 2),
+            ]);
+            e.reconcile_external_closes(&[], now).await.unwrap();
+            let (px, kind): (f64, String) = e
+                .conn
+                .query_row("SELECT exit_price,exit_type FROM trades", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .unwrap();
+            assert_eq!(px, exit, "{status}");
+            assert_eq!(kind, "external_close");
+            assert!(!pending_external_exists(&e.conn).unwrap(), "{status}");
+            assert!(!e.external_closes_unknown, "{status}");
+            assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+            drop(e);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+}
+
+#[tokio::test]
 async fn test_manual_close_cancelled_stop_books_profit_loss_and_restarts_once() {
     for side in [1.0, -1.0] {
         for profit in [true, false] {
