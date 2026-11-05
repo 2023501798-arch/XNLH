@@ -8,7 +8,7 @@
   "plan": "archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md",
   "preserved_findings": "archive/docs/ENTRY_BLOCKERS_AUDIT_CODEX_20261105.md",
   "preserved_findings_sha256": "6513f9c70315c847ce3a5d143ff45b4c9925842b4e3853c008dd5bead0f9af35",
-  "audit_status": "batch1_candidate_directed_tests_passed_remaining_batches_pending",
+  "audit_status": "batch1_candidate_full_gate_passed_remaining_batches_pending",
   "components": [
     {
       "id": "01",
@@ -129,7 +129,7 @@
     {
       "id": "05",
       "name": "开仓执行",
-      "status": "entry_recovery_candidate_directed_tests_passed_not_deployed",
+      "status": "entry_recovery_candidate_full_gate_passed_not_deployed",
       "sources": [
         {
           "path": "quant-rs/bins/xnlh-real/src/main.rs",
@@ -165,7 +165,9 @@
         "quant-rs/bins/xnlh-ops/src/preflight.rs": "1b250251d82e494ef870c29efc1b3cd43d41c1e97ff97a6df55fdf4701543307",
         "quant-rs/crates/hl-client/src/client.rs": "7337c647a8ed81dc3280a6b3718e1143512be25cdb94a196b809362e3b93cade",
         "quant-rs/crates/hl-client/src/models.rs": "41093341d41c711d17749680e54bb7d945054dba6acf20f1d4900423d2cfbe7c"
-      }
+      },
+      "candidate_commit": "dc8b7de41ad9769b356809817125731399c5cc6e",
+      "full_gate_receipt": "archive/docs/entry-recovery-20261105/full-gate-receipt.json"
     },
     {
       "id": "06",

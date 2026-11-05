@@ -1,6 +1,6 @@
 # 第一批：开仓恢复与阻断留痕修复
 
-维护者 codex；2026-11-05。状态：本地修复与定向回归完成，全量门禁待执行；未合入、未部署。用户明确“开始吧”启动总计划第一批。沿用隔离分支 `codex/T-FIX-20261105-reduction-snapshot`，实现前尖端 `f8e382e`。不启用子Agent；本轮没有连接生产、读生产库、读凭据、下单或停启服务。
+维护者 codex；2026-11-05。状态：业务候选dc8b7de通过完整13/13门禁；未合入、未部署。用户明确“开始吧”启动总计划第一批。沿用隔离分支 `codex/T-FIX-20261105-reduction-snapshot`，实现前尖端 `f8e382e`。不启用子Agent；本轮没有连接生产、读生产库、读凭据、下单或停启服务。
 
 ## 1. 本批解决什么
 
@@ -43,10 +43,21 @@
 - 首次并发整包的既有采集器busy-db等待测试1失败，未改该源码或断言；正确完整名称隔离复测通过，之后整包串行全通。错误的短名exact过滤0测试记录也保留，明确不计作验证。
 - 初次新增HTTP测试放错模块的编译失败、测试目录UUID误报和正确修复日志都保留。C-08只豁免cfg(test)随机目录，不放宽真实订单身份。
 
-本地release三件已重新构建（real / ops / backtest-cli），原件SHA见摘要，尚未上传服务器。完整13/13另在固定源码提交、干净工作树、同一份既有受控数据上执行，再追加真实退出码收据。
+本地release三件已重新构建（real / ops / backtest-cli），原件SHA见摘要，尚未上传服务器。完整门禁在固定业务源码dc8b7de、前后干净工作树、同一份既有受控数据上执行，结果见下一节。本地产物构建发生在源码提交前，文件摘要逐一对应最终受测内容；不冒充已完成干净来源的部署构建，发布前另做来源固化。
 
 ## 5. 范围与下一批
 
 本批改动7个Rust源码/测试文件：engine、main、db、entry_recovery_tests、hl-client client/models、ops preflight；另有任务板、契约测试豁免登记和归档。无目录搬迁、无依赖改动，无Python/Go/页面代码改动。
 
 第一批完成不等于全系统完成。下一批按[总计划](SYSTEM_AUDIT_PLAN_CODEX_20261105.md)核查持仓保护、退出、对账和风险状态，再检查行情/选股、后台持久化、面板告警以及组合演练。主干合入、核心路径确认和生产发布分别待用户具体授权。
+
+
+## 6. 固定候选完整门禁
+
+- 受测源码：`dc8b7de41ad9769b356809817125731399c5cc6e`，执行前后工作树干净；后续交付提交只补本文及收据/状态，不改业务代码。
+- `code_check.py --full --report-dir scratch/entry-recovery-full-gate`：**13/13 PASS**，门禁内154.65秒。父子进程直接数字退出码均0，无手工改写。
+- TESTS：806 passed / 6 skipped；PARITY_CONTRACT：2 passed / 20 deselected；INTEGRATION：6 PASS / 0 FAIL；Rust/Python、ops对账均0差异；参数52/52同源；Go同源/vet/test/build通过。
+- 6项skip按本轮真实输出由环境/已有条件跳过，未声称所有运行环境能力已验证；本轮没有因此修改断言或放宽门禁。
+- 使用先前已下载的本地受控副本：`codex-telegram-20261104/scratch/telegram-gate-input/live` 与 `pinned-baseline`；不是本次线上取数，不把其中旧池与数据时间当当前生产结论。
+- [原始门禁收据](entry-recovery-20261105/full-gate-receipt.json)、[完整输出原字节gzip](entry-recovery-20261105/full-gate-output.log.gz)与[分项事件](entry-recovery-20261105/full-gate-events.jsonl.gz)已归档，原件仍保留于scratch。
+- 仍需用户批准主干合入与核心路径变更；本批没有生产操作授权，也没有执行部署。下一工作包仍为持仓保护、平仓、对账和风险状态核查。

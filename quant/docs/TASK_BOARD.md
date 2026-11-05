@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-FIX-20261105-ENTRY-RECOVERY · codex · directed_tests_passed_full_gate_pending：第一批B01–B09已实现候选：元数据/SDK同源恢复、有限时窗重试、未发出与发送未知区分、精确意图清理及逐标的阻断留痕；D01/D03保持。Rust整包与恢复/HTTP用例通过，完整门禁待跑；未合入、未连接生产、未部署。[本批修复与边界](../../archive/docs/ENTRY_RECOVERY_FIX_CODEX_20261105.md)。
+- T-FIX-20261105-ENTRY-RECOVERY · codex · full_gate_passed_13_of_13_pending_user_merge：第一批B01–B09已实现候选：元数据/SDK同源恢复、有限时窗重试、未发出与发送未知区分、精确意图清理及逐标的阻断留痕；D01/D03保持。Rust整包与恢复/HTTP用例通过；业务dc8b7de完整13/13、806通过/6跳过、父子退出码0，受测前后干净；未合入、未连接生产、未部署。[本批修复与边界](../../archive/docs/ENTRY_RECOVERY_FIX_CODEX_20261105.md)。
 
 - T-AUD-20261105-SYSTEM · codex · inventory_started_plan_recorded：保留ENTRY-BLOCKERS九项与原始证据，建立14域源码入口/数据/状态核查清单；入口清点后按6个工作包处理开仓、保护对账、行情选股、存储后台、面板告警、联合演练。已核实服务/权益心跳不表达完整开仓就绪的跨层缺口；不重复新增缺陷数。尚未完成全系统行为验证，未改业务、未连生产。[总计划与批次](../../archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md)。
 

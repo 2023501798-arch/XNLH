@@ -2,7 +2,7 @@
   "schema": 1,
   "maintainer": "codex",
   "base_commit": "f8e382ee9403212b3481ff598abb7519e5c3906c",
-  "status": "local_directed_validation_complete_full_gate_pending",
+  "status": "full_gate_passed_candidate_not_merged_not_deployed",
   "production_touched": false,
   "source_sha256": {
     "quant-rs/bins/xnlh-real/src/engine.rs": "601c83844973849d425826dcb252406af19791211e113671a7a3f915d39484d5",
@@ -108,5 +108,16 @@
     "fmt-final.log records unchanged signal-builder baseline formatting differences; fmt-changed.log changed files passed",
     "contract.log retained initial test-directory UUID false positive; contract-final.log includes explicit test-only exemption",
     "recovery-with-http.log retains initial misplaced test-module compile error; recovery-http-v2.log passed after correcting test placement"
-  ]
+  ],
+  "full_gate": {
+    "source_commit": "dc8b7de41ad9769b356809817125731399c5cc6e",
+    "receipt": "archive/docs/entry-recovery-20261105/full-gate-receipt.json",
+    "receipt_sha256": "216b99e1ce3c9e1ee7f56e5b6b261a6cc05839a9ae6ac9d595112ac02dab11aa",
+    "proc_returncode": 0,
+    "parent_returncode": 0,
+    "checks": 13,
+    "elapsed_s": 159.325294238,
+    "source_clean_before_after": true
+  },
+  "build_provenance_note": "Release build ran before source commit while its identical source files were uncommitted; exact file hashes above bind the tested binaries. This is local validation, not a deployment source attestation; a clean-source release build is required before deployment."
 }
