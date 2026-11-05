@@ -963,14 +963,16 @@ impl hl_client::Broker for Stop01SpyBroker {
         Ok(OrderExecutionResult {
             symbol: intent.symbol,
             client_order_id: intent.client_order_id,
-            outcome: OrderOutcome::Filled {
+            outcome: if matches!(intent.kind, OrderKind::Trigger { .. }) {
+                OrderOutcome::WaitingForTrigger
+            } else { OrderOutcome::Filled {
                 oid: 8888,
                 avg_px: intent
                     .price
                     .map(|p| p.as_f64().to_string())
                     .unwrap_or_else(|| "100.0".to_string()),
                 total_sz: intent.quantity.as_f64().to_string(),
-            },
+            } },
         })
     }
     async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {

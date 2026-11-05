@@ -921,7 +921,9 @@ async fn reduction_force_internal(
     );
     b.inner.queue_place_result(Ok(OrderExecutionResult {
         symbol: Symbol::new("ETH"),
-        client_order_id: ClientOrderId::from_raw(901),
+        client_order_id: ClientOrderId::derive(
+            &TradeId::new(format!("TRD_ETH_{}", now.format("%Y%m%d_%H%M%S_%f"))),
+            OrderPurpose::Reduce, 1),
         outcome: OrderOutcome::Filled {
             oid: 901,
             avg_px: if side > 0.0 { "91" } else { "109" }.into(),
@@ -959,7 +961,7 @@ fn reduction_internal_fill(now: DateTime<Utc>, side: f64, qty: f64, tid: u64) ->
     f.time_ms = now.timestamp_millis();
     f.cloid = Some(
         ClientOrderId::derive(
-            &TradeId::new(&format!("TRD_ETH_{}", now.format("%Y%m%d_%H%M%S"))),
+            &TradeId::new(&format!("TRD_ETH_{}", now.format("%Y%m%d_%H%M%S_%f"))),
             OrderPurpose::Reduce,
             1,
         )

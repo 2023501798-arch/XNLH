@@ -109,34 +109,43 @@ async fn risk_audit_normal_write_failures_are_not_false_atomic_success() {
             e.breaker.consecutive_losses, 1,
             "existing memory-first risk protection must remain"
         );
+        // Incomplete completion transactions cannot claim atomic audit success.
+        assert_eq!(risk_audit_count(&e.conn), 0);
         if stage == "audit" {
-            assert_eq!(risk_audit_count(&e.conn), 0);
             assert!(
                 e.breaker.last_persist_alert.is_none(),
-                "audit alert must not consume critical persistence limiter"
+                "audit recovery must not consume the critical persistence limiter"
             );
-            continue;
         }
+        assert_eq!(e.pending_internal_exits.len(), 1);
+        if stage == "streak" {
+            assert!(e.breaker.execution_journal_pending);
+        } else {
+            assert!(e.pending_internal_exits[0].persisted);
+        }
+        let trigger = match stage {
+            "trade" => "reject_trade",
+            "streak" => "reject_streak",
+            _ => "fail_risk_audit",
+        };
+        e.conn
+            .execute_batch(&format!("DROP TRIGGER {}", trigger))
+            .unwrap();
+        e.flush_internal_exits().unwrap();
         assert_eq!(risk_audit_count(&e.conn), 1);
+        assert!(e.pending_internal_exits.is_empty());
+        assert_eq!(
+            e.breaker.consecutive_losses, 1,
+            "completion must not count the same loss again"
+        );
         let id: String = e
             .conn
             .query_row("SELECT trade_id FROM risk_decision_audit", [], |r| r.get(0))
             .unwrap();
         let a = db::load_risk_decision(&e.conn, &id).unwrap().unwrap();
-        if stage == "trade" {
-            assert!(matches!(
-                a.trade_binding,
-                db::RiskTradeBinding::Unavailable { .. }
-            ));
-            assert_eq!(a.transition.write, db::RiskStateWrite::Persisted);
-        } else {
-            assert!(matches!(
-                a.transition.write,
-                db::RiskStateWrite::MemoryOnly { .. }
-            ));
-            assert_ne!(a.risk_store, db::RiskStoreObservation::Matched);
-            assert!(e.breaker.pending_persist);
-        }
+        assert_eq!(a.trade_binding, db::RiskTradeBinding::Matched);
+        assert_eq!(a.commit_mode, db::RiskCommitMode::LegacySeparateWrites);
+        assert_eq!((a.transition.before, a.transition.after), (0, 1));
     }
 }
 #[tokio::test]

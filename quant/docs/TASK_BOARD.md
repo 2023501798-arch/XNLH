@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-FIX-20261105-LIFECYCLE-REWORK · codex · targeted_passed_pending_full_gate：用户要求接手；隔离候选23eb816反向撤销ac1f0c0并按PL01–06重做：退出回执与风险只记一次、真实SL状态、坏风险保留持仓管理、只读历史单任务隔离。real376通过，client/ops及clippy/契约通过；待固定源码完整门禁。保留agy第三批、D01/D03/D04与行情边界；未合main、未连接生产。[实现与边界](../../archive/docs/LIFECYCLE_REWORK_CODEX_20261105.md)。
+
 - T-FIX-20261105-EXIT-PROTECTION · agy · review_blocked_requires_rework：第二批持仓保护、退出、对账与风控加载防御已完成候选（ac1f0c0）：PL07 行情缺失解耦 EOD 与超时强平兜底、PL01 平仓落库失败保留 entry_time 锚点、PL02 reduce-only 确认空仓保留锚点供对账扫描、PL03 平仓成交回报数量防膨胀裁剪、PL05 风控关键状态损坏 Fail-Closed 阻止静默洗白。全量门禁 13/13 通过（806 通过 / 6 跳过），Rust 369 项全过；已推 origin/agy/T-AUD-20261105-edgecases，后已进入主干cd59c13；codex复核不予整批验收，准备隔离回退重做。[复核记录](../../archive/docs/AGY_EXIT_ACCEPTANCE_CODEX_20261105.md)。
 
 - T-AUD-20261105-POSITION-LIFECYCLE · codex · audit_complete_six_findings_pending_fix：9个真实入口离线探针/16条观测，复现平仓落库失败丢恢复锚点、reduce-only空仓清理漏补账、异常成交回包、SL假武装、坏风险状态重启默认正常、历史对账阻塞退出6项；另保留1条挂单缺席政策边界不升级事故。私有快照364+9回归373通过；业务源码零改动，未合入/生产/部署。[证据与集中修复范围](../../archive/docs/POSITION_LIFECYCLE_AUDIT_CODEX_20261105.md)。

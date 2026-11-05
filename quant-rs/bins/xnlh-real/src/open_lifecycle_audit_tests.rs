@@ -118,14 +118,16 @@ impl hl_client::Broker for AuditMockBroker {
             Ok(OrderExecutionResult {
                 symbol: intent.symbol.clone(),
                 client_order_id: intent.client_order_id,
-                outcome: OrderOutcome::Filled {
+                outcome: if matches!(intent.kind, OrderKind::Trigger { .. }) {
+                    OrderOutcome::WaitingForTrigger
+                } else { OrderOutcome::Filled {
                     oid: 1001,
                     avg_px: intent
                         .price
                         .map(|p| p.as_f64().to_string())
                         .unwrap_or_else(|| "100.0".to_string()),
                     total_sz: intent.quantity.as_f64().to_string(),
-                },
+                } },
             })
         };
 

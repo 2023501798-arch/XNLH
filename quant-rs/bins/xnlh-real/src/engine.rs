@@ -25,6 +25,94 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// A known internal execution and its immediate risk decision survive ledger retries.
+/// Presence on disk proves the risk mirror and receipt were committed together.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InternalExitReceipt {
+    schema: u32,
+    checksum: String,
+    trade: LiveTradeRecord,
+    quantity: Quantity,
+    remaining: f64,
+    risk: Option<db::RiskTransition>,
+    scope: db::RiskAuditScope,
+    ownership: Option<crate::cost_attribution::OrderOwnership>,
+    #[serde(skip)]
+    persisted: bool,
+}
+impl InternalExitReceipt {
+    fn key(&self) -> String {
+        format!("internal_exit_receipt_{}", self.trade.trade_id)
+    }
+    fn seal(&mut self) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        self.checksum.clear();
+        self.checksum = format!("{:x}", Sha256::digest(serde_json::to_vec(self)?));
+        Ok(())
+    }
+    fn validate_stored(&self) -> Result<()> {
+        self.validate()?;
+        let mut expected = self.clone();
+        expected.seal()?;
+        anyhow::ensure!(
+            self.risk.is_some() && self.checksum == expected.checksum,
+            "execution receipt integrity mismatch"
+        );
+        Ok(())
+    }
+    fn validate(&self) -> Result<()> {
+        anyhow::ensure!(
+            self.schema == 1
+                && !self.trade.trade_id.is_empty()
+                && !self.trade.symbol.is_empty()
+                && self.trade.entry_price.is_finite()
+                && self.trade.entry_price > 0.
+                && self.trade.exit_price.is_finite()
+                && self.trade.exit_price > 0.
+                && self.trade.pnl.is_finite()
+                && self.trade.pnl_pct.is_finite()
+                && self.trade.fee_total.is_finite()
+                && self.remaining.is_finite()
+                && self.remaining >= 0.,
+            "invalid internal execution receipt"
+        );
+        anyhow::ensure!(
+            parse_any_datetime(&self.trade.entry_time).is_some()
+                && parse_any_datetime(&self.trade.exit_time).is_some(),
+            "invalid execution receipt time"
+        );
+        let sign = match self.trade.direction.as_str() {
+            "LONG" => 1.,
+            "SHORT" => -1.,
+            _ => anyhow::bail!("invalid internal execution direction"),
+        };
+        let qty = self.quantity.as_f64();
+        let fee = (self.trade.entry_price + self.trade.exit_price) * qty * FEE_TAKER;
+        let pnl = (self.trade.exit_price - self.trade.entry_price) * sign * qty - fee;
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-9_f64.max(b.abs() * 1e-9);
+        anyhow::ensure!(
+            close(self.trade.fee_total, fee)
+                && close(self.trade.pnl, pnl)
+                && close(self.trade.pnl_pct, pnl / (self.trade.entry_price * qty))
+                && self.trade.funding_paid == 0.,
+            "inconsistent internal execution amounts"
+        );
+        if let Some(risk) = &self.risk {
+            let expected = if self.trade.pnl < 0. {
+                risk.before.checked_add(1)
+            } else {
+                Some(0)
+            };
+            anyhow::ensure!(
+                expected == Some(risk.after),
+                "invalid execution risk transition"
+            );
+        }
+        Ok(())
+    }
+}
+
 /// Independent of live position keys: an internal full exit must not erase unknown slices.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct InternalReduction {
@@ -452,6 +540,20 @@ impl PendingExternalClose {
         Ok(())
     }
 }
+enum ExecutionEvidence {
+    Trades(Vec<hl_client::HlFill>),
+    Close(ConfirmedExternalFill),
+}
+struct ExecutionEvidenceTask {
+    key: String,
+    handle: tokio::task::JoinHandle<Result<ExecutionEvidence>>,
+}
+impl Drop for ExecutionEvidenceTask {
+    fn drop(&mut self) {
+        self.handle.abort();
+    }
+}
+
 struct ConfirmedExternalFill {
     price: Price,
     quantity: Quantity,
@@ -502,7 +604,7 @@ fn replay_external_risk_tail(
 
 fn pending_external_exists(conn: &Connection) -> Result<bool> {
     let legacy: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM shadow_state WHERE key GLOB 'external_close_pending_*')",
+        "SELECT EXISTS(SELECT 1 FROM shadow_state WHERE key GLOB 'external_close_pending_*' OR key GLOB 'internal_exit_receipt_*')",
         [],
         |r| r.get(0),
     )?;
@@ -703,9 +805,12 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     entry_global_block: Option<String>,
     last_meta_refresh: Option<Instant>,
     proven_no_entry: HashMap<String, String>,
+    pending_internal_exits: std::collections::VecDeque<InternalExitReceipt>,
+    evidence_task: Option<ExecutionEvidenceTask>,
+    evidence_ready: std::collections::VecDeque<(String, Result<ExecutionEvidence>)>,
 }
 
-impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
+impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     pub(crate) fn bind_cost_scope(&mut self, scope: hl_client::models::LedgerScope) {
         if !self.dry_run && scope.validate().is_ok() && scope.supported() {
             self.cost_scope = Some(scope);
@@ -987,6 +1092,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             entry_global_block: None,
             last_meta_refresh: None,
             proven_no_entry: HashMap::new(),
+            pending_internal_exits: Default::default(),
+            evidence_task: None,
+            evidence_ready: Default::default(),
         })
     }
 
@@ -1065,6 +1173,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 用 mem::take 而非"循环末尾 clear": 末尾 clear 一旦中途 `?` 提前返回,
         // 符号会永久留在集合里 → 该标的从此不再补挂 SL, 比原缺陷更危险。
         let closed_snapshot = std::mem::take(&mut self.closed_this_cycle);
+        if let Err(error) = self.flush_internal_exits() {
+            self.external_closes_unknown = true;
+            ts_eprintln!(
+                "[Exit] Pending internal execution recovery: {}. Protection continues.",
+                error
+            );
+        }
 
         let mut positions = self.broker.get_positions().await?;
         let degraded = self.broker.positions_degraded();
@@ -1367,6 +1482,278 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         Ok(())
     }
 
+    async fn collect_evidence_result(&mut self) {
+        if self
+            .evidence_task
+            .as_ref()
+            .is_some_and(|task| task.handle.is_finished())
+        {
+            let mut task = self.evidence_task.take().unwrap();
+            let result = (&mut task.handle)
+                .await
+                .unwrap_or_else(|e| Err(anyhow::anyhow!("read-only execution worker: {}", e)));
+            if self.evidence_ready.len() >= MAX_POSITIONS * 2 + 4 {
+                // This is disposable read cache, never a financial receipt/cursor.
+                self.evidence_ready.pop_front();
+            }
+            self.evidence_ready.push_back((task.key.clone(), result));
+        }
+    }
+
+    async fn read_execution_evidence<ReadFuture>(
+        &mut self,
+        key: String,
+        work: ReadFuture,
+    ) -> Result<ExecutionEvidence>
+    where
+        ReadFuture: std::future::Future<Output = Result<ExecutionEvidence>> + Send + 'static,
+    {
+        self.collect_evidence_result().await;
+        if let Some(index) = self
+            .evidence_ready
+            .iter()
+            .position(|(saved, _)| saved == &key)
+        {
+            return self.evidence_ready.remove(index).unwrap().1;
+        }
+        if self.evidence_task.is_none() {
+            self.evidence_task = Some(ExecutionEvidenceTask {
+                key: key.clone(),
+                handle: tokio::spawn(work),
+            });
+        }
+        // Immediate fixtures/cached broker reads can complete without a later cycle.
+        // A real pending HTTP request is never awaited by the protection loop.
+        tokio::task::yield_now().await;
+        self.collect_evidence_result().await;
+        if let Some(index) = self
+            .evidence_ready
+            .iter()
+            .position(|(saved, _)| saved == &key)
+        {
+            return self.evidence_ready.remove(index).unwrap().1;
+        }
+        anyhow::bail!("read-only execution evidence pending; protection continues")
+    }
+
+    async fn read_execution_history(&mut self, since: i64) -> Result<Vec<hl_client::HlFill>> {
+        let broker = self.broker.clone();
+        match self
+            .read_execution_evidence(format!("fills:{}", since), async move {
+                Ok(ExecutionEvidence::Trades(
+                    broker.get_my_trades(Some(since)).await?,
+                ))
+            })
+            .await?
+        {
+            ExecutionEvidence::Trades(fills) => Ok(fills),
+            _ => anyhow::bail!("execution history worker result type mismatch"),
+        }
+    }
+
+    fn internal_execution_pending(&self) -> Result<bool> {
+        if !self.pending_internal_exits.is_empty() {
+            return Ok(true);
+        }
+        Ok(self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM shadow_state WHERE key GLOB 'internal_exit_receipt_*')",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    fn stage_internal_exit(
+        &mut self,
+        trade: &LiveTradeRecord,
+        size: f64,
+        remaining: f64,
+        ownership: Option<crate::cost_attribution::OrderOwnership>,
+    ) -> Result<()> {
+        let mut receipt = InternalExitReceipt {
+            schema: 1,
+            checksum: String::new(),
+            trade: trade.clone(),
+            quantity: Quantity::new(size)
+                .ok_or_else(|| anyhow::anyhow!("invalid execution size"))?,
+            remaining,
+            risk: None,
+            scope: self
+                .cost_scope
+                .clone()
+                .map_or(db::RiskAuditScope::Unbound, db::RiskAuditScope::Bound),
+            ownership,
+            persisted: false,
+        };
+        receipt.validate()?;
+        anyhow::ensure!(
+            !self
+                .pending_internal_exits
+                .iter()
+                .any(|r| r.key() == receipt.key()),
+            "duplicate pending internal execution identity"
+        );
+        if self.breaker.recovery_error.is_none() {
+            let before = self.breaker.consecutive_losses;
+            let after = if trade.pnl < 0. {
+                before
+                    .checked_add(1)
+                    .ok_or_else(|| anyhow::anyhow!("loss counter overflow"))?
+            } else {
+                0
+            };
+            receipt.risk = Some(db::RiskTransition {
+                before,
+                after,
+                write: db::RiskStateWrite::Persisted,
+            });
+            // The risk decision is immediate in memory, even when SQLite is unavailable.
+            self.breaker.consecutive_losses = after;
+        }
+        self.pending_internal_exits.push_back(receipt);
+        self.breaker.execution_journal_pending = true;
+        self.flush_internal_exits()
+    }
+
+    fn flush_internal_exits(&mut self) -> Result<()> {
+        let result = self.flush_internal_exits_inner();
+        self.breaker.execution_journal_pending =
+            result.is_err() && self.pending_internal_exits.iter().any(|r| !r.persisted);
+        result
+    }
+
+    fn flush_internal_exits_inner(&mut self) -> Result<()> {
+        let mut stmt=self.conn.prepare("SELECT key,value FROM shadow_state WHERE key GLOB 'internal_exit_receipt_*' ORDER BY rowid")?;
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        drop(stmt);
+        for (key, raw) in rows {
+            let mut receipt: InternalExitReceipt = serde_json::from_str(&raw)?;
+            receipt.validate_stored()?;
+            anyhow::ensure!(
+                key == receipt.key() && receipt.risk.is_some(),
+                "invalid durable execution receipt identity/risk"
+            );
+            receipt.persisted = true;
+            if let Some(existing) = self
+                .pending_internal_exits
+                .iter_mut()
+                .find(|r| r.key() == key)
+            {
+                anyhow::ensure!(
+                    serde_json::to_string(existing)? == serde_json::to_string(&receipt)?,
+                    "execution receipt changed"
+                );
+                existing.persisted = true;
+            } else {
+                self.pending_internal_exits.push_back(receipt);
+            }
+        }
+        for receipt in &mut self.pending_internal_exits {
+            if receipt.persisted {
+                continue;
+            }
+            if receipt.risk.is_none() {
+                anyhow::ensure!(
+                    self.breaker.recovery_error.is_none(),
+                    "risk baseline requires recovery before execution booking"
+                );
+                let before = self.breaker.consecutive_losses;
+                let after = if receipt.trade.pnl < 0. {
+                    before
+                        .checked_add(1)
+                        .ok_or_else(|| anyhow::anyhow!("loss counter overflow"))?
+                } else {
+                    0
+                };
+                receipt.risk = Some(db::RiskTransition {
+                    before,
+                    after,
+                    write: db::RiskStateWrite::Persisted,
+                });
+                self.breaker.consecutive_losses = after;
+            }
+            receipt.validate()?;
+            receipt.seal()?;
+            let transition = receipt.risk.as_ref().unwrap();
+            let tx = self.conn.unchecked_transaction()?;
+            let current: Option<String> = tx
+                .query_row(
+                    "SELECT value FROM shadow_state WHERE key='consecutive_losses'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let before = current
+                .map(|raw| raw.parse::<u32>())
+                .transpose()?
+                .unwrap_or(0);
+            anyhow::ensure!(
+                before == transition.before,
+                "internal execution risk baseline changed; receipt retained"
+            );
+            let old: Option<String> = tx
+                .query_row(
+                    "SELECT value FROM shadow_state WHERE key=?1",
+                    [receipt.key()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            anyhow::ensure!(old.is_none(), "unloaded execution receipt collision");
+            set_shadow_str(&tx, &receipt.key(), &serde_json::to_string(receipt)?)?;
+            set_shadow_str(&tx, "consecutive_losses", &transition.after.to_string())?;
+            tx.commit()?;
+            receipt.persisted = true;
+        }
+        while let Some(receipt) = self.pending_internal_exits.front().cloned() {
+            let tx = self.conn.unchecked_transaction()?;
+            let raw: String = tx.query_row(
+                "SELECT value FROM shadow_state WHERE key=?1",
+                [receipt.key()],
+                |r| r.get(0),
+            )?;
+            anyhow::ensure!(
+                raw == serde_json::to_string(&receipt)?,
+                "execution receipt changed before completion"
+            );
+            let inserted = receipt.trade.insert_or_ignore(&tx)?;
+            if !inserted {
+                confirm_existing_trade(&tx, &receipt.trade)?;
+            }
+            if inserted {
+                db::insert_event(&tx,&receipt.trade.exit_time,"position_closed",Some(&receipt.trade.symbol),Some(&receipt.trade.trade_id),
+                    Some(&json!({"exit_type":receipt.trade.exit_type,"exit_px":receipt.trade.exit_price,"size":receipt.quantity.as_f64(),
+                        "pnl":receipt.trade.pnl,"order_ownership":receipt.ownership}).to_string()))?;
+                let audit = db::RiskDecisionAudit::new(
+                    &receipt.trade,
+                    receipt.quantity,
+                    receipt.scope.clone(),
+                    receipt
+                        .risk
+                        .clone()
+                        .ok_or_else(|| anyhow::anyhow!("missing journal risk decision"))?,
+                    db::RiskDecisionMode::Immediate,
+                    db::RiskCommitMode::LegacySeparateWrites,
+                    parse_any_datetime(&receipt.trade.exit_time)
+                        .ok_or_else(|| anyhow::anyhow!("invalid exit time"))?,
+                )?;
+                db::append_risk_decision(&tx, &audit)?;
+            }
+            let current = get_shadow_str(&tx, &k_entry_time(&receipt.trade.symbol));
+            if receipt.remaining == 0.
+                && current.as_deref().and_then(parse_any_datetime)
+                    == parse_any_datetime(&receipt.trade.entry_time)
+            {
+                db::clear_position_keys(&tx, &receipt.trade.symbol)?;
+            }
+            delete_shadow_key(&tx, &receipt.key())?;
+            tx.commit()?;
+            // Risk was already applied in the receipt transaction; never replay it here.
+            self.pending_internal_exits.pop_front();
+        }
+        Ok(())
+    }
+
     fn release_proven_no_entry(&mut self, sym: &str, cloid: &str) -> Result<()> {
         self.in_flight_entries.insert(sym.into());
         self.proven_no_entry.insert(sym.into(), cloid.into());
@@ -1433,7 +1820,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         };
         let tracking_keys = if self.entry_global_block.is_some() {
             (|| -> Result<Vec<String>> {
-                let mut stmt=self.conn.prepare("SELECT key FROM shadow_state WHERE key GLOB 'external_close_pending_*' OR key GLOB 'external_reduction_*' OR key GLOB 'entry_inflight_*' ORDER BY key LIMIT 30")?;
+                let mut stmt=self.conn.prepare("SELECT key FROM shadow_state WHERE key GLOB 'external_close_pending_*' OR key GLOB 'external_reduction_*' OR key GLOB 'entry_inflight_*' OR key GLOB 'internal_exit_receipt_*' ORDER BY key LIMIT 30")?;
                 let rows=stmt.query_map([],|r|r.get::<_,String>(0))?;
                 Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
             })().ok()
@@ -1809,7 +2196,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     ExitKind::EndOfDay => "eod",
                 };
 
-                let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
+                let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S_%f"));
                 let cloid =
                     ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Reduce, 1);
 
@@ -1861,7 +2248,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                     );
                                 }
                             }
-                            parse_exit_fill(&outcome.outcome, cur_px.as_f64())
+                            match confirmed_exit_fill(&outcome, &pos.symbol, cloid, req_qty) {
+                                Ok(fill) => fill,
+                                Err(e) => {
+                                    self.external_closes_unknown = true;
+                                    ts_eprintln!("[Exit] Invalid/unconfirmed fill for {}: {}. Keeping lifecycle anchors; no financial booking.",sym,e);
+                                    continue;
+                                }
+                            }
                         }
                         Err(e) => {
                             let err_msg = e.to_string();
@@ -1914,7 +2308,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                             self.closed_this_cycle.insert(sym.to_string());
                                             self.in_flight_entries.remove(sym);
                                             self.sl_repair_required.remove(sym);
-                                            let _ = db::clear_position_keys(&self.conn, sym);
+                                            // Flat is a position fact, not a financial close receipt.
+                                            // Preserve the lifecycle until external execution is booked.
                                             self.cancel_exchange_sl(sym, now).await;
                                             if let Err(e) =
                                                 self.publish_cached_position_snapshot(now, mids)
@@ -1962,7 +2357,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 }
 
                 // E02: 部分成交 (Partial Fill) 管理 — 若成交不足请求量，仅按实际成交核算并保留残仓追踪
-                let is_partial = filled_qty < req_qty - 1e-6;
+                let is_partial = req_qty - filled_qty > quantity_tolerance(req_qty);
                 if is_partial {
                     ts_println!(
                         "[Exit] WARNING [E02]: Partial fill on close for {}: filled {} < requested {}. Retaining remaining position tracking.",
@@ -2038,68 +2433,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         self.external_closes_unknown = true;
                         ts_eprintln!("[Reduction] Internal execution commit failed for {}: {}. Actual exit retained; entry anchors preserved.",sym,e);
                     }
-                } else {
-                    // E01: 数据库落库与熔断器更新异常隔离保护 (即使 DB 报错也不中断循环)
-                    if let Err(e) = trade_rec.insert(&self.conn) {
-                        ts_eprintln!(
-                            "[Exit] [E01 Warning] Failed to insert trade record for {}: {}",
-                            sym,
-                            e
-                        );
-                    }
-                    let _ = db::insert_event(
-                        &self.conn,
-                        &now.to_rfc3339(),
-                        "position_closed",
-                        Some(sym),
-                        Some(&trade_rec.trade_id),
-                        Some(
-                            &json!({
-                                "exit_type": exit_kind_str,
-                                "exit_px": trade_rec.exit_price,
-                                "size": filled_qty,
-                                "pnl": trade_rec.pnl,
-                                "order_ownership": close_ownership,
-                            })
-                            .to_string(),
-                        ),
-                    );
-                    match self
-                        .breaker
-                        .record_trade_result_with_basis(&self.conn, net_pnl)
-                    {
-                        Ok(transition) => {
-                            // Preserve the existing memory-first risk policy. This is an
-                            // observation of separate writes, never a claim of atomic booking.
-                            let recorded = (|| -> Result<()> {
-                                let quantity = Quantity::new(filled_qty).ok_or_else(|| {
-                                    anyhow::anyhow!("invalid audited exit quantity")
-                                })?;
-                                let scope = self
-                                    .cost_scope
-                                    .clone()
-                                    .map_or(db::RiskAuditScope::Unbound, db::RiskAuditScope::Bound);
-                                let audit = db::RiskDecisionAudit::new(
-                                    &trade_rec,
-                                    quantity,
-                                    scope,
-                                    transition,
-                                    db::RiskDecisionMode::Immediate,
-                                    db::RiskCommitMode::LegacySeparateWrites,
-                                    now,
-                                )?;
-                                db::store_risk_decision(&self.conn, &audit)
-                            })();
-                            if let Err(e) = recorded {
-                                self.breaker.report_risk_audit_failure(e);
-                            }
-                        }
-                        Err(e) => ts_eprintln!(
-                            "[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}",
-                            sym,
-                            e
-                        ),
-                    }
+                } else if let Err(e) = self.stage_internal_exit(
+                    &trade_rec,
+                    filled_qty,
+                    if is_partial {
+                        (req_qty - filled_qty).max(0.)
+                    } else {
+                        0.
+                    },
+                    close_ownership.clone(),
+                ) {
+                    execution_committed = false;
+                    self.external_closes_unknown = true;
+                    self.breaker.report_risk_audit_failure(&e);
+                    ts_eprintln!("[Exit] Execution receipt/ledger pending for {}: {}. Physical close retained; lifecycle anchors kept.",sym,e);
                 }
                 // 只有全部平仓时才清空 peak 和 entry_time 跟踪与 pending_fill 锁;
                 // 同时撤销交易所侧 SL 触发单 (残存触发单会威胁未来重新建仓的同一标的)
@@ -2255,10 +2602,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             );
             true
         });
-        let global_block = if self.external_closes_unknown
+        let recovery_reason = self
+            .breaker
+            .recovery_error
+            .as_ref()
+            .map(|e| format!("全账户暂停入场：风控状态待恢复：{}", e));
+        let global_block = if let Some(reason) = recovery_reason.as_deref() {
+            Some(reason)
+        } else if !self.pending_internal_exits.is_empty() {
+            Some("全账户暂停入场：已确认退出的入账/风控回执待完成")
+        } else if self.external_closes_unknown
             || !self.pending_external_closes.is_empty()
             || external_pending
             || unrepresented_tracking
+            || !self.pending_internal_exits.is_empty()
         {
             Some("全账户暂停入场：外部成交对账或持仓归属待核实")
         } else if self.entries_blocked_due_to_db_corruption {
@@ -2287,6 +2644,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let mut sig_records: Vec<db::SignalLogRecord> = Vec::new();
         let mut ctx_records: Vec<db::SignalContextRecord> = Vec::new();
         let active_pool = self.active_pool.clone();
+        let risk_block_reason = self.breaker.recovery_error.as_ref().map_or_else(
+            || "Circuit breaker stopped".to_string(),
+            |reason| format!("风险状态待恢复：{}", reason),
+        );
         for sym in &active_pool {
             if let Some(reason) = global_block {
                 sig_records.push(self.entry_block_record(sym, now, pool_bars.get(sym), reason));
@@ -2441,7 +2802,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             } else if !gate_allowed {
                 Some(gate_reason)
             } else if !breaker_allowed {
-                Some("Circuit breaker stopped")
+                Some(risk_block_reason.as_str())
             } else if at_max_positions || occupied.len() >= MAX_POSITIONS {
                 Some("Max positions reached")
             } else {
@@ -3182,7 +3543,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let mut last_err = String::new();
         for attempt in 1..=MAX_SL_ATTEMPTS {
             match self.broker.place_order(intent.clone()).await {
-                Ok(_) => {
+                Ok(reply) => {
+                    if reply.symbol.as_str() != sym
+                        || reply.client_order_id != cloid
+                        || !matches!(reply.outcome, OrderOutcome::Resting{oid} if oid > 0)
+                            && !matches!(reply.outcome, OrderOutcome::WaitingForTrigger)
+                    {
+                        ts_eprintln!("[SL-Guard] Unconfirmed/non-resting acknowledgement for {}: {:?}; old protection retained, in-flight identity kept.",sym,reply);
+                        return false;
+                    }
                     if attempt > 1 {
                         ts_println!(
                             "[SL-Guard] Exchange-side SL armed for {} on attempt {}/{} after retry",
@@ -4559,43 +4928,56 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     /// → 用最后已知状态 + 触发价补记交易、更新熔断、告警、清理键。
     /// 必须在覆写 cached_positions 之前调用 (上一轮快照 = 最后已知状态)。
     async fn resolve_external_execution(
-        &self,
+        &mut self,
         p: &PendingExternalClose,
     ) -> Result<ConfirmedExternalFill> {
-        p.validate()?;
-        if let Some(raw) = &p.stop_reference {
-            let cloid = ClientOrderId::from_hex(raw).map_err(anyhow::Error::msg)?;
-            match self
-                .broker
-                .query_order_by_cloid(
-                    &p.symbol,
-                    cloid,
-                    Some(hl_client::OrderQueryExpectation {
-                        purpose: hl_client::OrderQueryPurpose::ReduceOnly,
-                        direction: Some(-p.direction),
-                        target_qty: Some(p.quantity.as_f64()),
-                        since_ms: Some(p.entry_time.timestamp_millis()),
-                    }),
-                )
-                .await?
-            {
-                OrderStatusQuery::Filled { fills, .. } => {
-                    return validate_external_summary(p, &fills)
+        let mut request = p.clone();
+        request.last_query = None;
+        let key = format!("close:{}", serde_json::to_string(&request)?);
+        let broker = self.broker.clone();
+        let p = request;
+        match self
+            .read_execution_evidence(key, async move {
+                p.validate()?;
+                if let Some(raw) = &p.stop_reference {
+                    let cloid = ClientOrderId::from_hex(raw).map_err(anyhow::Error::msg)?;
+                    match broker
+                        .query_order_by_cloid(
+                            &p.symbol,
+                            cloid,
+                            Some(hl_client::OrderQueryExpectation {
+                                purpose: hl_client::OrderQueryPurpose::ReduceOnly,
+                                direction: Some(-p.direction),
+                                target_qty: Some(p.quantity.as_f64()),
+                                since_ms: Some(p.entry_time.timestamp_millis()),
+                            }),
+                        )
+                        .await?
+                    {
+                        OrderStatusQuery::Filled { fills, .. } => {
+                            return Ok(ExecutionEvidence::Close(validate_external_summary(
+                                &p, &fills,
+                            )?))
+                        }
+                        OrderStatusQuery::NotFound | OrderStatusQuery::Cancelled { .. } => {}
+                        OrderStatusQuery::Unknown { reason, .. } => {
+                            anyhow::bail!("owned stop status unknown: {}", reason)
+                        }
+                        OrderStatusQuery::Open { .. } => {
+                            anyhow::bail!("owned stop still open despite missing position")
+                        }
+                    }
                 }
-                OrderStatusQuery::NotFound | OrderStatusQuery::Cancelled { .. } => {}
-                OrderStatusQuery::Unknown { reason, .. } => {
-                    anyhow::bail!("owned stop status unknown: {}", reason)
-                }
-                OrderStatusQuery::Open { .. } => {
-                    anyhow::bail!("owned stop still open despite missing position")
-                }
-            }
+                let fills = broker
+                    .get_my_trades(Some(p.entry_time.timestamp_millis()))
+                    .await?;
+                Ok(ExecutionEvidence::Close(external_fill_cycle(&p, &fills)?))
+            })
+            .await?
+        {
+            ExecutionEvidence::Close(fill) => Ok(fill),
+            _ => anyhow::bail!("external execution worker result type mismatch"),
         }
-        let fills = self
-            .broker
-            .get_my_trades(Some(p.entry_time.timestamp_millis()))
-            .await?;
-        external_fill_cycle(p, &fills)
     }
 
     /// Runs before either complete replacement or degraded positive-view merging.
@@ -4605,6 +4987,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         degraded: bool,
         now: DateTime<Utc>,
     ) -> Result<()> {
+        anyhow::ensure!(
+            !self.internal_execution_pending()? && self.breaker.recovery_error.is_none(),
+            "internal execution/risk recovery pending; external financial booking deferred"
+        );
         for c in load_reductions(&self.conn)? {
             let sym = c.anchor.symbol.as_str();
             if let Some(memory) = self.external_reductions.get(sym) {
@@ -4858,8 +5244,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         save_reduction(&self.conn, &c)?;
         self.external_reductions.insert(sym.to_string(), c.clone());
         let fills = self
-            .broker
-            .get_my_trades(Some(c.anchor.entry_time.timestamp_millis()))
+            .read_execution_history(c.anchor.entry_time.timestamp_millis())
             .await?;
         let new = unbooked_reduction_fills(&c, &fills)?;
         // Separate execution orders are separate risk results; never net opposite results.
@@ -4944,8 +5329,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         self.external_reductions.insert(sym.to_string(), c.clone());
 
         let fills = self
-            .broker
-            .get_my_trades(Some(c.anchor.entry_time.timestamp_millis()))
+            .read_execution_history(c.anchor.entry_time.timestamp_millis())
             .await?;
         let mut proof = c.clone();
         proof.anchor.detected_at = now;
@@ -5060,6 +5444,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         now: DateTime<Utc>,
         ownership: Option<&crate::cost_attribution::OrderOwnership>,
     ) -> Result<()> {
+        anyhow::ensure!(
+            !self.internal_execution_pending()? && self.breaker.recovery_error.is_none(),
+            "earlier internal risk decision not journaled"
+        );
         let sym = &trade.symbol;
         let mut c = self
             .external_reductions
@@ -5390,6 +5778,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             return Ok(());
         }
 
+        anyhow::ensure!(
+            !self.internal_execution_pending()? && self.breaker.recovery_error.is_none(),
+            "internal execution/risk recovery pending; external financial booking deferred"
+        );
         self.discover_external_closes(current_positions, now)?;
         let pending: Vec<_> = self.pending_external_closes.values().cloned().collect();
         for mut p in pending {
@@ -5517,6 +5909,37 @@ pub fn parse_any_datetime(s: &str) -> Option<DateTime<Utc>> {
 /// (IOC 未成交的终态) 一律返回 0 成交 — 绝不把"未成交"当"全部成交"。
 /// 成交字段解析失败或非有限值 (NaN/inf — Rust 的 "NaN".parse 会成功!) 同样按 0
 /// 处理 (保守方向: 下一周期重试, 绝不让 NaN 穿透守卫污染账本)。
+fn confirmed_exit_fill(
+    reply: &OrderExecutionResult,
+    symbol: &Symbol,
+    cloid: ClientOrderId,
+    requested: f64,
+) -> Result<(f64, f64)> {
+    anyhow::ensure!(
+        reply.symbol == *symbol && reply.client_order_id == cloid,
+        "exit acknowledgement identity mismatch"
+    );
+    match &reply.outcome {
+        OrderOutcome::Filled {
+            avg_px, total_sz, ..
+        } => {
+            let quantity: f64 = total_sz.parse()?;
+            let price: f64 = avg_px.parse()?;
+            anyhow::ensure!(
+                quantity.is_finite()
+                    && quantity > 0.
+                    && quantity <= requested + quantity_tolerance(requested)
+                    && price.is_finite()
+                    && price > 0.,
+                "invalid exit quantity/price"
+            );
+            Ok((quantity.min(requested), price))
+        }
+        _ => Ok((0., 0.)),
+    }
+}
+
+#[cfg(test)]
 fn parse_exit_fill(outcome: &OrderOutcome, decision_px: f64) -> (f64, f64) {
     let parse_finite =
         |s: &str| -> Option<f64> { s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0) };
@@ -7286,13 +7709,17 @@ mod tests {
             Ok(OrderExecutionResult {
                 symbol: intent.symbol,
                 client_order_id: intent.client_order_id,
-                outcome: OrderOutcome::Filled {
-                    oid: 8888,
-                    avg_px: intent
-                        .price
-                        .map(|p| p.as_f64().to_string())
-                        .unwrap_or_else(|| "100.0".to_string()),
-                    total_sz: intent.quantity.as_f64().to_string(),
+                outcome: if matches!(intent.kind, OrderKind::Trigger { .. }) {
+                    OrderOutcome::WaitingForTrigger
+                } else {
+                    OrderOutcome::Filled {
+                        oid: 8888,
+                        avg_px: intent
+                            .price
+                            .map(|p| p.as_f64().to_string())
+                            .unwrap_or_else(|| "100.0".to_string()),
+                        total_sz: intent.quantity.as_f64().to_string(),
+                    }
                 },
             })
         }
@@ -8062,6 +8489,7 @@ mod tests {
     include!("external_close_evidence_tests.rs");
     include!("risk_decision_audit_tests.rs");
     include!("entry_recovery_tests.rs");
+    include!("lifecycle_rework_tests.rs");
     #[tokio::test]
     async fn cost_real_entry_ack_and_recovery_persist_oid_then_attribute_without_cloid() {
         use hl_client::models::{LedgerBatch, LedgerPage, LedgerSource, LedgerWindow};

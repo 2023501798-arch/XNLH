@@ -25,17 +25,20 @@ pub trait Broker: Send + Sync {
     async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome>;
     async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>>;
     /// 按 cloid 核实订单终态与成交事实 (带入预期方向与数量校验)
-    async fn query_order_by_cloid(
+    fn query_order_by_cloid(
         &self,
         _symbol: &Symbol,
         _cloid: ClientOrderId,
         _expected: Option<crate::models::OrderQueryExpectation>,
-    ) -> Result<crate::models::OrderStatusQuery> {
-        Ok(crate::models::OrderStatusQuery::NotFound)
+    ) -> impl std::future::Future<Output = Result<crate::models::OrderStatusQuery>> + Send {
+        async { Ok(crate::models::OrderStatusQuery::NotFound) }
     }
     /// Read-only execution history; unsupported/failed history is unknown, never an empty success.
-    async fn get_my_trades(&self, _since_ms: Option<i64>) -> Result<Vec<crate::models::HlFill>> {
-        anyhow::bail!("broker execution history unavailable")
+    fn get_my_trades(
+        &self,
+        _since_ms: Option<i64>,
+    ) -> impl std::future::Future<Output = Result<Vec<crate::models::HlFill>>> + Send {
+        async { anyhow::bail!("broker execution history unavailable") }
     }
     /// Finite-window account evidence; unsupported backends must not return an empty success.
     async fn get_account_evidence(
@@ -172,19 +175,21 @@ impl Broker for NullBroker {
     }
 
     async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
-        let avg_px = intent
-            .price
-            .map(|p| p.as_f64().to_string())
-            .unwrap_or_else(|| "100.0".to_string());
-        let total_sz = intent.quantity.as_f64().to_string();
+        let outcome = match intent.kind {
+            crate::models::OrderKind::Trigger { .. } => OrderOutcome::WaitingForTrigger,
+            _ => OrderOutcome::Filled {
+                oid: 0,
+                avg_px: intent
+                    .price
+                    .map(|p| p.as_f64().to_string())
+                    .unwrap_or_else(|| "100.0".into()),
+                total_sz: intent.quantity.as_f64().to_string(),
+            },
+        };
         Ok(OrderExecutionResult {
             symbol: intent.symbol,
             client_order_id: intent.client_order_id,
-            outcome: OrderOutcome::Filled {
-                oid: 0,
-                avg_px,
-                total_sz,
-            },
+            outcome,
         })
     }
 

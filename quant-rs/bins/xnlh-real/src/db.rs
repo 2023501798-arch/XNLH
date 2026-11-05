@@ -5423,6 +5423,7 @@ pub(crate) fn append_risk_decision(tx: &Connection, audit: &RiskDecisionAudit) -
     )?;
     Ok(())
 }
+#[cfg(test)]
 pub(crate) fn store_risk_decision(conn: &Connection, audit: &RiskDecisionAudit) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     append_risk_decision(&tx, audit)?;

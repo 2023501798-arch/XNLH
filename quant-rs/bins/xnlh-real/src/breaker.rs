@@ -17,6 +17,10 @@ pub enum BreakerState {
 
 pub struct BreakerMonitor {
     pub state: BreakerState,
+    /// Unknown persisted risk blocks entries, never engine startup/protection.
+    pub recovery_error: Option<String>,
+    /// No generic mirror may overtake an unjournaled execution decision.
+    pub execution_journal_pending: bool,
     pub peak_equity: f64,
     pub consecutive_losses: u32,
     pub day_start_equity: f64,
@@ -88,6 +92,68 @@ impl BreakerMonitor {
         equity_trusted: bool,
         alert: Option<TelegramAlert>,
     ) -> Result<Self> {
+        match Self::load_checked(conn, current_equity, equity_trusted, alert.clone()) {
+            Ok(value) => Ok(value),
+            Err(error) => {
+                ts_eprintln!("[Breaker] Risk recovery unavailable: {}. Entries disabled; position protection remains active.",error);
+                Ok(Self {
+                    state: BreakerState::Normal,
+                    recovery_error: Some(error.to_string()),
+                    execution_journal_pending: false,
+                    peak_equity: 0.,
+                    consecutive_losses: 0,
+                    day_start_equity: 0.,
+                    current_day: String::new(),
+                    zero_equity_cycles: 0,
+                    alert,
+                    pending_persist: false,
+                    last_persist_alert: None,
+                    last_persist_attempt: None,
+                })
+            }
+        }
+    }
+
+    fn validate_saved_state(conn: &Connection) -> Result<()> {
+        for key in [
+            "kill_switch_stopped",
+            "consecutive_losses",
+            "peak_equity",
+            "day_start_equity",
+            "daily_anchor_day",
+            "stopped_at",
+        ] {
+            let raw: Option<String> = conn
+                .query_row("SELECT value FROM shadow_state WHERE key=?1", [key], |r| {
+                    r.get(0)
+                })
+                .optional()?;
+            let Some(raw) = raw else {
+                continue;
+            };
+            let valid = match key {
+                "kill_switch_stopped" => matches!(raw.as_str(), "0" | "1"),
+                "consecutive_losses" => raw.parse::<u32>().is_ok(),
+                "peak_equity" | "day_start_equity" => {
+                    raw.parse::<f64>().is_ok_and(|v| v.is_finite() && v >= 0.)
+                }
+                "daily_anchor_day" => chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
+                    .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == raw),
+                "stopped_at" => DateTime::parse_from_rfc3339(&raw).is_ok(),
+                _ => false,
+            };
+            anyhow::ensure!(valid, "invalid persisted risk field {}", key);
+        }
+        Ok(())
+    }
+
+    fn load_checked(
+        conn: &Connection,
+        current_equity: f64,
+        equity_trusted: bool,
+        alert: Option<TelegramAlert>,
+    ) -> Result<Self> {
+        Self::validate_saved_state(conn)?;
         let is_stopped: i64 = conn
             .query_row(
                 "SELECT value FROM shadow_state WHERE key = 'kill_switch_stopped'",
@@ -207,6 +273,8 @@ impl BreakerMonitor {
 
         Ok(Self {
             state,
+            recovery_error: None,
+            execution_journal_pending: false,
             // 不可信权益不得抬升 peak (半口径值会低估回撤, 静默 0.0 会被
             // `.max()` 无视但语义上仍是污染); 只有可信值参与。
             peak_equity: if equity_trusted {
@@ -313,6 +381,27 @@ impl BreakerMonitor {
         now: DateTime<Utc>,
         equity_trusted: bool,
     ) -> Result<bool> {
+        if self.recovery_error.is_some() {
+            match Self::load_checked(conn, current_equity, equity_trusted, self.alert.clone()) {
+                Ok(recovered) => {
+                    let journal_pending = self.execution_journal_pending;
+                    *self = recovered;
+                    self.execution_journal_pending = journal_pending;
+                    ts_println!("[Breaker] Persisted risk recovery verified.");
+                }
+                Err(error) => {
+                    self.recovery_error = Some(error.to_string());
+                    ts_eprintln!("[Breaker] Persisted risk still unavailable: {}", error);
+                    return Ok(false);
+                }
+            }
+        }
+        if self.execution_journal_pending {
+            ts_eprintln!(
+                "[Breaker] Execution decision journal pending; entries paused, mirrors retained."
+            );
+            return Ok(false);
+        }
         // T-DB-01: 先补上一次失败的持久化。放在最前面, 让 DB 短暂忙一下后
         // 尽快恢复副本, 而不是等到重启才暴露丢恢复点。
         self.retry_pending_persist(conn);
@@ -620,6 +709,10 @@ impl BreakerMonitor {
     }
 
     fn persist_state_and_ack(&self, conn: &Connection, ack: Option<&str>) -> Result<()> {
+        anyhow::ensure!(
+            self.recovery_error.is_none() && !self.execution_journal_pending,
+            "risk state recovery/execution journal incomplete"
+        );
         let tx = conn.unchecked_transaction()?;
         tx.execute(
             "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', ?)",
@@ -741,6 +834,7 @@ impl BreakerMonitor {
         Ok(true)
     }
 
+    #[cfg(test)]
     pub(crate) fn record_trade_result_with_basis(
         &mut self,
         conn: &Connection,

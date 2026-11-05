@@ -612,7 +612,7 @@ mod tests {
         url: String,
         stop: Arc<AtomicBool>,
         calls: Arc<std::sync::atomic::AtomicUsize>,
-        received: std::sync::mpsc::Receiver<()>,
+        received: std::sync::mpsc::Receiver<String>,
         release: Arc<AtomicBool>,
         thread: Option<std::thread::JoinHandle<()>>,
     }
@@ -621,6 +621,12 @@ mod tests {
             Self::with_nonfunding(slow, false)
         }
         fn with_nonfunding(slow: bool, nonempty: bool) -> Self {
+            Self::with_hold(slow, nonempty, false)
+        }
+        fn with_ledger_hold() -> Self {
+            Self::with_hold(false, false, true)
+        }
+        fn with_hold(slow: bool, nonempty: bool, ledger_only: bool) -> Self {
             use std::io::{Read, Write};
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
@@ -671,8 +677,13 @@ mod tests {
                     };
                     let Some(body) = body else { continue };
                     count.fetch_add(1, Ordering::SeqCst);
-                    let _ = tx.send(());
-                    while !allow.load(Ordering::Acquire) && !quit.load(Ordering::Acquire) {
+                    let request_type = body["type"].as_str().unwrap_or("unknown").to_string();
+                    let _ = tx.send(request_type.clone());
+                    // The controlled hold applies to ledger I/O, not scope discovery.
+                    while (!ledger_only || request_type != "userAbstraction")
+                        && !allow.load(Ordering::Acquire)
+                        && !quit.load(Ordering::Acquire)
+                    {
                         std::thread::sleep(Duration::from_millis(2));
                     }
                     let out = if body["type"] == "userAbstraction" {
@@ -788,7 +799,7 @@ mod tests {
         let dir = PrivateDir::new();
         let path = dir.0.join("trading.db");
         let mut lock = crate::db::open_db(&path).unwrap();
-        let server = InfoFixture::new(false);
+        let server = InfoFixture::with_ledger_hold();
         let ctx = server.context();
         let scope = ctx.scope();
         crate::db::initialize_collection(&mut lock, &scope, chrono::Utc::now().timestamp_millis())
@@ -802,10 +813,25 @@ mod tests {
         let worker = std::thread::spawn(move || {
             run_worker_with_interval(ctx, path, quit, &status, Duration::from_millis(1))
         });
-        server
-            .received
-            .recv_timeout(Duration::from_secs(3))
-            .unwrap();
+        let mut observed_requests = Vec::new();
+        let wait_until = Instant::now() + Duration::from_secs(3);
+        loop {
+            let kind = server
+                .received
+                .recv_timeout(wait_until.saturating_duration_since(Instant::now()))
+                .unwrap();
+            observed_requests.push(kind.clone());
+            if kind != "userAbstraction" {
+                assert!([
+                    LedgerSource::FillFees,
+                    LedgerSource::Funding,
+                    LedgerSource::NonFunding
+                ]
+                .iter()
+                .any(|source| source.endpoint_type() == kind));
+                break;
+            }
+        }
         lock.execute_batch("BEGIN IMMEDIATE").unwrap();
         server.release.store(true, Ordering::Release);
         let until = Instant::now() + Duration::from_secs(3);
@@ -813,10 +839,11 @@ mod tests {
             assert!(Instant::now() < until);
             std::thread::sleep(Duration::from_millis(5));
         }
+        observed_requests.extend(server.received.try_iter());
         assert_eq!(
             server.calls.load(Ordering::SeqCst),
             2,
-            "{}",
+            "requests={observed_requests:?}; {}",
             health.lock().unwrap()
         );
         std::thread::sleep(Duration::from_millis(150));
@@ -981,7 +1008,9 @@ mod tests {
         let mut observed = String::new();
         while Instant::now() < until {
             observed = health.lock().unwrap().clone();
-            if observed.contains("source=userNonFundingLedgerUpdates") {
+            if observed.contains("source=userNonFundingLedgerUpdates")
+                && observed.contains("observations=1")
+            {
                 break;
             }
             std::thread::sleep(Duration::from_millis(2));

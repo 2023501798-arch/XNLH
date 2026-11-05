@@ -74,7 +74,9 @@ impl hl_client::Broker for Stop03ControlBroker {
         Ok(OrderExecutionResult {
             symbol: intent.symbol,
             client_order_id: intent.client_order_id,
-            outcome: OrderOutcome::WaitingForFill,
+            outcome: if matches!(intent.kind, OrderKind::Trigger { .. }) {
+                OrderOutcome::WaitingForTrigger
+            } else { OrderOutcome::WaitingForFill },
         })
     }
     async fn cancel_by_cloid(&self, _s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {

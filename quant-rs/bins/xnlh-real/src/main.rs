@@ -210,7 +210,7 @@ impl HourlyEntrySchedule {
     }
 }
 
-async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
+async fn run_loop<B: Broker + 'static, F: SignalFactor, P: pool::UniversePool>(
     mut engine: RealTradingEngine<B, F, P>,
     once: bool,
     // T-72: 此前形参名为 _poll_interval_secs (未使用), 循环硬编码 1s ——
