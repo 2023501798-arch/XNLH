@@ -1,9 +1,11 @@
 # XNLH 任务面板
 
-> 更新：2026-11-05；维护者 codex（开仓拦截全链路核查）。本页管理工作队列；运行事实与版本时点见 [STATUS](STATUS.md)。
+> 更新：2026-11-05；维护者 codex（系统执行与可见性综合核查）。本页管理工作队列；运行事实与版本时点见 [STATUS](STATUS.md)。
 > 项目入口见 [README](../../README.md#工作入口)，模块与证据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)；操作规则仍以 [AGENTS](../../AGENTS.md) 为准。
 
 ## 当前工作
+
+- T-AUD-20261105-SYSTEM · codex · inventory_started_plan_recorded：保留ENTRY-BLOCKERS九项与原始证据，建立14域源码入口/数据/状态核查清单；入口清点后按6个工作包处理开仓、保护对账、行情选股、存储后台、面板告警、联合演练。已核实服务/权益心跳不表达完整开仓就绪的跨层缺口；不重复新增缺陷数。尚未完成全系统行为验证，未改业务、未连生产。[总计划与批次](../../archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md)。
 
 - T-AUD-20261105-ENTRY-BLOCKERS · codex · audit_completed_fixes_pending：已部署2d190a6的开仓全链路清单已查；9项待修（8项入口探针、1项SDK静态链路）与3项政策/输入边界分开。隔离副本真实引擎13个审计函数（含16项守卫场景）通过，正常突破正例可下单；未改业务、未连生产、未放宽门禁。[问题与完整拦截清单](../../archive/docs/ENTRY_BLOCKERS_AUDIT_CODEX_20261105.md)。
 

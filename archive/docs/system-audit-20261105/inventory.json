@@ -1,0 +1,427 @@
+{
+  "schema": 1,
+  "maintainer": "codex",
+  "date_utc": "2026-11-05",
+  "planning_source_commit": "19e2e086f84cdaa30cf4371866c51ad64b3117cd",
+  "deployed_real_business_source": "2d190a6beb13a598d9e8457f0f0dfb8a37f02e05",
+  "production_status": "dated receipts only; no live production inspection in this task",
+  "plan": "archive/docs/SYSTEM_AUDIT_PLAN_CODEX_20261105.md",
+  "preserved_findings": "archive/docs/ENTRY_BLOCKERS_AUDIT_CODEX_20261105.md",
+  "preserved_findings_sha256": "6513f9c70315c847ce3a5d143ff45b4c9925842b4e3853c008dd5bead0f9af35",
+  "audit_status": "inventory_started_not_system_certified",
+  "components": [
+    {
+      "id": "01",
+      "name": "启动与运行身份",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant-rs/bins/xnlh-real/src/main.rs",
+          "sha256": "60e704ac237ab6ffb0382fae3b8d1a6c13332423271f3a199ded78cfb5b7727b"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/config.rs",
+          "sha256": "7c6dd2910ec7402ae404d391673a9fe73b7c78854dfe80ab54ce3345adedb4df"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/lock.rs",
+          "sha256": "31c71e8cc38117cccd33a3add372b79e0ea46cef52aba060d9da15a681f72605"
+        },
+        {
+          "path": "quant/services/xnlh-real.service",
+          "sha256": "ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee"
+        },
+        {
+          "path": "quant/services/xnlh-dashboard.service",
+          "sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b"
+        },
+        {
+          "path": "quant/services/xnlh-market-collector.service",
+          "sha256": "7dff8ef3a465556f6a5e1da89fd7c92a91d7ec787bc859d61b3dcaeec4a41f50"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "02",
+      "name": "交易所接入",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant-rs/crates/hl-client/src/client.rs",
+          "sha256": "8f7e473ddda91484bf30596726e37ed0bf91c39d82fb961664f99c36036db8b9"
+        },
+        {
+          "path": "quant-rs/crates/hl-client/src/models.rs",
+          "sha256": "db57d3648f3fee5664189d2e5dbdd6be238d4332b97ddef2db7cf7007505308c"
+        },
+        {
+          "path": "quant-rs/crates/hl-client/src/config.rs",
+          "sha256": "05b97de653a58059c8f88e88abd015abdc0ebb5e6a4cc081e2cd3c14b46f8a25"
+        },
+        {
+          "path": "quant-rs/vendor/hyperliquid_rust_sdk/src/exchange/exchange_client.rs",
+          "sha256": "bd90a7dd3059de81bf4c168e634a7e0f159640cb14ccf66b0b47d77635190835"
+        },
+        {
+          "path": "quant-go/pkg/hyperliquid/client.go",
+          "sha256": "304e7030d4c15d9b07785c334581e3513f2e8be66309c6acc04dbadeab6432f8"
+        },
+        {
+          "path": "quant/hl/symbols.py",
+          "sha256": "5d5cd1fa35470d180aa1991ba92438a46642a5c3b13c91d3966888359fbbc255"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "03",
+      "name": "行情与采样",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant/scripts/market_collector.py",
+          "sha256": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-ops/src/refresh.rs",
+          "sha256": "945cbc30b16c0e69fee7bf877aeb0560f045f92ef8a2ef430d7c58ab071a53f6"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/engine.rs",
+          "sha256": "0af84a86db98715be6491dee4c945ff463b95ec5c4662529b8537766638c30f7"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "04",
+      "name": "信号与时间",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant-rs/crates/signal-builder/src/lib.rs",
+          "sha256": "cbe2b9c2bc353407475789196cea778e615978cf790e779d8a3b7b7160f17cac"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/market_calendar.rs",
+          "sha256": "93f4ed240d97f8c98136e7f8176004dda4a28b9d9c076eccb188d084c9eb98e6"
+        },
+        {
+          "path": "quant/config/market_calendar.py",
+          "sha256": "6ac6053d683b20a8387534323ce57fcfe071feba875da57bd4289e9ace252275"
+        },
+        {
+          "path": "contracts/market-calendar.sessions.json",
+          "sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3"
+        },
+        {
+          "path": "contracts/strategy-profiles.rules.json",
+          "sha256": "2723b32349bccc2882bfb13e5bafb447ebb51eaecdb7e3e6daceef4f94fca9ab"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "05",
+      "name": "开仓执行",
+      "status": "entry_audit_completed_fixes_pending",
+      "sources": [
+        {
+          "path": "quant-rs/bins/xnlh-real/src/main.rs",
+          "sha256": "60e704ac237ab6ffb0382fae3b8d1a6c13332423271f3a199ded78cfb5b7727b"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/engine.rs",
+          "sha256": "0af84a86db98715be6491dee4c945ff463b95ec5c4662529b8537766638c30f7"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/open_lifecycle_audit_tests.rs",
+          "sha256": "c40802a41fd659b356836365253a96129637b4030e6413004ba57894d21666e9"
+        }
+      ],
+      "findings": [
+        "ENTRY-BLOCKERS/B01",
+        "ENTRY-BLOCKERS/B02",
+        "ENTRY-BLOCKERS/B03",
+        "ENTRY-BLOCKERS/B04",
+        "ENTRY-BLOCKERS/B05",
+        "ENTRY-BLOCKERS/B06",
+        "ENTRY-BLOCKERS/B07",
+        "ENTRY-BLOCKERS/B08",
+        "ENTRY-BLOCKERS/B09"
+      ],
+      "fault_and_recovery_validation": "see preserved entry-blockers-20261105 receipt and probes; partial scope, not full system validation"
+    },
+    {
+      "id": "06",
+      "name": "持仓保护与退出",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant-rs/bins/xnlh-real/src/engine.rs",
+          "sha256": "0af84a86db98715be6491dee4c945ff463b95ec5c4662529b8537766638c30f7"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/position_protection_tests.rs",
+          "sha256": "efd1c21228fe0c34457bb3a1e259f4d67e194ac2ce12a37e9f191d8b8b77d972"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/stop03_cancel_lifecycle_tests.rs",
+          "sha256": "4bdd3b58dc0982253b20e3516da09aea4e8c975959cfcc92330369d8287f48d8"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "07",
+      "name": "对账与资金风控",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant-rs/bins/xnlh-real/src/engine.rs",
+          "sha256": "0af84a86db98715be6491dee4c945ff463b95ec5c4662529b8537766638c30f7"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/breaker.rs",
+          "sha256": "97b6ee4bb6bf39bb6a3e03f0d05dfa3c365fab1a1fcc78e11551b9fc73a8653e"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/external_close_evidence_tests.rs",
+          "sha256": "a3081b8e195b71f4023769e286455eea77a4b22745646accbd34300ebb22d658"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/risk_decision_audit_tests.rs",
+          "sha256": "3ce1e821a5a066d5057ac2f70e8f48b9f5c88ffe96970364019be183ed8dd20c"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "08",
+      "name": "存储与后台执行",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant-rs/bins/xnlh-real/src/db.rs",
+          "sha256": "e7f60ef08f51a6999280d164becde160af6733317dcabceaebf414267cd74849"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/account_collector.rs",
+          "sha256": "f09484d7bb1142247277965815f476e8119e5e7af79d098daeba46f18ebc38db"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/cost_attribution.rs",
+          "sha256": "6acf89a3e062c4f4a54b2127346f193a68f35ed6c45edbcaac32f5f92ac4cec5"
+        },
+        {
+          "path": "quant/universe/db.py",
+          "sha256": "509ee3a97d102c39acc0a5fbd08662e57f1143d7e02a72715f4e351bd1d63ac7"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "09",
+      "name": "选股与换池",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant/universe/run_daily.py",
+          "sha256": "4b027fd20ff5b72cd138c2e773ffc15f486b7b9adcd2f1744b07e60bcd672d9f"
+        },
+        {
+          "path": "quant/universe/registry.py",
+          "sha256": "42fdf6b8b5d625a9c408d9abf168f031d7c53d7dac0361196045ad3a7df80de2"
+        },
+        {
+          "path": "quant/universe/data_refresh.py",
+          "sha256": "1d947bca529815e658605acc240979691acad2c90500283dc14ed5b264cd1467"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/pool.rs",
+          "sha256": "931ec53e47760b2f3f44314f7c936d0c9af4e1788fd32ae813d908a47f8b004e"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "10",
+      "name": "共享规则与配置",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "contracts/manifest.json",
+          "sha256": "13feadf7e5bdac2ad639daec2fd766997eea9b49178b26bc71e9ab390db5a29f"
+        },
+        {
+          "path": "contracts/asset-identity.rules.json",
+          "sha256": "3634ff77d31c209f245afdf24bace2713fbfae8a9650dc608671453df2ecfcab"
+        },
+        {
+          "path": "contracts/strategy-profiles.rules.json",
+          "sha256": "2723b32349bccc2882bfb13e5bafb447ebb51eaecdb7e3e6daceef4f94fca9ab"
+        },
+        {
+          "path": "quant-rs/crates/quant-core/src/market_clock.rs",
+          "sha256": "830ec51e0e58694d5ff27003654b567bf0bc73ed1c23682389985912d69fa7c4"
+        },
+        {
+          "path": "quant-go/pkg/marketclock/calendar.go",
+          "sha256": "a06b6542301f7a9f7065b50939a30f7ee1e90274fee64c13d6b26e59fff09139"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "11",
+      "name": "巡检通知与Go",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant-rs/bins/xnlh-ops/src/heartbeat.rs",
+          "sha256": "c6706af2acd6718d4a9b8d1095ff3c579910f73af2d8bc6bea37020badcb9bea"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/degrade.rs",
+          "sha256": "1c595350b83c684a57e09b7a2ab3aad06df0e214a4fcbae6cb2aed35bcbaa7f9"
+        },
+        {
+          "path": "quant-rs/bins/xnlh-real/src/alert.rs",
+          "sha256": "689ea06454b13a27ec44e04d49e736211066ba95c3f01dec73730d02008a02f8"
+        },
+        {
+          "path": "quant-go/pkg/ops/doctor.go",
+          "sha256": "e899d4025189879a8e5f80d5107975e3d126742879d8bc6a67027f96daa6153f"
+        },
+        {
+          "path": "quant-go/pkg/ops/inspection.go",
+          "sha256": "b63011ddd0107b4129c1a888143c53cdc840f111d96047fed3fe98e0faefae9d"
+        },
+        {
+          "path": "quant-go/pkg/ops/check.go",
+          "sha256": "58161f95e85356ad712646c88b1a456400ac313d89b5c1765caa744a2e9710e8"
+        },
+        {
+          "path": "quant-go/pkg/ops/overview.go",
+          "sha256": "aeb62a11b26706e40dd3cc40f853c139652522bd52f7724a6d3f724a07708939"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "12",
+      "name": "面板后端",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant/dashboard/app.py",
+          "sha256": "05500d66f40fd188f2f0485831a9f92f7671e61d22ff2d6f459e2cad0ea9ecf9"
+        },
+        {
+          "path": "quant/dashboard/runtime_status.py",
+          "sha256": "274bae7f5278ae52ac9d00d4e5fd3393059a185bcf5567d2c5c3f34677c37710"
+        },
+        {
+          "path": "quant/dashboard/gunicorn.conf.py",
+          "sha256": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af"
+        },
+        {
+          "path": "quant-go/pkg/serve/api.go",
+          "sha256": "ee5a7ae075b70eed832d1a9c0f1f35c7213bb3c0699ff2deed0146fb860c5232"
+        },
+        {
+          "path": "quant-go/pkg/serve/server.go",
+          "sha256": "52c96ec47e4f812ae566ee85f0c015f4e2ade30aee79e7204504aa8743b9071d"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "13",
+      "name": "面板前端",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant/dashboard/static/js/panel.js",
+          "sha256": "247ee945929867047008af89e7f7bc7abb076ea88bdf9219182c0d51731ccdf9"
+        },
+        {
+          "path": "quant/dashboard/templates/terminal_v6.html",
+          "sha256": "995e4021c3b1db51bbe05c08851489d3955e26de6eada95a05a607c093c463ea"
+        },
+        {
+          "path": "quant-go/pkg/serve/assets/static/js/panel.js",
+          "sha256": "247ee945929867047008af89e7f7bc7abb076ea88bdf9219182c0d51731ccdf9"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    },
+    {
+      "id": "14",
+      "name": "运维与发布",
+      "status": "entrypoints_located_behavior_review_pending",
+      "sources": [
+        {
+          "path": "quant/scripts/deploy_rust_binary.py",
+          "sha256": "7068d764043a26a1de41eb1a48e359fc973051421def24dbbd352da28932cb00"
+        },
+        {
+          "path": "quant/scripts/deploy.py",
+          "sha256": "68cf91367aef39077fd7a51710b2ee736e431f6cfe444ce3b98945652c7ec00e"
+        },
+        {
+          "path": "quant-go/pkg/ops/deploy.go",
+          "sha256": "7a40d2111290fdd430724837f883c884052fbf75e550b939345cb73b79de5afb"
+        },
+        {
+          "path": "quant-go/pkg/ops/workspace.go",
+          "sha256": "0d0bb267f05fa7777477734bf145d77e13734abb4d28ba0639b3b448e85f4542"
+        },
+        {
+          "path": "quant/scripts/code_check.py",
+          "sha256": "e33a25476e88193d88694b5e9255e320e70eec6bb4408510c5ce456b5c0035c8"
+        }
+      ],
+      "findings": [],
+      "fault_and_recovery_validation": "not_run_in_this_planning_task"
+    }
+  ],
+  "cross_cutting_checks": [
+    "identity_and_lifecycle",
+    "time_and_freshness",
+    "failure_classification",
+    "blocking_scope",
+    "transaction_and_idempotence",
+    "same_process_recovery",
+    "restart_recovery",
+    "deadline_and_retry_identity",
+    "progress_vs_process_health",
+    "observer_and_consumer_consistency",
+    "resources_and_cancellation",
+    "authentication_and_readonly_boundaries"
+  ],
+  "issue_status_vocabulary": [
+    "source_question",
+    "reproduced_defect",
+    "policy_decision_needed",
+    "expected_rule",
+    "fixed_not_released",
+    "released_with_dated_evidence"
+  ],
+  "production_mutations": false,
+  "business_code_changes": false,
+  "subagents_used": false
+}
