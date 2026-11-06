@@ -5,7 +5,9 @@
 
 ## 当前工作
 
-- T-FIX-20261106-REJECT-STATUS · claude · full_gate_passed_pending_user_core_merge：11-05 16:12 UTC NBIS止损成交前1秒补挂的新止损单返回reduceOnlyRejected，解析器不认识，external_close_pending_NBIS无法结案，线上旧版自此冻结全账户开仓。hl-client按文档列全16种拒单状态为无成交终态，未列明状态仍Unknown。hl-client 72、real 386通过（新增2例改前失败）；固定业务5906760完整13/13（Python806/6跳过，WSL ext4、输入与原门禁逐文件sha256一致；/mnt/d上多次12/13为IO慢导致采集器用例超时）。生产副本+真实成交本地重放：启动无恢复错误，NBIS入账35→36，连亏1，重启不重复，零下单。副本另见CRWV(-0.09)、AMD(-9.64)已被交易所止损成交但未进trades，且键已清；对照2d190a6源码，推断走了reduce-only拒单后清键不记账的路径（未读日志证实）；新代码该路径已不清键，历史两笔待用户决定。未合main、未部署。
+- T-FIX-20261106-STUCK-EVIDENCE · claude · reproduced_pending_user_approval：KORU止损成交比detected_at晚53毫秒，校验永久失败；分笔开仓均价超百万分之一容差也会卡账。只拦单标的，待批准修复与部署。
+
+- T-FIX-20261106-REJECT-STATUS · claude · deployed_verified_merged_main_561f422（[DEC-20261106-01](DECISIONS.md#decision-dec-20261106-01-entry-scope)；CRWV/AMD已由引擎补记）：11-05 16:12 UTC NBIS止损成交前1秒补挂的新止损单返回reduceOnlyRejected，解析器不认识，external_close_pending_NBIS无法结案，线上旧版自此冻结全账户开仓。hl-client按文档列全16种拒单状态为无成交终态，未列明状态仍Unknown。hl-client 72、real 386通过（新增2例改前失败）；固定业务5906760完整13/13（Python806/6跳过，WSL ext4、输入与原门禁逐文件sha256一致；/mnt/d上多次12/13为IO慢导致采集器用例超时）。生产副本+真实成交本地重放：启动无恢复错误，NBIS入账35→36，连亏1，重启不重复，零下单。副本另见CRWV(-0.09)、AMD(-9.64)已被交易所止损成交但未进trades，且键已清；对照2d190a6源码，推断走了reduce-only拒单后清键不记账的路径（未读日志证实）；新代码该路径已不清键，历史两笔待用户决定。未合main、未部署。
 
 - T-FIX-20261105-ENTRY-SCOPE · claude · merged_main_abff756_not_deployed：清洗第一阶段，用户交由 claude 接手，codex 第四批应用户要求停在 f3d0729。D01 改为单标的范围：外部平仓待核/减仓隔离/孤立 entry_time/内部回执只暂停所属标的；连亏按"已入账+未结案平仓数"保守判断达 6 才拦全账户（只判断不落库）；无法归属标的的记录、风控状态损坏、在途记录损坏仍拦全账户。新增 NBIS 隔离重放等 3 个场景用例（改前 2 个失败），4 个旧用例由"冻结 AMD"改为"只拦所属标的且锚点保留"。real 385 通过、clippy -D warnings 与契约 ERROR 0；固定业务 26b5b2d 完整 13/13（Python 806 通过/6 跳过，父子退出 0，受测前后干净）。此前同环境 3 次 12/13 为计时类用例超时，同环境跑基线 f3d0729 亦为 12/13（采集器 SIGINT 用例）。基于 f3d0729 而非 main（main 含被判不予验收的 ac1f0c0）；2026-11-06 经用户"合"快进至 main abff756，未部署。
 
