@@ -60,16 +60,18 @@
 
 | 编号 | 候选 | 核心定义与窗口 | 状态 | 结果 / 归档原因 | 出处 |
 |:---:|:---:|:---:|:---:|:---:|:---:|
-| **C-00** | `CONTROL_PRODUCTION` | 现役生产信号 (Mode B): 当日首根定区间, 夏令时入场窗口 14/15/16, 条件 `close>range 且 body_ratio>0.55 且 close>EMA9 且 close>open` | 【规格冻结】 | 对照组, 非候选, 不计盲测分母 | `signal_builder.py` 原样 |
-| **E-01a** | `ENTRY_FIRST_BAR_OVERNIGHT_RANGE` | 允许 13:00 首根直接入场; 突破基准改锚**前一交易日整段 session 的 max(high)/min(low)** (隔夜高低点); 其余 Mode B 条件不变 | 【规格冻结未测】 | — | `entry_timing_variants_20261106.py` |
-| **E-01b** | `ENTRY_FIRST_BAR_PREV_CLOSE` | 允许 13:00 首根直接入场; 突破基准改锚**前一交易日 session 最后一根 bar (含 EOD) 的 close**; 其余 Mode B 条件不变 | 【规格冻结未测】 | — | 同上 |
-| **E-02** | `ENTRY_ON_TOUCH_NO_BODY` | 入场窗口不变; 检测从收盘确认提前为**盘中触及** (`high>range_high` 即发信号, 空头 `low<range_low`); 去掉 `body_ratio>0.55` 与 `close>open`; 保留 `close>EMA9` 方向过滤; SL 构造不变 (`open×0.997` / `×1.003`) | 【规格冻结未测】 | — | 同上 |
+| **C-00** | `CONTROL_PRODUCTION` | 现役生产信号 (Mode B): 当日首根定区间, 夏令时入场窗口 14/15/16, 条件 `close>range 且 body_ratio>0.55 且 close>EMA9 且 close>open` | 【已测】 | 对照组, 非候选, 不计盲测分母; 探索窗 (04-28~09-15) +35.33%/MDD−5.36%/100笔/WR63.0%/PF2.24/期望+1.5377% | `signal_builder.py` 原样 |
+| **E-01a** | `ENTRY_FIRST_BAR_OVERNIGHT_RANGE` | 允许 13:00 首根直接入场; 突破基准改锚**前一交易日整段 session 的 max(high)/min(low)** (隔夜高低点); 其余 Mode B 条件不变 | 【已测】 | 被 C-00 全面压制 (comparable=True): +4.97%/MDD−12.45%/134笔/WR50.0%/PF1.11/期望+0.2051%; 首根填单 58 笔, fixed_sl_same_bar 占比 16.4% — 跳空追高证伪 | `entry_timing_variants_20261106.py` |
+| **E-01b** | `ENTRY_FIRST_BAR_PREV_CLOSE` | 允许 13:00 首根直接入场; 突破基准改锚**前一交易日 session 最后一根 bar (含 EOD) 的 close**; 其余 Mode B 条件不变 | 【已测】 | 被 C-00 全面压制: +0.97%/MDD−15.81%/183笔/WR46.4%/PF1.03/期望+0.0638%; 首根填单 91 笔, 前收锚几乎每日开盘即触发 | 同上 |
+| **E-02** | `ENTRY_ON_TOUCH_NO_BODY` | 入场窗口不变; 检测从收盘确认提前为**盘中触及** (`high>range_high` 即发信号, 空头 `low<range_low`); 去掉 `body_ratio>0.55` 与 `close>open`; 保留 `close>EMA9` 方向过滤; SL 构造不变 (`open×0.997` / `×1.003`) | 【已测】 | 被 C-00 压制但成交结构改善: +24.07%/MDD−7.69%/164笔/WR45.7%/PF1.47/期望+0.6792%; 盈亏比 1.75 vs 1.31、均亏 −2.65% vs −3.36%, 但假突破率 (fixed_sl_same_bar 24.4%) 吃光增益; 触价成交不可证 (1H 数据) | 同上 |
 
 **假设与待验风险**: E-01 假设提前到首根入场可捕捉隔夜延续溢价; 待验风险是跳空追高买在开盘顶峰、日内回踩即触 3% 止损 (用户 2026-11-06 预判)。E-02 假设省去收盘确认可降低追高成本; 待验风险是假突破/插针误入场率上升 (方向性先例: P-01 去收盘位置保护后期望 −0.60 bps, 但 P-01 是"要求收盘在前 30%"的正过滤实验, 与本变体不是同一个实验, 不互相顶替)。
 
 **验收标准 (冻结)**: 记录扣费后 `Capital_Expectancy%` / `WR%` / `PF` / `MDD%` / 笔数; 与 C-00 的差分仅在 `ExperimentStore.compare` 判 `comparable=True` 时可归因于策略改进。期望为负即判无效 (P-01 先例); 样本 <30 笔标注样本不足, 不下结论。多重检验法定分母: 本批候选 3 个 (E-01a / E-01b / E-02), 盲测阶段按 3 校正。
 
 **终止条件**: 任一候选探索期期望为负或 PF<1 → 不进盲测; 三个全负 → 结题归档, 结论记为"提前入场与提前执行两个方向在探索期均无增益"。
+
+**探索期结果 (2026-11-06)**: 三变体全部被 C-00 全面压制 (收益/期望/胜率/MDD/PF 五维, comparable=True), 无一触发字面淘汰线但全部大幅劣化 — 建议不送盲测; 逐臂解读、边界与复现见 [ENTRY_TIMING_REPORT_20261106.md](ENTRY_TIMING_REPORT_20261106.md)。
 
 **已知不可证范围 (E-02)**: 现役 `SLTPEngine` 只支持"信号 bar 收盘产生 → 下一根开盘价成交" (`engine.py:339-360`), 1H 数据下无法模拟"突破瞬间以触价成交"; E-02 只测信号质量 (去过滤后的假突破成本), **不测执行优化**。用户所述"省 1.5%~2.5% 追高成本"需要细粒度行情 + 双分辨率撮合 (`DualResolutionExitOperator`), 本实验不覆盖, 需另立规格。
 
