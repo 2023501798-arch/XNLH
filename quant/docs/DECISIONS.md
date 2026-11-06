@@ -4,6 +4,21 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261107-01-rotation-recovery"></a>
+
+## [DEC-20261107-01] 周二流程修复与备份落地（claude）
+
+- **背景**：周二任务的环境里没有 Telegram 配置，多数失败告警发不出；上次未完成的换池决定可能被网络故障拖住；备份只在服务器上；`xnlh-ops` 和文件没有正式发布路径。
+- **批准人与时刻**：user 当次明确“合入 部署 拉备份”，约 22:10 UTC，宿主未提供用户消息精确时刻。
+- **决策与影响**：main 从 8441365e 快进至 c400db74。所有异常走同一入口告警；换池完成发消息，少于 5 个标明；冻结的决定最先补完；注册表换池单事务；别名不重复计根数；账本名单不可读时中止。删除 hl-sync、audit_hl_account、export_to_parquet。`.env` 里只读取 `TELEGRAM_` 开头的键。xnlh-real、xnlh-ops 未替换。
+- **验证**：发布前门禁 13/13，收据在发布工作树 `scratch/release-gate/20261106T221744632785-h5mr8jal/receipt.json`。周二流程变异 14/14；断网演练（数据副本）：写池失败后决定保留、旧池不变，下次运行最先补完。这次演练早于“换池完成”消息提交。
+- **部署**：22:25 UTC 用 `release_files.sh` 首次真实发布，替换 `run_daily.py`→bf96b9ca、`db.py`→02e296b5、`registry.py`→6e584a59、`hl/client.py`→9ddf9ca2、`dashboard/app.py`→cbf8e8cc，属主和权限未变。xnlh-dashboard 22:25:25 重启。旧件 `/opt/xnlh/backup/release-c400db7/`。
+- **回退**：把备份目录的文件放回原路径，改过 `dashboard/app.py` 时重启面板。需用户当次授权。
+- **结果（22:27 UTC）**：real 仍为 PID 3156574、2f9d0508、NRestarts 0，15:19:25 启动后未受影响；ops 08aa8df1；面板未认证 401。干净环境下 `run` 可调用，能读到 Telegram 配置，未加载代理私钥。备份首次真实拉取：`D:\XNLH-backup\2026-11-06\`，账本 36 笔（03:00 快照）、选股库 119 标的 / 5 个生产，校验通过。
+- **未决**：新流程要到 2026-11-10 12:15 UTC 才真实运行；Telegram 真实发送未测，Token 未换；备份未排定时，本机拉取失败不会主动通知；换服务器未演练。
+
+---
+
 <a id="decision-dec-20261106-03-backend-all"></a>
 
 ## [DEC-20261106-03] 后端修复总分支发布 real、ops、面板与告警（claude）
