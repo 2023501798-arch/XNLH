@@ -358,11 +358,8 @@ fn judge_on(
             .data_end
             .as_deref()
             .and_then(|s| {
-                if s.len() >= 10 {
-                    NaiveDate::parse_from_str(&s[..10], "%Y-%m-%d").ok()
-                } else {
-                    None
-                }
+                s.get(..10)
+                    .and_then(|day| NaiveDate::parse_from_str(day, "%Y-%m-%d").ok())
             })
             .unwrap_or_else(|| *comp.b.keys().last().unwrap()),
     };
@@ -456,7 +453,10 @@ fn compute_on(conn: &Connection, opts: &JudgeOptions, ctx: &UniverseCtx) -> Resu
     for base in &col_order {
         let dm = sym_daily.entry(base.clone()).or_default();
         for (hk, c) in &base_hourly[base] {
-            if let Ok(d) = NaiveDate::parse_from_str(&hk[..10], "%Y-%m-%d") {
+            if let Some(Ok(d)) = hk
+                .get(..10)
+                .map(|day| NaiveDate::parse_from_str(day, "%Y-%m-%d"))
+            {
                 dm.insert(d, *c); // 小时升序迭代 → 当日最后 hour 胜出
                 all_dates.insert(d);
             }
@@ -584,8 +584,8 @@ fn compute_on(conn: &Connection, opts: &JudgeOptions, ctx: &UniverseCtx) -> Resu
 /// ts → 小时整点键 (等价 pandas index.floor('h')); 兼容 'T' 分隔符
 fn hour_key(ts: &str) -> String {
     let norm = ts.trim().replace('T', " ");
-    if norm.len() >= 13 {
-        format!("{}:00:00", &norm[..13])
+    if let Some(hour) = norm.get(..13) {
+        format!("{}:00:00", hour)
     } else {
         norm
     }

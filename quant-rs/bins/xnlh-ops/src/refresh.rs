@@ -472,7 +472,7 @@ where
         let preview = failed
             .iter()
             .take(5)
-            .map(|(s, e)| format!("('{}', '{}')", s, if e.len() > 50 { &e[..50] } else { e }))
+            .map(|(s, e)| format!("('{}', '{}')", s, error_preview(e)))
             .collect::<Vec<_>>()
             .join(", ");
         println!(
@@ -579,9 +579,21 @@ where
     Ok(inserted)
 }
 
+/// First 50 characters. A byte slice here panics on a multi-byte character and stops breadth.
+fn error_preview(error: &str) -> String {
+    error.chars().take(50).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn error_preview_is_safe_on_multibyte_text() {
+        let text = format!("x{}", "错".repeat(60));
+        assert_eq!(error_preview(&text).chars().count(), 50);
+        assert_eq!(error_preview("short"), "short");
+    }
 
     fn init_test_db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();

@@ -807,7 +807,7 @@ fn report_positions(conn: &Connection, now: DateTime<Utc>) -> Result<ReportPosit
         if entry <= 0.0 || mark <= 0.0 {
             anyhow::bail!("日报持仓 {} 的价格无效", symbol);
         }
-        let pnl_pct = (mark / entry - 1.0) * 100.0;
+        let pnl_pct = size.signum() * (mark / entry - 1.0) * 100.0;
         if !pnl_pct.is_finite() {
             anyhow::bail!("日报持仓 {} 的价格比例无效", symbol);
         }
@@ -3558,6 +3558,32 @@ mod pool_sync_tests {
 #[cfg(test)]
 mod report_snapshot_time_tests {
     use super::*;
+
+    #[test]
+    fn report_percent_follows_position_direction() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE position_snapshots(ts TEXT,symbol TEXT,size REAL,entry_price REAL,mark_price REAL)").unwrap();
+        let now = DateTime::parse_from_rfc3339("2026-10-21T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        conn.execute_batch(
+            "INSERT INTO position_snapshots VALUES('2026-10-21 11:59:00','ARM',-1,100,90);
+             INSERT INTO position_snapshots VALUES('2026-10-21 11:59:00','AMD',1,100,90);",
+        )
+        .unwrap();
+        let ReportPositions::Held(lines) = report_positions(&conn, now).unwrap() else {
+            panic!("expected positions");
+        };
+        let text = lines.join("\n");
+        assert!(
+            text.contains("空 ARM") && text.contains("+10.00%"),
+            "{text}"
+        );
+        assert!(
+            text.contains("多 AMD") && text.contains("-10.00%"),
+            "{text}"
+        );
+    }
 
     #[test]
     fn incomplete_timestamp_cannot_confirm_flat_near_midnight() {

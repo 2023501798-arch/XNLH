@@ -575,33 +575,26 @@ where
     F: Fn(&str) -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let mut state = match load_state(state_file) {
-        Ok(st) => st,
+    // Only counters live in this file. Losing them costs at most a repeated alert; stopping here
+    // would silence every check, so set the bad file aside and keep monitoring.
+    let (mut state, state_problem) = match load_state(state_file) {
+        Ok(st) => (st, None),
         Err(e) => {
-            eprintln!("[FAIL] 状态文件损坏或不可读: {:#}", e);
-            let mut backup_diag = None;
-            if let Ok(sym_meta) = std::fs::symlink_metadata(state_file) {
-                // 仅当是普通文件时备份损坏现场；若是损坏符号链接（悬空/循环）则保持原链接现场不变
-                if sym_meta.is_file() {
-                    let corrupt_bak = state_file
-                        .with_extension(format!("corrupt.{}.json", now.format("%Y%m%d_%H%M%S_%f")));
-                    if let Err(copy_err) = std::fs::copy(state_file, &corrupt_bak) {
-                        let msg = format!(
-                            "备份损坏状态文件现场失败 ({} -> {}): {}",
-                            state_file.display(),
-                            corrupt_bak.display(),
-                            copy_err
-                        );
-                        eprintln!("[FAIL] {}", msg);
-                        backup_diag = Some(msg);
-                    }
+            let mut problem = format!("状态文件损坏或不可读，已按初始状态继续: {:#}", e);
+            if std::fs::symlink_metadata(state_file).is_ok_and(|m| m.is_file()) {
+                let corrupt_bak = state_file
+                    .with_extension(format!("corrupt.{}.json", now.format("%Y%m%d_%H%M%S_%f")));
+                if let Err(copy_err) = std::fs::copy(state_file, &corrupt_bak) {
+                    problem.push_str(&format!("；备份现场失败: {}", copy_err));
                 }
             }
-            let mut err = e.context(format!("状态文件不可用: {}", state_file.display()));
-            if let Some(diag) = backup_diag {
-                err = err.context(diag);
-            }
-            return Err(err);
+            eprintln!("[FAIL] {}", problem);
+            sender(&format!(
+                "⚠️ <b>xnlh 心跳状态文件损坏</b>\n{}",
+                telegram_html(&problem)
+            ))
+            .await;
+            (HeartbeatState::default(), Some(problem))
         }
     };
     let (symbols, pool_src, mut problems) = match resolve_pool_symbols(data_dir) {
@@ -631,7 +624,7 @@ where
         }
         save_state(state_file, &state)?;
         println!("[OK] {}", now.format("%Y-%m-%d %H:%M:%S"));
-        return Ok(Vec::new());
+        return Ok(state_problem.into_iter().collect());
     }
 
     state.fail_count += 1;
@@ -659,6 +652,7 @@ where
 
     save_state(state_file, &state)?;
     println!("[FAIL {}] {}", state.fail_count, problems.join("; "));
+    problems.extend(state_problem);
     Ok(problems)
 }
 
@@ -1746,8 +1740,10 @@ mod tests {
         std::fs::write(&state_file, r#"{"fail_count": "#).unwrap();
         assert!(load_state(&state_file).is_err(), "残缺 JSON 必须报错");
 
-        // 运行 run_heartbeat_internal -> 必须返回 Err, 原文件不得被覆盖清空, 且复制 .corrupt 备份
-        let run_res = run_heartbeat_internal(
+        // 损坏时照常检查、立即告警、备份原件并重建
+        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let capture = sent.clone();
+        let problems = run_heartbeat_internal(
             &temp_dir,
             &state_file,
             &alpha_db,
@@ -1755,31 +1751,40 @@ mod tests {
             3,
             now,
             now_s,
-            |_| async { true },
+            move |msg| {
+                capture.lock().unwrap().push(msg.to_string());
+                async { true }
+            },
         )
-        .await;
+        .await
+        .unwrap();
         assert!(
-            run_res.is_err(),
-            "状态文件损坏时 run_heartbeat_internal 必须返回 Err"
+            problems.iter().any(|p| p.contains("状态文件损坏")),
+            "{problems:?}"
         );
-
-        // 原文件内容依然是残缺原件
+        assert!(
+            problems.len() > 1,
+            "the data checks must still have run: {problems:?}"
+        );
+        assert!(sent.lock().unwrap()[0].contains("心跳状态文件损坏"));
+        let backups = || {
+            std::fs::read_dir(&temp_dir)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().contains("corrupt"))
+                .count()
+        };
+        assert_eq!(backups(), 1, "must keep the bad file once");
         assert_eq!(
-            std::fs::read_to_string(&state_file).unwrap(),
-            r#"{"fail_count": "#,
-            "坏状态文件原件绝不能被静默覆写或清空"
+            load_state(&state_file).unwrap().fail_count,
+            1,
+            "state rebuilt"
         );
 
-        // 存在 .corrupt 备份文件
-        let entries = std::fs::read_dir(&temp_dir).unwrap();
-        let has_corrupt_bak = entries.filter_map(|e| e.ok()).any(|e| {
-            let n = e.file_name().to_string_lossy().to_string();
-            n.contains("corrupt") && n.ends_with(".json")
-        });
-        assert!(has_corrupt_bak, "必须生成 .corrupt 备份现场文件");
-
-        // 连续第二次运行 -> 仍然返回 Err, 绝不能因为备份后把原件当成丢失自动恢复
-        let run_res_2 = run_heartbeat_internal(
+        // 下一轮状态已恢复，不再重复告警或备份
+        sent.lock().unwrap().clear();
+        let capture = sent.clone();
+        run_heartbeat_internal(
             &temp_dir,
             &state_file,
             &alpha_db,
@@ -1787,26 +1792,24 @@ mod tests {
             3,
             now,
             now_s + 60.0,
-            |_| async { true },
+            move |msg| {
+                capture.lock().unwrap().push(msg.to_string());
+                async { true }
+            },
         )
-        .await;
-        assert!(run_res_2.is_err(), "连续第二次执行坏状态仍须报错");
+        .await
+        .unwrap();
+        assert!(sent.lock().unwrap().is_empty());
+        assert_eq!(backups(), 1);
+        assert_eq!(
+            load_state(&state_file).unwrap().fail_count,
+            2,
+            "counting resumed"
+        );
 
         // 4. 0 字节文件
         std::fs::write(&state_file, b"").unwrap();
         assert!(load_state(&state_file).is_err(), "0 字节文件必须报错");
-        let run_res_0byte = run_heartbeat_internal(
-            &temp_dir,
-            &state_file,
-            &alpha_db,
-            &trading_db,
-            3,
-            now,
-            now_s,
-            |_| async { true },
-        )
-        .await;
-        assert!(run_res_0byte.is_err(), "0 字节状态文件必须返回 Err");
 
         // 5. 字段类型错误
         std::fs::write(&state_file, r#"{"fail_count": "string_not_int"}"#).unwrap();
@@ -1841,6 +1844,8 @@ mod tests {
             // 设为只读 0o555，禁止在目录下生成新的 .corrupt 文件
             std::fs::set_permissions(&ro_sub, std::fs::Permissions::from_mode(0o555)).unwrap();
 
+            let ro_alert = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let capture = ro_alert.clone();
             let run_res_ro = run_heartbeat_internal(
                 &ro_sub,
                 &ro_state,
@@ -1849,19 +1854,25 @@ mod tests {
                 3,
                 now,
                 now_s,
-                |_| async { true },
+                move |msg| {
+                    capture.lock().unwrap().push(msg.to_string());
+                    async { true }
+                },
             )
             .await;
 
             // 恢复权限核验
             std::fs::set_permissions(&ro_sub, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-            assert!(run_res_ro.is_err(), "只读目录下备份失败必须返回 Err");
             let err_msg = format!("{:#}", run_res_ro.err().unwrap());
             assert!(
-                err_msg.contains("备份损坏状态文件现场失败"),
-                "备份失败时错误上下文必须明确包含备份失败诊断: {}",
+                err_msg.contains("创建临时状态文件失败"),
+                "the state still could not be saved: {}",
                 err_msg
+            );
+            assert!(
+                ro_alert.lock().unwrap()[0].contains("备份现场失败"),
+                "the alert must still go out and say the backup failed"
             );
         }
 
@@ -2100,6 +2111,9 @@ mod tests {
 
         // 场景 2: 建立全量健康数据 -> problems 为空
         mk_healthy_dbs(&temp_dir);
+        // The rows above carry the current second; an earlier clock would read them as future.
+        let now = Utc::now();
+        let now_secs = now.timestamp() as f64;
         let probs_ok = run_heartbeat_internal(
             &temp_dir,
             &state_file,
