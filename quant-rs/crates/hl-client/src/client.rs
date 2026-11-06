@@ -415,6 +415,27 @@ pub(crate) fn build_dex_scan_list<'a>(
     dex_list
 }
 
+/// The one named DEX whose assets the exchange client can trade.
+const TRADING_DEX: &str = "xyz";
+
+/// A DEX we cannot trade on and hold nothing on cannot change what the engine must do, so its
+/// outage must not stop entries for the whole account.
+fn dex_affects_trading(dex: Option<&str>, active_dexs: &[String]) -> bool {
+    dex.is_none_or(|d| d == TRADING_DEX || active_dexs.iter().any(|a| a == d))
+}
+
+fn order_scan_list<'a>(
+    perp_dex_names: &'a [String],
+    active_dexs: &'a [String],
+    pending_dexs: &'a [String],
+) -> Vec<Option<&'a str>> {
+    let mut list = build_dex_scan_list(false, perp_dex_names, active_dexs, pending_dexs);
+    if perp_dex_names.iter().any(|d| d == TRADING_DEX) && !list.contains(&Some(TRADING_DEX)) {
+        list.insert(1, Some(TRADING_DEX));
+    }
+    list
+}
+
 /// 跟踪单轮 DEX 扫描的未决变更与成功事实 (T-FIX-20261017-RS-POSITION-INPUT)
 #[derive(Debug, Default, Clone, PartialEq)]
 pub(crate) struct DexScanBatchOutcome {
@@ -982,7 +1003,9 @@ impl HlClient {
             let resp = match self.post_with_retry(&payload).await {
                 Ok(r) => r,
                 Err(e) => {
-                    outcome.record_failure(dex);
+                    if dex_affects_trading(dex, &cached_active) {
+                        outcome.record_failure(dex);
+                    }
                     if is_rate_limited(&e) {
                         // 429: 短退避已在 post_with_retry 内完成, 这里只计数并短路。
                         // 判定逻辑抽成 on_dex_429 (纯函数, 可单测) — 见其文档。
@@ -994,8 +1017,15 @@ impl HlClient {
                         );
                         if brk {
                             // R2: 429 短路时，将扫描列表中尚未执行的全部剩余命名 DEX 纳入未决
-                            outcome
-                                .record_short_circuit_skipped(dex_list.iter().skip(i + 1).copied());
+                            let skipped: Vec<_> = dex_list
+                                .iter()
+                                .skip(i + 1)
+                                .copied()
+                                .filter(|d| dex_affects_trading(*d, &cached_active))
+                                .collect();
+                            if !skipped.is_empty() {
+                                outcome.record_short_circuit_skipped(skipped);
+                            }
                             // T-OPS-36: 触发短路后设置 15 秒静默退避，避免每拍试探延长网关限流惩罚
                             *self.rate_limit_cooldown_until.lock().unwrap() =
                                 Some(std::time::Instant::now() + Duration::from_secs(5));
@@ -1013,14 +1043,18 @@ impl HlClient {
                     dex,
                     resp.status()
                 );
-                outcome.record_failure(dex);
+                if dex_affects_trading(dex, &cached_active) {
+                    outcome.record_failure(dex);
+                }
                 continue;
             }
             let state: hyperliquid_rust_sdk::UserStateResponse = match resp.json().await {
                 Ok(s) => s,
                 Err(e) => {
                     eprintln!("[Positions] WARN: failed to parse clearinghouseState (dex={:?}): {}, skipping", dex, e);
-                    outcome.record_failure(dex);
+                    if dex_affects_trading(dex, &cached_active) {
+                        outcome.record_failure(dex);
+                    }
                     continue;
                 }
             };
@@ -1302,7 +1336,7 @@ impl HlClient {
     /// 撤掉全部 DEX 上的所有挂单 (紧急清场)。返回 (成功数, 失败数)。
     pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> {
         // @contract-exempt:C-03 紧急清场命令的设计本意 (全撤); SL 换防流用的是 cancel_by_cloid/by_oid 精确撤
-        let orders = self.get_open_orders().await?;
+        let orders = self.get_open_orders_all_dexs().await?;
         let mut ok = 0usize;
         let mut failed = 0usize;
         for o in orders {
@@ -1322,24 +1356,20 @@ impl HlClient {
         Ok((ok, failed))
     }
 
-    /// Every DEX. Only this view can prove that an order is absent.
+    /// Orders on the DEXs this account can trade or holds a position on. The exchange client can
+    /// only place orders on main and xyz, so no engine order can rest anywhere else. Each DEX costs
+    /// 20 weight; scanning all 11 every 5s while holding is more than twice the 1200/min limit.
     pub async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
-        self.scan_open_orders(build_dex_scan_list(true, &self.perp_dex_names, &[], &[]))
+        let active = self.active_dexs.lock().unwrap().clone();
+        let pending = self.pending_dexs.lock().unwrap().clone();
+        self.scan_open_orders(order_scan_list(&self.perp_dex_names, &active, &pending))
             .await
     }
 
-    /// Main DEX plus every DEX that holds a position or awaits confirmation. Each DEX costs 20
-    /// weight, so scanning all 11 every 5s while holding is more than twice the 1200/min limit.
-    pub async fn get_open_orders_held(&self) -> Result<Vec<HlOpenOrder>> {
-        let active = self.active_dexs.lock().unwrap().clone();
-        let pending = self.pending_dexs.lock().unwrap().clone();
-        self.scan_open_orders(build_dex_scan_list(
-            false,
-            &self.perp_dex_names,
-            &active,
-            &pending,
-        ))
-        .await
+    /// Every DEX, for the emergency cancel-all command.
+    pub async fn get_open_orders_all_dexs(&self) -> Result<Vec<HlOpenOrder>> {
+        self.scan_open_orders(build_dex_scan_list(true, &self.perp_dex_names, &[], &[]))
+            .await
     }
 
     async fn scan_open_orders(&self, dex_list: Vec<Option<&str>>) -> Result<Vec<HlOpenOrder>> {
@@ -4647,7 +4677,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn held_order_scan_stays_on_held_dexs_and_full_scan_covers_all() {
+    async fn order_scan_stays_on_tradable_and_held_dexs_and_cancel_all_covers_every_dex() {
         let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
         let captured = requests.clone();
         let (url, handle) = run_mock_info_server(move |body| {
@@ -4656,22 +4686,68 @@ mod tests {
         })
         .await;
         let mut client = create_mock_client(&url).await;
-        client.perp_dex_names = vec!["xyz".into(), "para".into(), "mkts".into()];
-        *client.active_dexs.lock().unwrap() = vec!["xyz".into()];
+        client.perp_dex_names = vec!["para".into(), "xyz".into(), "mkts".into(), "io".into()];
+        client.get_open_orders().await.unwrap();
+        assert_eq!(
+            *requests.lock().unwrap(),
+            vec![serde_json::Value::Null, serde_json::json!("xyz")],
+            "flat: xyz is still scanned"
+        );
+        requests.lock().unwrap().clear();
+        *client.active_dexs.lock().unwrap() = vec!["xyz".into(), "para".into()];
         *client.pending_dexs.lock().unwrap() = vec!["mkts".into()];
-        client.get_open_orders_held().await.unwrap();
+        client.get_open_orders().await.unwrap();
         assert_eq!(
             *requests.lock().unwrap(),
             vec![
                 serde_json::Value::Null,
                 serde_json::json!("xyz"),
+                serde_json::json!("para"),
                 serde_json::json!("mkts")
             ]
         );
         requests.lock().unwrap().clear();
-        client.get_open_orders().await.unwrap();
-        assert_eq!(requests.lock().unwrap().len(), 4);
+        client.get_open_orders_all_dexs().await.unwrap();
+        assert_eq!(requests.lock().unwrap().len(), 5);
         handle.abort();
+    }
+
+    #[tokio::test]
+    async fn outage_on_a_dex_we_neither_trade_nor_hold_does_not_stop_entries() {
+        let (url, handle) = run_mock_info_server(move |body| {
+            if body["dex"] == "para" {
+                (500, serde_json::json!({"error":"down"}))
+            } else {
+                (200, serde_json::json!({"assetPositions":[],"crossMarginSummary":{"accountValue":"0","totalNtlPos":"0","totalRawUsd":"0","totalMarginUsed":"0"},"marginSummary":{"accountValue":"0","totalNtlPos":"0","totalRawUsd":"0","totalMarginUsed":"0"},"withdrawable":"0","crossMaintenanceMarginUsed":"0"}))
+            }
+        })
+        .await;
+        let mut client = create_mock_client(&url).await;
+        client.perp_dex_names = vec!["xyz".into(), "para".into()];
+        client.get_positions().await.unwrap();
+        assert!(!client.positions_degraded(), "para holds nothing of ours");
+        assert!(client.pending_dexs.lock().unwrap().is_empty());
+        handle.abort();
+    }
+
+    #[tokio::test]
+    async fn outage_on_the_trading_dex_or_a_held_dex_still_degrades() {
+        for (down, active) in [("xyz", vec![]), ("para", vec!["para".to_string()])] {
+            let (url, handle) = run_mock_info_server(move |body| {
+                if body["dex"] == down {
+                    (500, serde_json::json!({"error":"down"}))
+                } else {
+                    (200, serde_json::json!({"assetPositions":[],"crossMarginSummary":{"accountValue":"0","totalNtlPos":"0","totalRawUsd":"0","totalMarginUsed":"0"},"marginSummary":{"accountValue":"0","totalNtlPos":"0","totalRawUsd":"0","totalMarginUsed":"0"},"withdrawable":"0","crossMaintenanceMarginUsed":"0"}))
+                }
+            })
+            .await;
+            let mut client = create_mock_client(&url).await;
+            client.perp_dex_names = vec!["xyz".into(), "para".into()];
+            *client.active_dexs.lock().unwrap() = active;
+            client.get_positions().await.unwrap();
+            assert!(client.positions_degraded(), "{down} must degrade");
+            handle.abort();
+        }
     }
 
     #[test]

@@ -567,7 +567,7 @@ async fn test_ef_independent_risk_reset_is_not_overwritten() {
     let _ = std::fs::remove_file(path);
 }
 #[tokio::test]
-async fn test_ef_cursor_write_failure_and_corrupt_cursor_fail_closed() {
+async fn test_ef_cursor_write_failure_fails_closed_and_corrupt_cursor_is_set_aside() {
     let (mut e, _b, path, now) = ef_engine(None, 1.0).await;
     e.conn.execute_batch("CREATE TRIGGER reject_cursor BEFORE INSERT ON shadow_state WHEN NEW.key GLOB 'external_close_pending_*' BEGIN SELECT RAISE(ABORT,'private cursor failure'); END;").unwrap();
     e.reconcile_external_closes(&[], now).await.unwrap();
@@ -580,11 +580,20 @@ async fn test_ef_cursor_write_failure_and_corrupt_cursor_fail_closed() {
         .unwrap();
     assert!(pending_external_exists(&e.conn).unwrap());
     set_shadow_str(&e.conn, "external_close_pending_ETH", "{broken").unwrap();
-    assert!(e
-        .reconcile_external_closes(&[], now + chrono::Duration::seconds(120))
+    e.pending_external_closes.clear();
+    e.reconcile_external_closes(&[], now + chrono::Duration::seconds(120))
         .await
-        .is_err());
-    assert!(pending_external_exists(&e.conn).unwrap());
+        .unwrap();
+    assert!(!pending_external_exists(&e.conn).unwrap());
+    let kept: String = e
+        .conn
+        .query_row(
+            "SELECT value FROM shadow_state WHERE key GLOB 'unbooked_close_ETH_*'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, "{broken");
     drop(e);
     let _ = std::fs::remove_file(path);
 }
@@ -2114,4 +2123,56 @@ async fn test_reduction_retirement_requires_full_owned_flat_lifecycle() {
     assert_eq!(e.breaker.consecutive_losses, losses);
     drop(e);
     std::fs::remove_file(path).unwrap();
+}
+#[tokio::test]
+async fn test_ef_overdue_close_is_booked_when_evidence_arrives_and_moved_aside_when_it_cannot() {
+    let (mut e, b, path, now) = ef_engine(None, 1.0).await;
+    e.reconcile_external_closes(&[], now).await.unwrap();
+    assert!(pending_external_exists(&e.conn).unwrap());
+    let later = now + chrono::Duration::hours(UNBOOKED_CLOSE_RELEASE_HOURS);
+    e.reconcile_external_closes(&[], later).await.unwrap();
+    assert!(!pending_external_exists(&e.conn).unwrap(), "no evidence: moved aside");
+    assert_eq!(
+        e.conn
+            .query_row(
+                "SELECT COUNT(*) FROM shadow_state WHERE key GLOB 'unbooked_close_ETH_*'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        1
+    );
+    assert_eq!(e.breaker.consecutive_losses, 5, "the streak does not change");
+    assert!(!e.external_closes_unknown);
+    drop(e);
+    let _ = std::fs::remove_file(path);
+
+    let (mut e, b2, path, now) = ef_engine(None, 1.0).await;
+    let _ = b;
+    e.reconcile_external_closes(&[], now).await.unwrap();
+    *b2.history.lock().unwrap() = Ok(vec![
+        ef_fill(now, true, 1.0, 100.0, 1.0, 1),
+        ef_fill(now, false, 1.0, 104.0, 1.0, 2),
+    ]);
+    let later = now + chrono::Duration::hours(UNBOOKED_CLOSE_RELEASE_HOURS);
+    e.reconcile_external_closes(&[], later).await.unwrap();
+    assert_eq!(
+        e.conn
+            .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1,
+        "late evidence is booked, not discarded"
+    );
+    assert_eq!(
+        e.conn
+            .query_row(
+                "SELECT COUNT(*) FROM shadow_state WHERE key GLOB 'unbooked_close_*'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        0
+    );
+    drop(e);
+    let _ = std::fs::remove_file(path);
 }

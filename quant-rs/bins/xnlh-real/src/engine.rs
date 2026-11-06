@@ -810,6 +810,11 @@ pub const ENTRY_WINDOW_MINUTES: u32 = 15;
 const META_RETRY_SECS: u64 = 30;
 
 const CLOSE_RETRY_SECS: i64 = 2;
+/// A flat position whose close cannot be booked stops pausing its symbol after this long. Daily
+/// dedup means the same symbol's next entry is at least 18 hours after a close, so waiting this
+/// long costs no trade and leaves room for evidence that is only late.
+const UNBOOKED_CLOSE_RELEASE_HOURS: i64 = 12;
+const UNBOOKED_CLOSE_ALERT_HOURS: i64 = 1;
 
 async fn set_pool_leverage<B: Broker>(broker: &B, symbols: &[String]) {
     for sym in symbols {
@@ -836,6 +841,8 @@ async fn set_pool_leverage<B: Broker>(broker: &B, symbols: &[String]) {
 }
 
 pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
+    /// Symbols already told about a close that has not been booked.
+    unbooked_close_alerted: HashSet<String>,
     /// Earliest next attempt per symbol after a close order failed.
     close_retry_after: HashMap<String, DateTime<Utc>>,
     /// A close order failed since the last REST round; reported there so recovery still works.
@@ -1125,6 +1132,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         }
 
         Ok(Self {
+            unbooked_close_alerted: HashSet::new(),
             close_retry_after: HashMap::new(),
             close_failed: false,
             broker,
@@ -1329,17 +1337,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         if !positions.is_empty() {
             let mut cached_open_orders = None;
             // Check 3 闭环: 核查链上保护单真实存活状态 (杜绝影子键存在但链上单子已失效的假武装漏洞)
-            // In-flight cleanup and the cancel drain treat a missing order as gone, so existing
-            // records need every DEX. Stops of known positions only need the DEXs they are on.
-            let full_orders = db::has_inflight_sls(&self.conn)
-                || (db::has_pending_sl_cancels(&self.conn)
-                    && self.is_pending_cancel_drain_due(now));
-            let orders_res = if full_orders {
-                self.broker.get_open_orders().await
-            } else {
-                self.broker.get_open_orders_held().await
-            };
-            match orders_res {
+            match self.broker.get_open_orders().await {
                 Ok(orders) => {
                     self.orders_query_unknown = false;
                     self.reconcile_inflight_sls(&orders, now);
@@ -5811,6 +5809,96 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         Ok(if inserted { Some(trade) } else { None })
     }
 
+    /// The position is proven flat, so only the bookkeeping is open. Bookkeeping may wait, but it
+    /// must not pause a symbol forever: after the limit the record moves aside with its raw content
+    /// and the symbol trades again. Drawdown and daily loss read exchange equity and are unaffected.
+    /// The consecutive-loss count misses this close, and the alert says so.
+    async fn release_unbooked_closes(
+        &mut self,
+        current_positions: &[HlPosition],
+        now: DateTime<Utc>,
+        booking_attempted: bool,
+    ) -> Result<()> {
+        let rows: Vec<(String, String)> = self
+            .conn
+            .prepare(
+                "SELECT key, value FROM shadow_state WHERE key GLOB 'external_close_pending_*' \
+                 OR key GLOB 'external_reduction_*'",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (key, raw) in rows {
+            let (sym, detected_at) = if let Some(sym) = key.strip_prefix("external_close_pending_")
+            {
+                let cursor = serde_json::from_str::<PendingExternalClose>(&raw).ok();
+                (sym, cursor.map(|c| c.detected_at))
+            } else {
+                let sym = key.trim_start_matches("external_reduction_");
+                match serde_json::from_str::<ReductionCursor>(&raw) {
+                    Ok(c) if c.validate().is_ok() && !c.pending() => continue,
+                    Ok(c) => (sym, Some(c.anchor.detected_at)),
+                    Err(_) => (sym, None),
+                }
+            };
+            let symbol = Symbol::new(sym);
+            if current_positions.iter().any(|p| p.symbol == symbol) {
+                continue;
+            }
+            // An unreadable record can never be booked, so there is nothing to wait for.
+            if let Some(age) = detected_at.map(|at| now - at) {
+                if !booking_attempted {
+                    continue;
+                }
+                if age < chrono::Duration::hours(UNBOOKED_CLOSE_RELEASE_HOURS) {
+                    if age >= chrono::Duration::hours(UNBOOKED_CLOSE_ALERT_HOURS)
+                        && self.unbooked_close_alerted.insert(sym.to_string())
+                    {
+                        let _ = self
+                            .alert
+                            .send(&format!(
+                                "⚠️ <b>{sym} 的平仓 {UNBOOKED_CLOSE_ALERT_HOURS} 小时还没入账</b>\n\
+                                 仓位已平。系统继续重试，期间仅此标的暂停开仓。\n\
+                                 {UNBOOKED_CLOSE_RELEASE_HOURS} 小时后会自动恢复开仓，现在不用处理。"
+                            ))
+                            .await;
+                    }
+                    continue;
+                }
+            }
+            let moved = format!("unbooked_close_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
+            let tx = self.conn.transaction()?;
+            set_shadow_str(&tx, &moved, &raw)?;
+            db::insert_event(
+                &tx,
+                &now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                "unbooked_close_released",
+                Some(sym),
+                None,
+                Some(&raw),
+            )?;
+            db::clear_position_keys(&tx, sym)?;
+            delete_shadow_key(&tx, &key)?;
+            tx.commit()?;
+            self.pending_external_closes.remove(sym);
+            self.external_reductions.remove(sym);
+            self.unbooked_close_alerted.remove(sym);
+            ts_eprintln!(
+                "[Reconcile] {} could not be booked; moved to {}. Symbol released.",
+                sym,
+                moved
+            );
+            let _ = self
+                .alert
+                .send(&format!(
+                    "⚠️ <b>{sym} 的平仓无法入账，已恢复开仓</b>\n\
+                     仓位已平，交易所权益不受影响。账本少这一笔，连亏计数也没算它，实际可能多 1 次。\n\
+                     原始记录在 shadow_state 的 {moved}，可对照交易所成交补记。"
+                ))
+                .await;
+        }
+        Ok(())
+    }
+
     /// Discover and persist all full-close uncertainties before any partial result
     /// is booked. Both routes must replay from the same pre-execution risk boundary.
     fn discover_external_closes(
@@ -5951,6 +6039,9 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             return Ok(());
         }
 
+        // An unreadable record would stop discovery for every symbol, so it goes first.
+        self.release_unbooked_closes(current_positions, now, false)
+            .await?;
         anyhow::ensure!(
             !self.internal_execution_pending()? && self.breaker.recovery_error.is_none(),
             "internal execution/risk recovery pending; external financial booking deferred"
@@ -6005,6 +6096,9 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             self.cached_positions.retain(|x| x.symbol.as_str() != sym);
             self.sl_armed_at.remove(&sym);
         }
+        // After the attempts above: old evidence that can be booked now is booked, not moved aside.
+        self.release_unbooked_closes(current_positions, now, true)
+            .await?;
         self.external_closes_unknown = !self.pending_external_closes.is_empty()
             || self
                 .external_reductions
@@ -8546,6 +8640,139 @@ mod tests {
         };
         assert!(validate_order_protective_stop(&order("XYZ-ARM"), &position).is_some());
         assert!(validate_order_protective_stop(&order("XYZ-AMD"), &position).is_none());
+    }
+
+    fn pending_close(sym: &str, detected_at: DateTime<Utc>) -> PendingExternalClose {
+        PendingExternalClose {
+            symbol: Symbol::new(sym),
+            entry_time: detected_at - chrono::Duration::hours(1),
+            detected_at,
+            direction: 1,
+            quantity: Quantity::new(1.0).unwrap(),
+            entry_price: Price::new(100.0).unwrap(),
+            stop_reference: None,
+            last_query: None,
+            risk_streak_before: 0,
+            risk_row_before: 0,
+            risk_anchor_id: None,
+        }
+    }
+
+    fn unbooked_keys(
+        engine: &RealTradingEngine<
+            ExitInspectBroker,
+            signal_builder::BreakoutFactor,
+            crate::pool::SqliteUniversePool,
+        >,
+    ) -> usize {
+        engine
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM shadow_state WHERE key GLOB 'unbooked_close_*'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap() as usize
+    }
+
+    #[tokio::test]
+    async fn unbooked_close_pauses_its_symbol_only_until_the_limit() {
+        let (mut engine, path) =
+            close_test_engine(Arc::new(std::sync::Mutex::new(Vec::new())), None).await;
+        let t0 = midday_utc();
+        let sym = "XYZ-ARM";
+        save_pending_external(&engine.conn, &pending_close(sym, t0)).unwrap();
+        set_shadow_str(&engine.conn, &k_entry_time(sym), "2026-11-10 15:00:00").unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 101.0).unwrap();
+        engine
+            .pending_external_closes
+            .insert(sym.to_string(), pending_close(sym, t0));
+        let paused = |e: &RealTradingEngine<_, _, _>| {
+            e.unresolved_entry_evidence(&[])
+                .unwrap()
+                .symbols
+                .contains(Symbol::new(sym).as_str())
+        };
+
+        let just_under = t0 + chrono::Duration::hours(UNBOOKED_CLOSE_RELEASE_HOURS)
+            - chrono::Duration::seconds(1);
+        engine.release_unbooked_closes(&[], t0, true).await.unwrap();
+        assert!(
+            engine.unbooked_close_alerted.is_empty(),
+            "too early to alert"
+        );
+        engine
+            .release_unbooked_closes(&[], just_under, true)
+            .await
+            .unwrap();
+        assert!(paused(&engine), "still waiting for evidence");
+        assert_eq!(unbooked_keys(&engine), 0);
+        assert!(
+            engine.unbooked_close_alerted.contains(sym),
+            "told once after an hour"
+        );
+
+        let at_limit = t0 + chrono::Duration::hours(UNBOOKED_CLOSE_RELEASE_HOURS);
+        let held = [close_test_position(sym)];
+        engine
+            .release_unbooked_closes(&held, at_limit, true)
+            .await
+            .unwrap();
+        assert_eq!(unbooked_keys(&engine), 0, "a held position is not flat");
+        engine
+            .release_unbooked_closes(&[], at_limit, false)
+            .await
+            .unwrap();
+        assert_eq!(unbooked_keys(&engine), 0, "booking gets its chance first");
+
+        engine
+            .release_unbooked_closes(&[], at_limit, true)
+            .await
+            .unwrap();
+        assert!(!paused(&engine), "the symbol trades again");
+        assert_eq!(unbooked_keys(&engine), 1, "raw record kept");
+        assert!(engine.pending_external_closes.is_empty());
+        assert!(get_shadow_str(&engine.conn, &k_entry_time(sym)).is_none());
+        let events: i64 = engine
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM event_log WHERE event_type='unbooked_close_released'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(events, 1);
+        assert!(engine.breaker.recovery_error.is_none());
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn unreadable_close_record_is_released_at_once_and_frees_the_others() {
+        let (mut engine, path) =
+            close_test_engine(Arc::new(std::sync::Mutex::new(Vec::new())), None).await;
+        let t0 = midday_utc();
+        set_shadow_str(
+            &engine.conn,
+            "external_close_pending_XYZ-BAD",
+            "{\"symbol\":\"XYZ-BAD\"}",
+        )
+        .unwrap();
+        assert!(
+            load_pending_external(&engine.conn).is_err(),
+            "this used to stop every symbol"
+        );
+        save_pending_external(&engine.conn, &pending_close("XYZ-ARM", t0)).unwrap();
+        engine
+            .release_unbooked_closes(&[], t0, false)
+            .await
+            .unwrap();
+        assert_eq!(unbooked_keys(&engine), 1);
+        let left = load_pending_external(&engine.conn).unwrap();
+        assert_eq!(left.len(), 1, "the good record keeps waiting");
+        assert_eq!(left[0].symbol.as_str(), Symbol::new("XYZ-ARM").as_str());
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[tokio::test]

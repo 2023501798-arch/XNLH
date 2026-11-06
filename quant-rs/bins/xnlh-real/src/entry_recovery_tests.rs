@@ -678,16 +678,25 @@ async fn data_clock_closed_boundary_and_last_valid_duplicate() {
     entry_recovery_cleanup(e, p);
 }
 #[tokio::test]
-async fn data_clock_unknown_anchor_is_preserved_not_assumed_settled() {
+async fn data_clock_close_without_anchor_is_kept_aside_and_stops_nobody() {
     let (mut e, b, p, n, bars) = entry_recovery_setup(false).await;
     set_shadow_str(&e.conn, &k_entry_time("GHOST"), "2026-10-01 12:00:00").unwrap();
     e.reconcile_external_closes(&[], n).await.unwrap();
-    assert!(get_shadow_str(&e.conn, &k_entry_time("GHOST")).is_some());
-    assert!(pending_external_exists(&e.conn).unwrap());
-    // ENTRY-SCOPE: the GHOST anchor stays for reconciliation; AMD is not frozen by it.
+    // It can never be booked, and left in place it stopped discovery for every other symbol.
+    assert!(!pending_external_exists(&e.conn).unwrap());
+    assert!(get_shadow_str(&e.conn, &k_entry_time("GHOST")).is_none());
+    let kept: String = e
+        .conn
+        .query_row(
+            "SELECT value FROM shadow_state WHERE key GLOB 'unbooked_close_GHOST_*'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(kept.contains("anchor unavailable"));
+    e.reconcile_external_closes(&[], n).await.unwrap();
     entry_recovery_eval(&mut e, n, bars).await;
     assert_eq!(entry_scope_entries(&b), 1);
-    assert!(get_shadow_str(&e.conn, &k_entry_time("GHOST")).is_some());
     entry_recovery_cleanup(e, p);
 }
 
