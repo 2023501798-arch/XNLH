@@ -1329,8 +1329,8 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         if !positions.is_empty() {
             let mut cached_open_orders = None;
             // Check 3 闭环: 核查链上保护单真实存活状态 (杜绝影子键存在但链上单子已失效的假武装漏洞)
-            // In-flight cleanup and the cancel drain treat a missing order as gone, so they need
-            // every DEX. Confirming the stops of known positions only needs the DEXs they are on.
+            // In-flight cleanup and the cancel drain treat a missing order as gone, so existing
+            // records need every DEX. Stops of known positions only need the DEXs they are on.
             let full_orders = db::has_inflight_sls(&self.conn)
                 || (db::has_pending_sl_cancels(&self.conn)
                     && self.is_pending_cancel_drain_due(now));
@@ -1427,11 +1427,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             // 【待撤排空】退出和保护挂设完成后，若节流到期且存在待撤记录或在途单，复用已查到的挂单视图进行 drain
             let has_pending = db::has_pending_sl_cancels(&self.conn);
             let has_inflight = db::has_inflight_sls(&self.conn);
-            if !degraded
-                && full_orders
-                && self.is_pending_cancel_drain_due(now)
-                && (has_pending || has_inflight)
-            {
+            if !degraded && self.is_pending_cancel_drain_due(now) && (has_pending || has_inflight) {
                 self.last_pending_cancel_drain = Some(now);
                 self.drain_pending_sl_cancels(now, cached_open_orders.as_deref())
                     .await;
