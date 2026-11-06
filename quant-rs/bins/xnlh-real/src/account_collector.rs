@@ -924,14 +924,14 @@ mod tests {
                 .count(),
             1
         );
-        assert_eq!(
-            lock.query_row("SELECT COUNT(*) FROM account_evidence_batches", [], |r| r
-                .get::<_, i64>(
-                0
-            ))
-            .unwrap(),
-            0
-        );
+        // An earlier window may already be stored; what matters is the held batch below.
+        let stored = |conn: &rusqlite::Connection| {
+            conn.query_row("SELECT COUNT(*) FROM account_evidence_batches", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+        };
+        let stored_before_hold = stored(&lock);
         lock.execute_batch("BEGIN IMMEDIATE").unwrap();
         server.release.store(true, Ordering::Release);
         let until = Instant::now() + Duration::from_secs(3);
@@ -953,6 +953,7 @@ mod tests {
             "{}",
             health.lock().unwrap()
         );
+        assert_eq!(stored(&lock), stored_before_hold);
         lock.execute_batch("COMMIT").unwrap();
         let until = Instant::now() + Duration::from_secs(3);
         while !health.lock().unwrap().contains("observed_ms=") {
@@ -961,6 +962,7 @@ mod tests {
         }
         stop.store(true, Ordering::Release);
         worker.join().unwrap().unwrap();
+        assert!(stored(&lock) > stored_before_hold);
     }
     #[test]
     fn collector_restart_preserves_anchor_and_cas_rejects_old_writer() {
