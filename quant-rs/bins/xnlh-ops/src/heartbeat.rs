@@ -293,7 +293,7 @@ async fn send_telegram_request(
     }
 }
 
-fn telegram_html(text: &str) -> String {
+pub(crate) fn telegram_html(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

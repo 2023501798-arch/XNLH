@@ -77,6 +77,33 @@ pub struct BreadthJudgeResult {
 }
 
 /// 格式化门禁状态翻转时的 Telegram HTML 告警消息 (T-OPS-24)
+/// The coverage floor cannot see a partial refresh: symbols without history count in its numerator
+/// and delisted ones stay in its denominator. The refresh's own failure list is direct evidence.
+pub fn refresh_problem(attempted: usize, failed: usize) -> Option<String> {
+    if attempted == 0 {
+        return None;
+    }
+    let refreshed = attempted.saturating_sub(failed) as f64 / attempted as f64;
+    (refreshed < MIN_COVERAGE).then(|| format!("全宇宙刷新失败 {failed}/{attempted} 个标的"))
+}
+
+/// Why today's result must not be written, if any.
+pub fn not_judged_reason(
+    refresh_error: Option<String>,
+    res: &BreadthJudgeResult,
+) -> Option<String> {
+    refresh_error.or_else(|| {
+        (res.state == "FAIL").then(|| res.reason.clone().unwrap_or_else(|| "未知原因".into()))
+    })
+}
+
+pub fn format_gate_not_updated_message(reason: &str) -> String {
+    format!(
+        "⚠️ <b>面包度门禁今天没有更新</b>\n{}\n旧状态继续生效。超过 1 天仍未更新时，引擎停止开新仓；已有持仓照常出场。",
+        crate::heartbeat::telegram_html(reason)
+    )
+}
+
 pub fn format_breadth_flip_message(prev_state: &str, cur: &BreadthJudgeResult) -> String {
     let icon = match cur.state.as_str() {
         "OFF" => "🟢",
@@ -1175,6 +1202,43 @@ mod tests {
             msg
         );
         assert!(msg.contains("B=47.1%"), "指标应含 B: {}", msg);
+    }
+
+    #[test]
+    fn partial_refresh_stops_the_judgement_at_the_coverage_floor() {
+        assert_eq!(refresh_problem(0, 0), None);
+        assert_eq!(refresh_problem(100, 0), None);
+        assert_eq!(refresh_problem(100, 20), None, "exactly on the floor");
+        assert!(refresh_problem(100, 21).unwrap().contains("21/100"));
+        assert!(refresh_problem(100, 100).is_some());
+    }
+
+    #[test]
+    fn refresh_failure_outranks_a_result_that_looks_valid() {
+        let judged = |state: &str, reason: Option<&str>| BreadthJudgeResult {
+            asof: None,
+            day: None,
+            n_elig: 0,
+            b_now: None,
+            b_ref_7d: None,
+            drop_pp: None,
+            new_trigger: false,
+            state: state.to_string(),
+            cycle: None,
+            needs_human: false,
+            reason: reason.map(ToString::to_string),
+        };
+        assert_eq!(not_judged_reason(None, &judged("OFF", None)), None);
+        assert_eq!(not_judged_reason(None, &judged("ON", None)), None);
+        assert_eq!(
+            not_judged_reason(Some("刷新".into()), &judged("OFF", None)).as_deref(),
+            Some("刷新")
+        );
+        assert_eq!(
+            not_judged_reason(None, &judged("FAIL", Some("缺数据"))).as_deref(),
+            Some("缺数据")
+        );
+        assert!(format_gate_not_updated_message("a<b").contains("a&lt;b"));
     }
 
     #[test]

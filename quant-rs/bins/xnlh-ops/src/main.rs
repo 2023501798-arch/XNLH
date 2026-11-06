@@ -418,20 +418,24 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
     let alpha_db_path = get_db_path("alpha_os.db", args.db_alpha.clone())?;
     let trading_db_path = get_db_path("trading_log.db", args.db_trading.clone())?;
 
+    let mut refresh_error = None;
     if args.refresh {
         println!("================================================================");
         println!("  --refresh 增量拉新全宇宙 alpha_os 数据 (HL candleSnapshot)");
         println!("================================================================");
         match refresh::refresh_alpha_os(&alpha_db_path, args.hl_meta.as_deref(), true).await {
-            Ok((n_new, failed)) => {
+            Ok((n_new, failed, attempted)) => {
                 println!(
-                    "  [REFRESH] alpha_os 新增 {} 根 K 线, 失败标的: {}",
+                    "  [REFRESH] alpha_os 新增 {} 根 K 线, 失败标的: {}/{}",
                     n_new,
-                    failed.len()
+                    failed.len(),
+                    attempted
                 );
+                refresh_error = breadth::refresh_problem(attempted, failed.len());
             }
             Err(e) => {
                 println!("  [WARN] refresh_alpha_os 异常: {}", e);
+                refresh_error = Some(format!("全宇宙刷新异常: {e}"));
             }
         }
     }
@@ -501,11 +505,16 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
     println!("  [xnlh-ops breadth] 面包度见顶拐点门禁 (与 check_breadth.py 同源)");
     println!("================================================================");
 
-    if res.state == "FAIL" {
-        println!(
-            "  [FAIL] 面包度不可判: {} — 不写库 (fail-closed, 保留现有状态)",
-            res.reason.as_deref().unwrap_or("未知原因")
-        );
+    if let Some(reason) = breadth::not_judged_reason(refresh_error, &res) {
+        println!("  [FAIL] 面包度不可判: {reason} — 不写库 (fail-closed, 保留现有状态)");
+        if args.write {
+            heartbeat::load_dotenv();
+            let msg = breadth::format_gate_not_updated_message(&reason);
+            if !heartbeat::send_telegram(&reqwest::Client::new(), &msg).await {
+                eprintln!("  [WARN] Telegram 门禁未更新通知发送失败或未配置");
+            }
+            anyhow::bail!("breadth gate not updated: {reason}");
+        }
         return Ok(());
     }
 
@@ -2753,7 +2762,7 @@ async fn run_rotate(
         let uni_db = u_path.clone();
         println!("[Rotate --full] eval_date={}", eval_date);
         println!("  步骤 1/5 refresh  (K线 → {})", kline_db.display());
-        let (n_new, failed) = refresh::refresh_alpha_os(&kline_db, None, true).await?;
+        let (n_new, failed, _) = refresh::refresh_alpha_os(&kline_db, None, true).await?;
         println!(
             "  步骤 1/5 refresh  新增 {} 根, 失败 {} 个标的",
             n_new,
@@ -3157,7 +3166,8 @@ async fn main() -> Result<()> {
                 None => detect_data_dir()?.join("hyperliquid_1h.db"),
             };
             println!("[Refresh] 目标库: {}", db_path.display());
-            let (n, failed) = refresh::refresh_alpha_os(&db_path, hl_meta.as_deref(), true).await?;
+            let (n, failed, _) =
+                refresh::refresh_alpha_os(&db_path, hl_meta.as_deref(), true).await?;
             println!("[Refresh] 新增 {} 根 K 线; 失败 {} 个标的", n, failed.len());
             for (s, e) in failed.iter().take(5) {
                 println!("   FAIL {} — {}", s, e);

@@ -330,11 +330,14 @@ pub async fn fetch_candles_hl(
 }
 
 /// 生产拉新入口: 增量拉新 alpha_os.db ohlcv_1h 全宇宙
+/// New bars, failed (symbol, error) pairs, and how many symbols were attempted.
+pub type RefreshOutcome = (usize, Vec<(String, String)>, usize);
+
 pub async fn refresh_alpha_os(
     db_path: &Path,
     hl_meta_path: Option<&Path>,
     verbose: bool,
-) -> Result<(usize, Vec<(String, String)>)> {
+) -> Result<RefreshOutcome> {
     let mut conn = Connection::open(db_path)
         .with_context(|| format!("打开 alpha_os 数据库失败: {}", db_path.display()))?;
     conn.busy_timeout(Duration::from_secs(30))?;
@@ -379,7 +382,7 @@ pub async fn refresh_alpha_os_on_conn<F, Fut>(
     verbose: bool,
     now_ms: i64,
     fetcher: F,
-) -> Result<(usize, Vec<(String, String)>)>
+) -> Result<RefreshOutcome>
 where
     F: Fn(String, i64, i64) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<RawCandle>>>,
@@ -425,7 +428,7 @@ where
                 if verbose {
                     println!("  [alpha_os] 库内标的均不在 HL 在市清单 — 本期跳过刷新");
                 }
-                return Ok((0, Vec::new()));
+                return Ok((0, Vec::new(), 0));
             }
         } else {
             syms = db_syms;
@@ -482,7 +485,7 @@ where
         );
     }
 
-    Ok((total_new, failed))
+    Ok((total_new, failed, syms.len()))
 }
 
 async fn process_one_symbol<F, Fut>(
@@ -657,7 +660,7 @@ mod tests {
             make_candle(ot_forming, 152.0),
         ];
 
-        let (inserted, failed) = refresh_alpha_os_on_conn(
+        let (inserted, failed, _) = refresh_alpha_os_on_conn(
             &mut conn,
             &tradifi,
             &api_map,
@@ -725,7 +728,7 @@ mod tests {
             make_candle(ot_new, 152.0),
         ];
 
-        let (inserted, failed) = refresh_alpha_os_on_conn(
+        let (inserted, failed, _) = refresh_alpha_os_on_conn(
             &mut conn,
             &tradifi,
             &api_map,
@@ -797,7 +800,7 @@ mod tests {
             make_candle(t3, 102.0), // 真正新增
         ];
 
-        let (inserted, failed) = refresh_alpha_os_on_conn(
+        let (inserted, failed, _) = refresh_alpha_os_on_conn(
             &mut conn,
             &tradifi,
             &api_map,
@@ -829,7 +832,7 @@ mod tests {
         let now_ms = Utc::now().timestamp_millis();
 
         // 仅 AAPL 应该被请求
-        let (inserted, failed) = refresh_alpha_os_on_conn(
+        let (inserted, failed, _) = refresh_alpha_os_on_conn(
             &mut conn,
             &tradifi,
             &api_map,
@@ -849,7 +852,7 @@ mod tests {
         // 情况 2: 库内标的过滤后全为空
         let mut conn_crypto = init_test_db();
         conn_crypto.execute("INSERT INTO ohlcv_1h VALUES ('2026-09-17 01:00:00', 'BTC', 60000.0, 60100.0, 59900.0, 60000.0, 10.0)", []).unwrap();
-        let (inserted, failed) = refresh_alpha_os_on_conn(
+        let (inserted, failed, _) = refresh_alpha_os_on_conn(
             &mut conn_crypto,
             &tradifi,
             &api_map,
@@ -881,7 +884,7 @@ mod tests {
             .timestamp_millis();
         let now_ms = t2 + 3600 * 1000 * 2;
 
-        let (inserted, failed) = refresh_alpha_os_on_conn(
+        let (inserted, failed, _) = refresh_alpha_os_on_conn(
             &mut conn,
             &tradifi,
             &api_map,
