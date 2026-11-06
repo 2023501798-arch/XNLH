@@ -4,6 +4,27 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261106-03-backend-all"></a>
+
+## [DEC-20261106-03] 后端修复总分支发布 real、ops、面板与告警（claude）
+
+- **背景**：全面扫描修复第 2、3、4 批串成一条分支：止损和出场、统一日历、无法入账的平仓隔离、无关 DEX 故障隔离、10% 复盘节点、告警、假绿灯、面板功能。
+- **批准人与时刻**：user 当次明确"合，并执行"，约 15:00 UTC，宿主未提供用户消息精确时刻。批准范围：合入 main、替换 xnlh-real、替换 xnlh-ops、更新面板和告警四个文件并重启 xnlh-dashboard、本地重建 xnlh-ctl。
+- **决策与影响**：main 从 692f8b3d 快进至 8441365e，36 个文件 +2431/−394，含核心风控路径。回撤阈值 10% 不变，改为锁定到 `xnlh-ctl resume-review`；其他熔断仍冷却 12 小时。xnlh-market-collector 未动。切换选在 15:15 之后，避开 15:00–15:15 开仓窗。
+- **验证**：来源工作树 diff 0 行、status 0 行；ext4 完整 13/13，15:13 发布前重跑仍为 13/13，收据在发布工作树 `scratch/release-gate/20261106T151317885156-sne6qxaq/receipt.json`。`release_real.sh --check` 预演 rc=0。全部修复只做过离线和回环验证，真实开仓和止损尚未走过新代码。
+- **前基线（14:58 UTC）**：peak_equity 805.651642，kill_switch 0，连亏 4，capital 与权益 752.686439，equity 约 30 秒一条，最新 14:57:47，门禁 11-06 OFF，空仓，成交 39，quick_check ok，运行 SHA 62ff2749dee88c0cf90672f55a4fbfd7be1d6ba0eaede5d02d8db002a262e9e4。
+- **部署**：
+  - xnlh-real：15:19:25 停服并启动 PID 3156574，停服副本与基线一致，15:20:56 工具判定健康。运行与磁盘 SHA 2f9d050822c1019469e75801e457da2908b22f8f2088ae504bdc68cd40f5398c。旧件 `/opt/xnlh/backup/release-8441365/xnlh-real`。
+  - xnlh-ops：a7068e7c4bb78587cc84bcb6581c462a6ee9f69f9d23ed09779ff9c8b4001249 换成 08aa8df1deca9c3d35af75977d46483db2f3917b128e82efaec2340a4d79c63a，同目录 stage 加 `mv -T`。旧件在同一备份目录。
+  - 面板和告警：app.py 05500d66→9a3a4523，panel.js 247ee945→43e9ddba，panel.css 11d8aa26→528c90be，alert.py 56e60e71→69db95e8。替换前线上四个文件与 692f8b3d 一致。旧件在备份目录 `files/`。xnlh-dashboard 15:26:38 重启。
+  - 第一次运行 stage2 脚本时，探活 ssh 吞掉了 heredoc，只上传未执行；核对线上未变后修脚本重跑，没有产生部分替换。
+  - 本地 `quant-go/bin/xnlh-ctl` 577c8095→31f71012，旧件 `xnlh-ctl.bak-577c8095`，不动服务器。
+- **回退**：工具失败时自动回退。手动回退需用户当次授权：正常停服，`sudo install -m 755 /opt/xnlh/backup/release-8441365/xnlh-real /opt/xnlh/bin/xnlh-real.rollback-stage`，`sudo mv -T` 替换后启动。xnlh-ops 和面板文件同样从备份目录放回。回退后这批修复失效；旧引擎不认识 resume_review，会把它当无效动作并挡开仓，回退前不要发这个命令。
+- **结果（15:28:55 UTC 后检）**：三个服务 active，real NRestarts 0，日志 15:19:25 起 panic/error/fail/429/timeout 0 条；peak 805.651642、kill 0、连亏 4、capital 752.686439、成交 39、未结案 0，均与基线一致。cron 心跳 15:20、15:25 为 OK。`doctor` 0 个问题，代理钱包接口在真实账户返回还有 130 天，与 2027-03-17 相符。面板未认证返回 401，未访问认证财务 API。
+- **未决**：Telegram Token 需 user 在 BotFather 轮换；旧日志可能仍含 Token。Telegram 真实发送失败路径未在生产触发。首次真实开仓、止损、半日市（11-27）在新代码下未走过。
+
+---
+
 <a id="decision-dec-20261106-02-stuck-evidence"></a>
 
 ## [DEC-20261106-02] 卡账修复发布 real（claude）

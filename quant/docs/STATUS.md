@@ -3,11 +3,15 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 最新 real 发布（2026-11-06）
+## 最新发布（2026-11-06，后端修复总分支）
+
+来源8441365e已合main并部署。real运行/磁盘SHA 2f9d050822c1019469e75801e457da2908b22f8f2088ae504bdc68cd40f5398c，15:19:25 UTC启动PID3156574。xnlh-ops 08aa8df1…，面板app 9a3a4523…、JS 43e9ddba…、CSS 528c90be…、alert.py 69db95e8…，dashboard 15:26:38重启。后检15:28:55：成交39、连亏4、权益752.686439、peak 805.651642、kill 0、空仓、未结案0，doctor 0问题。[完整记录](DECISIONS.md#decision-dec-20261106-03-backend-all)
+
+## 上一次 real 发布（2026-11-06 04:09）
 
 来源da781b1已部署，运行/磁盘SHA 62ff2749dee88c0cf90672f55a4fbfd7be1d6ba0eaede5d02d8db002a262e9e4，04:09:46 UTC启动PID3139603。成交39笔、连亏4、权益752.686439、空仓、未结案0（04:11 UTC）。xnlh-ops仍为a7068e7c，未升级。[完整记录](DECISIONS.md#decision-dec-20261106-02-stuck-evidence)；同日较早发布见[DEC-20261106-01](DECISIONS.md#decision-dec-20261106-01-entry-scope)。
 
-## 上一次 real 发布（2026-11-05）
+## 更早 real 发布（2026-11-05）
 
 来源2d190a6候选已部署，06:09:28 UTC启动PID3112810，运行/磁盘新SHA96fd37935da2e2566e042c4a60b34acd90877ecb03621a823aee418fbdd90e45。06:09:40自动解除NBIS历史快照误判隔离。06:10:10只读部署后备份为权益780.995996/FLAT0/成交35，成交全表摘要与前副本一致；KORU启动信号BLOCKED/EOD，无补开。独立服务/心跳后检至06:21:26，06:21:29暂存CLEAN。源码及发布记录仍在候选分支待用户批准合入主干。[完整记录](../../archive/docs/NBIS_REDUCTION_SNAPSHOT_CODEX_20261105.md)。
 
