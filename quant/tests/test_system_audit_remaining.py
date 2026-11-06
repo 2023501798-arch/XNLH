@@ -95,7 +95,7 @@ def rotation_scope(tmp_path, monkeypatch):
              "get_all_symbols": lambda: [{"symbol": "A", "state": "PRODUCTION"}, {"symbol": "B", "state": "PRODUCTION"}]}
     functions_from_source("quant/universe/run_daily.py",
                           ["step4_rotate", "_finish_rotation_bridge", "_commit_rotation",
-                           "_resume_pending_rotation", "main"], scope)
+                           "_resume_pending_rotation", "_report_rotation", "main"], scope)
     for name in ["init_db", "step1_scan", "step2_evaluate", "step3_score", "step35_v2_pipeline",
                  "step46_breadth_gate", "step5_report"]:
         scope[name] = lambda: None

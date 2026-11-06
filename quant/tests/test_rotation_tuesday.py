@@ -23,6 +23,9 @@ class FakeAlert:
     def error(self, message):
         FakeAlert.sent.append(message)
 
+    def send(self, message):
+        FakeAlert.sent.append(message)
+
 
 @pytest.fixture
 def alerts(monkeypatch, tmp_path):
@@ -154,7 +157,7 @@ def test_rotation_applies_all_changes(universe_db):
 
 
 @pytest.fixture
-def pipeline(universe_db, monkeypatch, tmp_path):
+def pipeline(universe_db, alerts, monkeypatch, tmp_path):
     """The real main() and rotation code around stubbed data steps, recording the order."""
     calls = []
     for name in ('step1_scan', 'step2_evaluate', 'step3_score', 'step35_v2_pipeline',
@@ -188,6 +191,21 @@ def test_pending_decision_finishes_before_anything_can_fail(pipeline, universe_d
     assert calls.count('bridge') == 1, 'a finished decision must not bridge again'
     assert kv(universe_db, 'last_rotation_date') == today
     assert kv(universe_db, 'rotation_bridge_pending') is None
+    assert len(FakeAlert.sent) == 1
+    assert 'XYZ-A' in FakeAlert.sent[0] and '(1/5)' in FakeAlert.sent[0] and '少于 5 个' in FakeAlert.sent[0]
+
+
+def test_a_full_pool_reports_without_a_warning(alerts):
+    pool = ['A', 'B', 'C', 'D', 'E']
+    run_daily._report_rotation({'date': '2026-11-10', 'pool': pool})
+    assert '(5/5)' in alerts.sent[0] and '少于' not in alerts.sent[0]
+
+
+def test_a_failed_report_does_not_undo_the_rotation(alerts, monkeypatch):
+    def refuse(self, message):
+        raise OSError('network down')
+    monkeypatch.setattr(FakeAlert, 'send', refuse)
+    run_daily._report_rotation({'date': '2026-11-10', 'pool': ['A']})
 
 
 def test_failed_pending_bridge_stops_before_the_scan_can_move_the_registry(pipeline, universe_db, monkeypatch):

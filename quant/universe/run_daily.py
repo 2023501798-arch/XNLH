@@ -296,11 +296,25 @@ def _finish_rotation_bridge():
             raise RuntimeError('Registry pool changed during bridge; refusing completion stamp')
         conn.execute("INSERT OR REPLACE INTO kv VALUES ('last_rotation_date', ?)", (decision['date'],))
         conn.execute("DELETE FROM kv WHERE k='rotation_bridge_pending'")
+    return decision
 
 
 def _commit_rotation():
     step45_bridge()
-    _finish_rotation_bridge()
+    _report_rotation(_finish_rotation_bridge())
+
+
+def _report_rotation(decision):
+    """The pool may legitimately hold fewer than five symbols, which must not go unnoticed."""
+    from .config import ASSET_SCORE_V2
+    size = int(ASSET_SCORE_V2.get('production_pool_size', 5))
+    pool = decision['pool']
+    short = f' ⚠ 少于 {size} 个' if len(pool) < size else ''
+    try:
+        from trading.alert import TelegramAlert
+        TelegramAlert().send(f"🔄 换池完成 {decision['date']}: {', '.join(pool)} ({len(pool)}/{size}){short}")
+    except Exception as e:
+        print(f'  ALERT FAIL: {type(e).__name__}')
 
 
 def _resume_pending_rotation():
