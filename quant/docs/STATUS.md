@@ -5,7 +5,7 @@
 
 ## 最新 real 发布（2026-11-06）
 
-来源5906760已部署，运行/磁盘SHA a9229c2fa9d974dc4935eadc8322c5d26a26b0e8c7d33a99ab6848ccb8cf5951；02:45:14 UTC首次启动，03:29:34因补账重启，PID3137220。NBIS/AMD/CRWV已入账，成交38笔、连亏3、权益752.686439、空仓（03:31 UTC）。KORU平仓待结案卡住，只拦KORU，实际连亏应为4。xnlh-ops仍为a7068e7c，未升级。[完整记录](DECISIONS.md#decision-dec-20261106-01-entry-scope)。
+来源da781b1已部署，运行/磁盘SHA 62ff2749dee88c0cf90672f55a4fbfd7be1d6ba0eaede5d02d8db002a262e9e4，04:09:46 UTC启动PID3139603。成交39笔、连亏4、权益752.686439、空仓、未结案0（04:11 UTC）。xnlh-ops仍为a7068e7c，未升级。[完整记录](DECISIONS.md#decision-dec-20261106-02-stuck-evidence)；同日较早发布见[DEC-20261106-01](DECISIONS.md#decision-dec-20261106-01-entry-scope)。
 
 ## 上一次 real 发布（2026-11-05）
 

@@ -5,7 +5,9 @@
 
 ## 当前工作
 
-- T-FIX-20261106-STUCK-EVIDENCE · claude · full_gate_passed_pending_user_core_merge：KORU止损成交比detected_at晚53毫秒，校验永久失败；分笔开仓均价超百万分之一容差也会卡账（AMD数据复现）。发现时间宽限60秒、价格容差十万分之一，平仓与减仓共用。real 389通过，新增用例改前失败；固定业务da781b1完整13/13（Python806/6跳过，WSL ext4）。03:31生产副本+KORU真实返回本地重放：入账-9.057235，39笔，连亏4，重启不重复，零下单。未合main、未部署。
+- T-AUD-20261106-DEEP-CLEAN · claude · audit_started：用户要求全面审查与深度清理（更快、更稳、更鲁棒、面板更好看更清晰、性能更好）。先只读审查、出分级报告，再逐项批准实施。
+
+- T-FIX-20261106-STUCK-EVIDENCE · claude · deployed_verified_merged_main_10e3abb（[DEC-20261106-02](DECISIONS.md#decision-dec-20261106-02-stuck-evidence)）：KORU止损成交比detected_at晚53毫秒，校验永久失败；分笔开仓均价超百万分之一容差也会卡账（AMD数据复现）。发现时间宽限60秒、价格容差十万分之一，平仓与减仓共用。real 389通过，新增用例改前失败；固定业务da781b1完整13/13（Python806/6跳过，WSL ext4）。03:31生产副本+KORU真实返回本地重放：入账-9.057235，39笔，连亏4，重启不重复，零下单。未合main、未部署。
 
 - T-FIX-20261106-REJECT-STATUS · claude · deployed_verified_merged_main_561f422（[DEC-20261106-01](DECISIONS.md#decision-dec-20261106-01-entry-scope)；CRWV/AMD已由引擎补记）：11-05 16:12 UTC NBIS止损成交前1秒补挂的新止损单返回reduceOnlyRejected，解析器不认识，external_close_pending_NBIS无法结案，线上旧版自此冻结全账户开仓。hl-client按文档列全16种拒单状态为无成交终态，未列明状态仍Unknown。hl-client 72、real 386通过（新增2例改前失败）；固定业务5906760完整13/13（Python806/6跳过，WSL ext4、输入与原门禁逐文件sha256一致；/mnt/d上多次12/13为IO慢导致采集器用例超时）。生产副本+真实成交本地重放：启动无恢复错误，NBIS入账35→36，连亏1，重启不重复，零下单。副本另见CRWV(-0.09)、AMD(-9.64)已被交易所止损成交但未进trades，且键已清；对照2d190a6源码，推断走了reduce-only拒单后清键不记账的路径（未读日志证实）；新代码该路径已不清键，历史两笔待用户决定。未合main、未部署。
 
