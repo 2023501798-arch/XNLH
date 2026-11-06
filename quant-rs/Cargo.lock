@@ -1114,21 +1114,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hl-sync"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "chrono",
- "clap",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "tokio",
-]
-
-[[package]]
 name = "hmac"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

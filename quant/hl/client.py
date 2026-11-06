@@ -217,7 +217,7 @@ class HyperliquidClient:
 
     @staticmethod
     def internal_symbol(dex: str, api_name: str) -> str:
-        """API 标的名 → XNLH 内部标准名 (与 Rust hl-sync 管道同口径)。
+        """API 标的名 → XNLH 内部标准名。
 
         主 DEX: 'BTC' → 'BTC'; builder DEX: 'xyz:NVDA' → 'XYZ-NVDA'
         """

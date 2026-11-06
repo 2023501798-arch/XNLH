@@ -1894,7 +1894,7 @@ def api_pool():
             'display': uinfo['display'],
         })
     out['alpha_freshness'] = fresh
-    # hyperliquid_1h.db 是 hl-sync 拉取的**全市场**库 (含 crypto 与 builder dex 永续);
+    # hyperliquid_1h.db 是**全市场**库 (含 crypto 与 builder dex 永续);
     # 选股实际只消费其中的 HIP-2 股票代币 (XYZ- 前缀, ~104 只)。原实现把
     # COUNT(DISTINCT symbol) 整体当作"选股库标的数"展示 (370), 与真实选股范围
     # 相差 3 倍有余, 且被误读为"分库没生效" (T-61)。

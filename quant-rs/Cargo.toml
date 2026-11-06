@@ -9,7 +9,6 @@ members = [
     "crates/quant-pyo3",
     "crates/hl-client",
     "bins/backtest-cli",
-    "bins/hl-sync",
     "bins/portfolio-cli",
     "bins/rolling-cli",
     "bins/xnlh-real",

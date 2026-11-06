@@ -47,7 +47,6 @@
 | `backtest-cli` | 单/多标的 SLTP 回测（默认取 `presets.BREAKOUT_V20` 权威参数）+ `--equity-out` 逐 bar 权益导出 |
 | `rolling-cli` | 14D 滚动选股闭环回测（benchmark / portfolio 双模式 + 面包度门禁）|
 | `portfolio-cli` | 组合级共享保证金资金曲线推演 |
-| `hl-sync` | Hyperliquid 历史数据同步 |
 
 ---
 

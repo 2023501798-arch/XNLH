@@ -83,7 +83,6 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 | 脚本 | 现状与痛点 | 现役替代命令 (`quant-go/bin/xnlh-ctl`) |
 | :--- | :--- | :--- |
 | `healthcheck.py` | 冷启动慢 (~60s) | `xnlh-ctl check` (30ms) |
-| `audit_hl_account.py` | 串行拉取 (~20s) | `xnlh-ctl account` (1.5s) |
 | `audit_hl_liquidity.py` | 缺乏滑点门禁 | `xnlh-ctl liquidity` (4s) |
 | `compare_trades.py` | 格式简陋 (~12s) | `xnlh-ctl trades` (24ms) |
 | `deploy.py` | 存量部署脚本 | `xnlh-ctl deploy` (18ms) |

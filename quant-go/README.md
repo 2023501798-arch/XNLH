@@ -25,7 +25,7 @@ quant-go/
 │   │   ├── client.go
 │   │   └── client_test.go
 │   ├── ops/               # 核心运维业务逻辑
-│   │   ├── account.go     # 全 DEX 链上资产与持仓审计 (替代 audit_hl_account.py)
+│   │   ├── account.go     # 全 DEX 链上资产与持仓审计
 │   │   ├── breadth.go     # 面包度门禁即时核验与三要素看板 (替代 check_breadth.py)
 │   │   ├── check.go       # 毫秒级本地与云端远程深度体检 (替代 healthcheck.py)
 │   │   ├── control.go     # 生产机状态查询、受控拉停与注入断路器熔断
@@ -74,7 +74,7 @@ quant-go/
 ./bin/xnlh-ctl check               # 检查本地 SQLite 完整性、断路器、时效
 ./bin/xnlh-ctl check --remote      # 远程单次 SSH 复合探测云端磁盘、内存、开机时长、服务健康、最新成交
 
-# 5. 全 11 个 DEX 链上资产与持仓审计 (零私钥, 自适应代理, 替代 audit_hl_account.py)
+# 5. 全 11 个 DEX 链上资产与持仓审计 (零私钥, 自适应代理)
 ./bin/xnlh-ctl account             # 账户资产与持仓总览
 ./bin/xnlh-ctl account positions   # 活跃持仓列表 (杠杆、未结盈亏、开仓/标记价、清算价)
 ./bin/xnlh-ctl account orders      # 当前有效条件触发挂单与限价单
