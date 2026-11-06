@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-RES-20261106-ENTRY-TIMING · dsh · spec_frozen_running：用户点名回测两个入场时机变体——情况一（允许 13:00 UTC 开盘首根直接入场，突破基准改锚前日隔夜高低点/前日收盘）、情况二（盘中触及即发信号、去 body_ratio 与收盘确认）。规格已冻结（[REGISTRY](../research/REGISTRY.md) §一.3，候选 3 个 + 控制组 C-00），探索窗评估日 ≤2026-09-15 不读盲测集；四臂同数据同调度跑批，落 `data/experiments.db`。已知边界：1H 数据 + 现役 SLTPEngine 无法模拟触价成交，情况二只测信号质量；“省 1.5%~2.5% 追高成本”不在可证范围。未合入、未连生产、未部署。
+
 - T-AUD-20261106-DEEP-CLEAN · claude · audit_started：用户要求全面审查与深度清理（更快、更稳、更鲁棒、面板更好看更清晰、性能更好）。先只读审查、出分级报告，再逐项批准实施。
 
 - T-FIX-20261106-STUCK-EVIDENCE · claude · deployed_verified_merged_main_10e3abb（[DEC-20261106-02](DECISIONS.md#decision-dec-20261106-02-stuck-evidence)）：KORU止损成交比detected_at晚53毫秒，校验永久失败；分笔开仓均价超百万分之一容差也会卡账（AMD数据复现）。发现时间宽限60秒、价格容差十万分之一，平仓与减仓共用。real 389通过，新增用例改前失败；固定业务da781b1完整13/13（Python806/6跳过，WSL ext4）。03:31生产副本+KORU真实返回本地重放：入账-9.057235，39笔，连亏4，重启不重复，零下单。未合main、未部署。
