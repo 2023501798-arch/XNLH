@@ -417,6 +417,7 @@ pub(crate) fn build_dex_scan_list<'a>(
 
 /// The one named DEX whose assets the exchange client can trade.
 const TRADING_DEX: &str = "xyz";
+const OPTIONAL_DEX_TIMEOUT_SECS: u64 = 1;
 
 /// A DEX we cannot trade on and hold nothing on cannot change what the engine must do, so its
 /// outage must not stop entries for the whole account.
@@ -1000,10 +1001,16 @@ impl HlClient {
             // 单 DEX 失败不上抛 — 避免 flx/vntl/hyna 等非主要 DEX 的偶发网络错误
             // 炸掉整条风控链路（止损评估/SL 补挂/equity 记录全部跳过）。
             // 主 DEX (dex=None) 失败同样降级：继续用其他 DEX 已收集的持仓。
-            let resp = match self.post_with_retry(&payload).await {
+            let affects_trading = dex_affects_trading(dex, &cached_active);
+            let response = if affects_trading {
+                self.post_with_retry(&payload).await
+            } else {
+                self.post_once_briefly(&payload).await
+            };
+            let resp = match response {
                 Ok(r) => r,
                 Err(e) => {
-                    if dex_affects_trading(dex, &cached_active) {
+                    if affects_trading {
                         outcome.record_failure(dex);
                     }
                     if is_rate_limited(&e) {
@@ -1043,7 +1050,7 @@ impl HlClient {
                     dex,
                     resp.status()
                 );
-                if dex_affects_trading(dex, &cached_active) {
+                if affects_trading {
                     outcome.record_failure(dex);
                 }
                 continue;
@@ -1052,7 +1059,7 @@ impl HlClient {
                 Ok(s) => s,
                 Err(e) => {
                     eprintln!("[Positions] WARN: failed to parse clearinghouseState (dex={:?}): {}, skipping", dex, e);
-                    if dex_affects_trading(dex, &cached_active) {
+                    if affects_trading {
                         outcome.record_failure(dex);
                     }
                     continue;
@@ -2012,6 +2019,29 @@ impl HlClient {
     ///
     /// 现在 429 走**单次 250ms 短退避后即放弃**, 网络错误沿用原指数序列。
     /// 调用方 (`get_positions`) 据 `is_rate_limited` 短路本轮全 DEX 扫描。
+    /// For a DEX that cannot change what the engine does: this runs inside the main loop, where
+    /// retries (up to about 32s) would hold up exits for a venue we do not use.
+    async fn post_once_briefly<T: Serialize + ?Sized>(
+        &self,
+        body: &T,
+    ) -> Result<reqwest::Response> {
+        let resp = self
+            .http
+            .post(self.config.info_url())
+            .json(body)
+            .timeout(Duration::from_secs(OPTIONAL_DEX_TIMEOUT_SECS))
+            .send()
+            .await
+            .map_err(|e| anyhow!("HTTP send error: {}", e))?;
+        if resp.status().as_u16() == 429 {
+            return Err(RateLimited {
+                source: anyhow!("optional DEX scan rate limited"),
+            }
+            .into());
+        }
+        Ok(resp)
+    }
+
     async fn post_with_retry<T: Serialize + ?Sized>(&self, body: &T) -> Result<reqwest::Response> {
         let net_delays = [200u64, 600, 1500];
         let mut last_err = anyhow!("Unknown HTTP error");
@@ -4709,6 +4739,47 @@ mod tests {
         requests.lock().unwrap().clear();
         client.get_open_orders_all_dexs().await.unwrap();
         assert_eq!(requests.lock().unwrap().len(), 5);
+        handle.abort();
+    }
+
+    #[tokio::test]
+    async fn emergency_cancel_all_looks_at_every_dex() {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = calls.clone();
+        let (url, handle) = run_mock_info_server(move |_| {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (200, serde_json::json!([]))
+        })
+        .await;
+        let mut client = create_mock_client(&url).await;
+        client.perp_dex_names = vec!["xyz".into(), "para".into(), "mkts".into()];
+        assert_eq!(client.cancel_all_orders().await.unwrap(), (0, 0));
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 4);
+        handle.abort();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hung_optional_dex_is_not_retried_inside_the_main_loop() {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = calls.clone();
+        let empty = serde_json::json!({"assetPositions":[],"crossMarginSummary":{"accountValue":"0","totalNtlPos":"0","totalRawUsd":"0","totalMarginUsed":"0"},"marginSummary":{"accountValue":"0","totalNtlPos":"0","totalRawUsd":"0","totalMarginUsed":"0"},"withdrawable":"0","crossMaintenanceMarginUsed":"0"});
+        let (url, handle) = run_mock_info_server(move |body| {
+            if body["dex"] == "para" {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(1500));
+            }
+            (200, empty.clone())
+        })
+        .await;
+        let mut client = create_mock_client(&url).await;
+        client.perp_dex_names = vec!["xyz".into(), "para".into()];
+        client.get_positions().await.unwrap();
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "one try only"
+        );
+        assert!(!client.positions_degraded());
         handle.abort();
     }
 
