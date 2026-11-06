@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-FIX-20261106-RELEASE-SAFETY · claude · branch_pending_gate_and_user_merge：全面扫描修复第 1 批。Codex G 复现的发布工具缺陷：停服后读库失败、启动后检查异常跳过回滚、摘要错误仍启动、状态未知仍换件、回滚只查磁盘、无新心跳算成功、门禁只看文字、无 DONE 仍清理。只改 release_cutover.py、release_real.sh 与测试，不碰引擎，未上生产。
+
 - T-AUD-20261106-DEEP-CLEAN · claude · audit_started：用户要求全面审查与深度清理（更快、更稳、更鲁棒、面板更好看更清晰、性能更好）。先只读审查、出分级报告，再逐项批准实施。
 
 - T-FIX-20261106-STUCK-EVIDENCE · claude · deployed_verified_merged_main_10e3abb（[DEC-20261106-02](DECISIONS.md#decision-dec-20261106-02-stuck-evidence)）：KORU止损成交比detected_at晚53毫秒，校验永久失败；分笔开仓均价超百万分之一容差也会卡账（AMD数据复现）。发现时间宽限60秒、价格容差十万分之一，平仓与减仓共用。real 389通过，新增用例改前失败；固定业务da781b1完整13/13（Python806/6跳过，WSL ext4）。03:31生产副本+KORU真实返回本地重放：入账-9.057235，39笔，连亏4，重启不重复，零下单。未合main、未部署。

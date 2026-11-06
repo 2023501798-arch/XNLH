@@ -2,8 +2,9 @@
 """Replace the production xnlh-real binary with baseline checks and automatic rollback.
 
 Runs on the server through release_real.sh, detached from SSH, using only the standard library.
-Exit codes: 0 released, 9 skipped (nothing changed), 10 aborted (old binary restarted),
-20 rolled back to the old binary, 21 rollback failed and needs a human.
+Exit codes: 0 released, 9 skipped (nothing changed), 10 aborted before the new binary ran and the
+old one is running, 20 rolled back to the old binary, 21 the old binary could not be confirmed
+running and a human is needed. Only the old binary is ever started after a failure.
 """
 import argparse
 import hashlib
@@ -18,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 GUARDED = ("peak_equity", "kill_switch_stopped")
+STOPPED = ("inactive", "failed")
+WAIT_POLLS = 6
 FATAL_LOG = re.compile(r"panicked|\[Lock\] Fatal|风控状态待恢复|在途订单记录损坏")
 HEARTBEAT = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \[Heartbeat\].*Positions: (\d+)")
 
@@ -38,12 +41,25 @@ def file_sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def disk_sha(path):
+    """The digest during recovery, where a missing or unreadable file is an answer, not a crash."""
+    try:
+        return file_sha(path)
+    except OSError:
+        return None
+
+
 def service_show(service, prop):
     return run("systemctl", "show", "-p", prop, "--value", service).stdout.strip()
 
 
+def service_state(service):
+    """The unit state, or None when systemctl gave no answer. None never counts as stopped."""
+    return run("systemctl", "is-active", service).stdout.strip() or None
+
+
 def service_active(service):
-    return run("systemctl", "is-active", service).stdout.strip() == "active"
+    return service_state(service) == "active"
 
 
 def running_sha(service):
@@ -52,6 +68,14 @@ def running_sha(service):
         return ""
     output = sudo("sha256sum", f"/proc/{pid}/exe").stdout.split()
     return output[0] if output else ""
+
+
+def wait_for(condition, args):
+    for _ in range(WAIT_POLLS):
+        if condition():
+            return True
+        time.sleep(args.poll)
+    return condition()
 
 
 def last_heartbeat(log_path, now):
@@ -84,8 +108,18 @@ def log_since(log_path, stamp):
     return [line for line in text if line[:19] >= stamp]
 
 
+def heartbeat_since(log_path, offset):
+    """True once the log holds a heartbeat written after byte `offset`. Clock-free, so a line the old
+    process wrote in the same second never counts. A rotated, shorter log is read from the start."""
+    with open(log_path, "rb") as stream:
+        size = stream.seek(0, 2)
+        stream.seek(offset if offset <= size else 0)
+        text = stream.read().decode("utf-8", errors="replace")
+    return any(HEARTBEAT.match(line) for line in text.splitlines())
+
+
 def health_failure(args, baseline, started):
-    """Return why the new process is unhealthy, or None. Pure reads only."""
+    """Return why the new process is unhealthy, or None. Pure reads; a failed read raises."""
     if not service_active(args.service):
         return "service is not active"
     if service_show(args.service, "NRestarts") not in ("0", ""):
@@ -103,91 +137,160 @@ def health_failure(args, baseline, started):
     return None
 
 
-def rollback(args, backup):
-    log("rolling back to the old binary")
-    sudo("systemctl", "stop", args.service)
-    stage = f"{args.bin}.rollback-stage"
-    steps = [sudo("install", "-m", "755", backup, stage), sudo("mv", "-T", stage, args.bin),
-             sudo("systemctl", "start", args.service)]
-    time.sleep(args.poll)
-    healthy = (all(s.returncode == 0 for s in steps) and service_active(args.service)
-               and file_sha(args.bin) == args.old_sha)
-    return 20 if healthy else 21
+def old_is_running(args):
+    return (service_active(args.service) and disk_sha(args.bin) == args.old_sha
+            and running_sha(args.service) == args.old_sha)
 
 
-def release(args):
+def restore_old(args, backup):
+    """Get the old binary running, proven by the process image. False means a human is needed."""
+    try:
+        if old_is_running(args):
+            return True
+        sudo("systemctl", "stop", args.service)
+        if not wait_for(lambda: service_state(args.service) in STOPPED, args):
+            log("RESTORE service is not confirmed stopped; leaving the binary alone")
+            return False
+        if disk_sha(args.bin) != args.old_sha:
+            stage = f"{args.bin}.rollback-stage"
+            placed = (sudo("install", "-m", "755", backup, stage).returncode == 0
+                      and sudo("mv", "-T", stage, args.bin).returncode == 0)
+            if not placed or disk_sha(args.bin) != args.old_sha:
+                log("RESTORE the old binary could not be put back; not starting anything")
+                return False
+        sudo("systemctl", "start", args.service)
+        if wait_for(lambda: old_is_running(args), args):
+            return True
+        log("RESTORE the old binary is not confirmed running")
+        return False
+    except Exception as error:  # Recovery must always end in an exit code.
+        log(f"RESTORE failed: {error!r}")
+        return False
+
+
+def abort(args, backup, reason):
+    log(f"ABORT {reason}; restoring the old binary")
+    return 10 if restore_old(args, backup) else 21
+
+
+def roll_back(args, backup, reason):
+    log(f"UNHEALTHY {reason}; rolling back")
+    return 20 if restore_old(args, backup) else 21
+
+
+def precheck(args):
+    """Every read-only check. Returns the baseline state, or None when a human or later try decides."""
     now = datetime.now(timezone.utc)
     minute = now.minute if args.minute is None else args.minute
     if not args.force_window and not 5 <= minute <= 50:
         log(f"SKIP outside the deployment window, minute={minute}")
-        return 9
+        return None
     heartbeat = last_heartbeat(args.log, now)
-    if heartbeat is None or heartbeat[1] > 120:
+    if heartbeat is None or not -5 <= heartbeat[1] <= 120:
         log(f"SKIP no fresh engine heartbeat: {heartbeat}")
-        return 9
+        return None
     if heartbeat[0] != 0:
         log(f"SKIP positions open: {heartbeat[0]}")
-        return 9
+        return None
     if file_sha(args.stage) != args.new:
         log("SKIP stage sha mismatch")
-        return 9
+        return None
     args.old_sha = running_sha(args.service)
     if args.old_sha == args.new:
         log("SKIP already running this binary")
-        return 9
+        return None
     if file_sha(args.bin) != args.old_sha:
         log("SKIP disk binary differs from the running binary")
-        return 9
+        return None
     before = read_state(args.db, f"{args.work}/before.db")
     log(f"baseline {json.dumps(before, ensure_ascii=False)}")
-    if before["quick_check"] != "ok" or before["guarded"]["kill_switch_stopped"] not in ("0", None):
-        log("SKIP ledger unhealthy or kill switch active; a human decides")
-        return 9
+    if before["quick_check"] != "ok" or None in before["guarded"].values():
+        log("SKIP ledger unhealthy or a guarded key is missing; a human decides")
+        return None
+    if before["guarded"]["kill_switch_stopped"] != "0":
+        log("SKIP kill switch active; a human decides")
+        return None
     if before["open_tracking"] and args.require_no_tracking:
         log(f"SKIP open tracking present: {before['open_tracking']}")
-        return 9
-    if args.check:
-        log(f"CHECK OK old={args.old_sha} new={args.new}")
-        return 0
+        return None
+    return before
 
+
+def back_up_old(args):
     backup = f"{args.backup_dir}/xnlh-real"
     sudo("install", "-d", args.backup_dir)
     copied = sudo("install", "-m", "755", args.bin, backup)
     if copied.returncode != 0 or file_sha(backup) != args.old_sha:
         log("SKIP could not back up the old binary")
-        return 9
+        return None
+    return backup
 
-    sudo("systemctl", "stop", args.service)
-    if service_active(args.service):
-        log("ABORT service did not stop")
-        return 10
-    stopped = read_state(args.db, f"{args.work}/stop.db")
-    log(f"stopped {json.dumps(stopped, ensure_ascii=False)}")
-    if stopped["guarded"] != before["guarded"] or stopped["open_tracking"] != before["open_tracking"]:
-        log("ABORT state changed while stopping; restarting the old binary")
-        sudo("systemctl", "start", args.service)
-        return 10
-    if sudo("mv", "-T", args.stage, args.bin).returncode != 0 or file_sha(args.bin) != args.new:
-        log("ABORT swap failed; restarting")
-        sudo("systemctl", "start", args.service)
-        return 10
-    started = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    sudo("systemctl", "start", args.service)
-    log(f"started new binary at {started}")
 
+def settle(args, backup, baseline, started, log_offset):
+    """Watch the new process until it has proven itself with a heartbeat of its own."""
     deadline = time.monotonic() + args.settle
+    last_chance = deadline + args.heartbeat_grace
+    beat = False
+    read_error = None
     while True:
         time.sleep(args.poll)
-        failure = health_failure(args, stopped, started)
+        try:
+            failure = health_failure(args, baseline, started)
+            beat = beat or heartbeat_since(args.log, log_offset)
+            read_error = None
+        except Exception as error:  # One failed read is not a verdict; it must clear before the end.
+            failure, read_error = None, error
         if failure:
-            log(f"UNHEALTHY {failure}")
-            return rollback(args, backup)
-        if time.monotonic() >= deadline:
-            break
-    after = read_state(args.db, f"{args.work}/after.db")
-    log(f"RELEASED pid={service_show(args.service, 'MainPID')} sha={args.new} backup={backup}")
-    log(f"after {json.dumps(after, ensure_ascii=False)}")
-    return 0
+            return roll_back(args, backup, failure)
+        now = time.monotonic()
+        if now >= deadline and beat and read_error is None:
+            return 0
+        if now >= last_chance:
+            reason = f"ledger or log unreadable: {read_error!r}" if read_error else "no heartbeat from the new process"
+            return roll_back(args, backup, reason)
+
+
+def cut_over(args, backup, before):
+    sudo("systemctl", "stop", args.service)
+    if not wait_for(lambda: service_state(args.service) in STOPPED, args):
+        return abort(args, backup, "service is not confirmed stopped")
+    try:
+        stopped = read_state(args.db, f"{args.work}/stop.db")
+    except Exception as error:
+        return abort(args, backup, f"ledger unreadable after stopping: {error!r}")
+    log(f"stopped {json.dumps(stopped, ensure_ascii=False)}")
+    if stopped["guarded"] != before["guarded"] or stopped["open_tracking"] != before["open_tracking"]:
+        return abort(args, backup, "state changed while stopping")
+    if sudo("mv", "-T", args.stage, args.bin).returncode != 0 or disk_sha(args.bin) != args.new:
+        return abort(args, backup, "swap failed or the disk binary has the wrong digest")
+    started = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    log_offset = Path(args.log).stat().st_size
+    sudo("systemctl", "start", args.service)
+    log(f"started new binary at {started}")
+    code = settle(args, backup, stopped, started, log_offset)
+    if code == 0:
+        log(f"RELEASED pid={service_show(args.service, 'MainPID')} sha={args.new} backup={backup}")
+    return code
+
+
+def release(args):
+    try:
+        before = precheck(args)
+        if before is None:
+            return 9
+        if args.check:
+            log(f"CHECK OK old={args.old_sha} new={args.new}")
+            return 0
+        backup = back_up_old(args)
+        if backup is None:
+            return 9
+    except Exception as error:  # Nothing has been touched yet.
+        log(f"SKIP a check could not run: {error!r}")
+        return 9
+    try:
+        return cut_over(args, backup, before)
+    except Exception as error:
+        return roll_back(args, backup, f"unexpected error: {error!r}")
 
 
 def parse_args(argv=None):
@@ -201,6 +304,8 @@ def parse_args(argv=None):
     parser.add_argument("--log", default="/opt/xnlh/data/logs/trading.log")
     parser.add_argument("--service", default="xnlh-real")
     parser.add_argument("--settle", type=float, default=90.0)
+    parser.add_argument("--heartbeat-grace", type=float, default=120.0,
+                        help="extra seconds to wait for the first heartbeat after --settle")
     parser.add_argument("--poll", type=float, default=5.0)
     parser.add_argument("--minute", type=int, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--force-window", action="store_true", help=argparse.SUPPRESS)

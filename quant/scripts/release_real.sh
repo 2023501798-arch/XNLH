@@ -3,7 +3,9 @@
 #   release_real.sh <commit>             gate, merge, deploy when the binary changed
 #   release_real.sh <commit> --no-deploy gate and merge only
 #   release_real.sh <commit> --docs      merge a documentation-only commit without the gate
-#   release_real.sh <commit> --check     gate-free read-only rehearsal of the deployment checks
+#   release_real.sh <commit> --check     gate-free rehearsal of the deployment checks. It uploads to a
+#                                        temporary directory, removes it, and never touches the service.
+# Exit codes: the cutover's own (0, 9, 10, 20, 21), 1 for a failure here, 3 when the outcome is unknown.
 set -uo pipefail
 COMMIT=${1:?usage: release_real.sh <commit> [--no-deploy|--docs|--check]}
 MODE=${2:-full}
@@ -14,6 +16,8 @@ INPUT_SRC=${XNLH_GATE_INPUT_SRC:-/mnt/d/XNLH-wt/codex-telegram-20261104/scratch/
 HOST=${XNLH_SSH_HOST:-admin@8.219.7.110}
 KEY=${XNLH_SSH_KEY:-$HOME/.ssh/xnlh-new}
 MAX_WAIT_S=${XNLH_RELEASE_MAX_WAIT:-14400}
+MAX_POLLS=${XNLH_RELEASE_POLLS:-120}
+PY=${XNLH_PYTHON:-/home/man_shan_ji/xnlh-venv/bin/python}
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$HOME/.cargo_target_cache/xnlh-release}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
@@ -86,8 +90,10 @@ if [ "$MODE" != "--check" ]; then
   export XNLH_DATA_DIR=$INPUT/live BASELINE_DATA_DIR=$INPUT/pinned-baseline
   ln -sfn "$XNLH_DATA_DIR/universe.db" "$GWT/quant/universe/universe.db"
   GATE_LOG=$(mktemp)
-  (cd "$GWT" && /home/man_shan_ji/xnlh-venv/bin/python quant/scripts/code_check.py --full --report-dir scratch/release-gate) 2>&1 | tee "$GATE_LOG" | grep -E "RESULT|FAIL|结果已保存" | cut -c1-200
-  grep -q "RESULT: 13/13 PASS" "$GATE_LOG" || die "gate did not pass 13/13; nothing merged"
+  (cd "$GWT" && "$PY" quant/scripts/code_check.py --full --report-dir scratch/release-gate) > "$GATE_LOG" 2>&1
+  gate_rc=$?
+  grep -E "RESULT|FAIL|结果已保存" "$GATE_LOG" | cut -c1-200
+  [ "$gate_rc" = 0 ] && grep -q "RESULT: 13/13 PASS" "$GATE_LOG" || die "gate did not pass 13/13 (rc=$gate_rc); nothing merged"
   [ "$(git -C "$GWT" rev-parse HEAD)" = "$SHA" ] || die "gate worktree moved"
   merge_main
   [ "$MODE" = "--no-deploy" ] && exit 0
@@ -103,27 +109,49 @@ if [ "$NEW" = "$RUNNING" ] && [ "$MODE" != "--check" ]; then echo "binary unchan
 
 SHORT=${SHA:0:7}
 WORK=/tmp/xnlh-release-$SHORT
-STAGE=/opt/xnlh/bin/.xnlh-real.stage-$SHORT
 BACKUP=/opt/xnlh/backup/release-$SHORT
+if [ "$MODE" = "--check" ]; then
+  STAGE=$WORK/xnlh-real-stage
+  PLACE="mv $WORK/xnlh-real $STAGE && rm -f $WORK/xnlh-real.gz"
+  CLEAN_CMD="rm -rf $WORK"
+else
+  STAGE=/opt/xnlh/bin/.xnlh-real.stage-$SHORT
+  PLACE="sudo install -o root -g root -m 755 $WORK/xnlh-real $STAGE && rm -f $WORK/xnlh-real $WORK/xnlh-real.gz"
+  CLEAN_CMD="sudo rm -f $STAGE; rm -rf $WORK"
+fi
+# Until a worker has been started, whatever went up is ours to remove on any exit.
+CLEAN_PENDING=""
+clean_remote() {
+  [ -n "$CLEAN_PENDING" ] || return 0
+  if REMOTE_TIMEOUT=60 remote_retry "$CLEAN_CMD" >/dev/null; then CLEAN_PENDING=""; return 0; fi
+  echo "WARNING: remote leftovers remain: $STAGE $WORK" >&2
+  return 1
+}
+trap clean_remote EXIT
+CLEAN_PENDING=1
 remote_retry "rm -rf $WORK; mkdir -p $WORK" || die "cannot prepare $WORK"
 upload "$HERE/release_cutover.py" "$WORK/release_cutover.py"
 GZ=$(mktemp --suffix=.gz); gzip -c "$BIN" > "$GZ"
 upload "$GZ" "$WORK/xnlh-real.gz"; rm -f "$GZ"
-remote_retry "gzip -dc $WORK/xnlh-real.gz > $WORK/xnlh-real && [ \"\$(sha256sum $WORK/xnlh-real | cut -d' ' -f1)\" = $NEW ] && sudo install -o root -g root -m 755 $WORK/xnlh-real $STAGE && rm -f $WORK/xnlh-real $WORK/xnlh-real.gz && echo STAGED" | grep -q STAGED || die "staging failed"
+remote_retry "gzip -dc $WORK/xnlh-real.gz > $WORK/xnlh-real && [ \"\$(sha256sum $WORK/xnlh-real | cut -d' ' -f1)\" = $NEW ] && $PLACE && echo STAGED" | grep -q STAGED || die "staging failed"
 
 ARGS="--new $NEW --stage $STAGE --backup-dir $BACKUP --work $WORK"
 if [ "$MODE" = "--check" ]; then
   remote_retry "python3 -I $WORK/release_cutover.py $ARGS --check --force-window"; rc=$?
-  remote_retry "sudo rm -f $STAGE; rm -rf $WORK" >/dev/null
+  clean_remote || { [ "$rc" != 0 ] || rc=1; }
+  CLEAN_PENDING=""
   exit $rc
 fi
 
 # Wait for a flat book inside the window; each attempt changes nothing unless every check passes.
 deadline=$(( $(date +%s) + MAX_WAIT_S ))
+out=""
 while :; do
+  # From here a worker may be running, so nothing is removed without its DONE line.
+  CLEAN_PENDING=""
   REMOTE_TIMEOUT=60 remote_retry "cd $WORK && [ ! -e cutover.log ] || grep -q 'DONE rc=9' cutover.log && (nohup setsid python3 -I release_cutover.py $ARGS > cutover.log 2>&1 < /dev/null & ) ; echo started" >/dev/null
   rc=""
-  for i in $(seq 1 60); do
+  for i in $(seq 1 "$MAX_POLLS"); do
     out=$(REMOTE_TIMEOUT=60 remote_retry "cat $WORK/cutover.log" 2>/dev/null) || continue
     if echo "$out" | grep -q '^DONE rc='; then rc=$(echo "$out" | grep -oE 'DONE rc=[0-9]+' | tail -1 | cut -d= -f2); break; fi
     sleep 5
@@ -132,6 +160,13 @@ while :; do
   break
 done
 echo "$out" | cut -c1-260
-remote_retry "sudo rm -f $STAGE; rm -rf $WORK" >/dev/null
-[ "$rc" = "0" ] && echo "RELEASE_OK sha=$SHA binary=$NEW" || echo "RELEASE_NOT_COMPLETED rc=${rc:-unknown}"
-exit "${rc:-1}"
+if [ -z "$rc" ]; then
+  echo "RELEASE_UNKNOWN no DONE line; the worker may still be running. Kept $WORK and $STAGE; read $WORK/cutover.log on the server."
+  exit 3
+fi
+case "$rc" in
+  0|9) CLEAN_PENDING=1; clean_remote ;;
+  *) echo "Kept $WORK and any $STAGE as evidence." ;;
+esac
+[ "$rc" = "0" ] && echo "RELEASE_OK sha=$SHA binary=$NEW" || echo "RELEASE_NOT_COMPLETED rc=$rc"
+exit "$rc"
