@@ -4766,7 +4766,7 @@ mod tests {
         let (url, handle) = run_mock_info_server(move |body| {
             if body["dex"] == "para" {
                 count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                std::thread::sleep(Duration::from_millis(1500));
+                std::thread::sleep(Duration::from_millis(2500));
             }
             (200, empty.clone())
         })
