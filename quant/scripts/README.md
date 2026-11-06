@@ -34,6 +34,33 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 | `backfill_hl_history.py` | 历史 1H 行情补录工具 | 按需调用 |
 | `market_collector.py` | 行情轮询采集服务 | `xnlh-market-collector.service` |
 | `deploy_rust_binary.py` | Rust 二进制构建核验与发布 | 生产变更发布 |
+| `release_real.sh` | 门禁、快进 main、替换 `xnlh-real`，失败自动回退（调 `release_cutover.py`） | 需用户“执行” |
+| `release_files.sh` | 用 main 上的提交替换 `xnlh-ops` 和仓库文件，失败放回旧件，不碰引擎 | 需用户授权 |
+| `pull_backups.py` | 把服务器最新账本和选股库备份拉到本机并逐份校验 | 本机每日运行，`--status` 看新鲜度 |
+
+---
+
+## 2.1 备份与恢复
+
+**本机备份**：`python3 quant/scripts/pull_backups.py` 拉到 `D:\XNLH-backup\<日期>\`，只读服务器。校验摘要、解压、`quick_check`、风控键、交易池和记录新鲜度，成交数变少时保留旧份。服务器只留 7 天，所以本机至少每周要成功一次。
+
+**交易所比备份新**：账本备份最多差一天。恢复后先对账，再让引擎开仓。
+
+**服务器失联且有持仓**
+
+1. 用主钱包登录交易所，先看持仓和止损单。止损单在交易所，服务器失联不会撤掉它们。
+2. 自行决定是否手动平仓。这一步只有你能做，云端只有代理钱包。
+3. 服务器恢复或换机前，先在控制台确认旧机器已关机。**任何时刻只允许一台机器交易。**
+
+**换服务器**（以下步骤未在新机器上演练过）
+
+1. Ubuntu 24.04，用户 `admin`，时区 UTC，sshd 开 2222。
+2. 从 main 放好 `/opt/xnlh/quant`、`contracts`，建 `.venv` 并装 `quant/requirements.txt`，在本地构建 `xnlh-real` 和 `xnlh-ops` 放到 `bin/`。
+3. 手工放回 `.env` 和 `.env.dashboard`。它们不在任何备份里，要你另外保存。可借机换代理钱包和 Telegram Token。
+4. 解压备份：`trading_log.db.gz` 到 `data/trading_log.db`，`universe.db.gz` 到 `quant/universe/universe.db`。
+5. 行情库不备份，从交易所重新拉：`xnlh-ops breadth --refresh` 和 `run_daily` 的刷新步骤。先确认引擎需要的历史够用。
+6. 装 `quant/services/` 下的服务、日志轮转和 `xnlh.crontab`。
+7. 启动前跑 `xnlh-ops doctor`，核对持仓和账本。确认后再启动 `xnlh-real`。回撤基准从备份恢复，不要手改。
 
 ---
 

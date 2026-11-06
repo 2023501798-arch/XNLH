@@ -12,44 +12,15 @@ MODE=${2:-full}
 REPO=${XNLH_REPO:-/mnt/d/XNLH}
 GWT=${XNLH_GATE_WT:-$HOME/xnlh-gate-wt}
 INPUT=${XNLH_GATE_INPUT:-$HOME/xnlh-gate-input}
-INPUT_SRC=${XNLH_GATE_INPUT_SRC:-/mnt/d/XNLH-wt/codex-telegram-20261104/scratch/telegram-gate-input}
-HOST=${XNLH_SSH_HOST:-admin@8.219.7.110}
-KEY=${XNLH_SSH_KEY:-$HOME/.ssh/xnlh-new}
+INPUT_SRC=${XNLH_GATE_INPUT_SRC:-/mnt/d/XNLH-gate-input}
 MAX_WAIT_S=${XNLH_RELEASE_MAX_WAIT:-14400}
 MAX_POLLS=${XNLH_RELEASE_POLLS:-120}
 PY=${XNLH_PYTHON:-/home/man_shan_ji/xnlh-venv/bin/python}
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$HOME/.cargo_target_cache/xnlh-release}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
-die() { echo "FAILED: $*" >&2; exit 1; }
+source "$HERE/release_lib.sh"
 
-PROXY=""
-pick_proxy() {
-  local p
-  for attempt in $(seq 1 25); do
-    for p in 7897 10808; do
-      if timeout 25 ssh -o "ProxyCommand=nc -X 5 -x 127.0.0.1:$p %h %p" -i "$KEY" -o BatchMode=yes -o ConnectTimeout=12 -p 2222 "$HOST" 'echo pong' 2>/dev/null | grep -q pong; then
-        PROXY="nc -X 5 -x 127.0.0.1:$p %h %p"; return 0
-      fi
-    done
-    sleep 6
-  done
-  die "server unreachable through both proxy ports"
-}
-remote() { pick_proxy; timeout "${REMOTE_TIMEOUT:-120}" ssh -o "ProxyCommand=$PROXY" -i "$KEY" -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -p 2222 "$HOST" "$@"; }
-# Retries cover the link dropping; every remote step here is safe to repeat.
-remote_retry() { local rc; for attempt in 1 2 3 4 5 6; do remote "$@"; rc=$?; [ $rc -ne 255 ] && return $rc; sleep 6; done; return 255; }
-upload() {
-  local src=$1 dst=$2 want
-  want=$(sha256sum "$src" | cut -d' ' -f1)
-  for attempt in $(seq 1 15); do
-    pick_proxy
-    timeout 400 scp -O -C -o "ProxyCommand=$PROXY" -i "$KEY" -o BatchMode=yes -o ConnectTimeout=15 -P 2222 "$src" "$HOST:$dst" 2>/dev/null \
-      && [ "$(remote_retry sha256sum "$dst" | cut -d' ' -f1)" = "$want" ] && return 0
-    sleep 6
-  done
-  die "upload failed: $src"
-}
 merge_main() {
   pick_proxy
   export GIT_SSH_COMMAND="ssh -o ProxyCommand='$PROXY' -o ConnectTimeout=15"
