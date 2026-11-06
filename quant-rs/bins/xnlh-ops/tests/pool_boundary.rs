@@ -41,7 +41,7 @@ impl Fixture {
             .unwrap();
         conn.execute(
             "INSERT INTO shadow_state VALUES('breadth_gate_state',?1)",
-            [serde_json::json!({"asof":now}).to_string()],
+            [serde_json::json!({"asof":now,"day":&now[..10],"state":"OFF"}).to_string()],
         )
         .unwrap();
         let alpha = Connection::open(selected.join("alpha_os.db")).unwrap();

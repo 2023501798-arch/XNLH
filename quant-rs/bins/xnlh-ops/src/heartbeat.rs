@@ -454,13 +454,22 @@ pub fn check_signals(
 
         match bg_res {
             Ok(Some(raw)) if !raw.is_empty() => {
-                let asof = serde_json::from_str::<serde_json::Value>(&raw)
-                    .ok()
-                    .and_then(|v| {
-                        v.get("asof")
-                            .and_then(|s| s.as_str())
-                            .map(ToString::to_string)
-                    });
+                let parsed = serde_json::from_str::<serde_json::Value>(&raw).ok();
+                let field = |name: &str| {
+                    parsed
+                        .as_ref()
+                        .and_then(|v| v.get(name))
+                        .and_then(|s| s.as_str())
+                        .map(ToString::to_string)
+                };
+                // Same evidence the engine's gate needs, or heartbeat says OK while entries are blocked.
+                if !field("state").is_some_and(|s| matches!(s.as_str(), "ON" | "OFF")) {
+                    problems.push("breadth_gate_state has no valid state".to_string());
+                }
+                if field("day").is_none() {
+                    problems.push("breadth_gate_state missing day".to_string());
+                }
+                let asof = field("asof");
                 match asof {
                     Some(asof_str) => match age_minutes(&asof_str, now) {
                         Some(age) => {
@@ -720,7 +729,7 @@ mod tests {
             .unwrap();
             conn.execute(
                 "INSERT OR REPLACE INTO shadow_state VALUES ('breadth_gate_state',?1)",
-                [serde_json::json!({"asof":ts,"state":"OFF"}).to_string()],
+                [serde_json::json!({"asof":ts,"day":&ts[..10],"state":"OFF"}).to_string()],
             )
             .unwrap();
         }
@@ -1202,7 +1211,7 @@ mod tests {
         t_conn
             .execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
-                rusqlite::params![r#"{"asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
+                rusqlite::params![r#"{"day":"2026-09-17","asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
             )
             .unwrap();
 
@@ -1388,7 +1397,7 @@ mod tests {
         t_conn
             .execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
-                rusqlite::params![r#"{"asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
+                rusqlite::params![r#"{"day":"2026-09-17","asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
             )
             .unwrap();
 
@@ -1495,7 +1504,7 @@ mod tests {
             .unwrap();
             conn.execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
-                rusqlite::params![r#"{"asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
+                rusqlite::params![r#"{"day":"2026-09-17","asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
             )
             .unwrap();
         };
@@ -1631,7 +1640,7 @@ mod tests {
         t_conn
             .execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
-                rusqlite::params![r#"{"asof":"2026-09-17 14:00:00","state":"OFF","b_now":0.65}"#],
+                rusqlite::params![r#"{"day":"2026-09-17","asof":"2026-09-17 14:00:00","state":"OFF","b_now":0.65}"#],
             )
             .unwrap();
         let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
@@ -1648,7 +1657,7 @@ mod tests {
         t_conn
             .execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
-                rusqlite::params![r#"{"asof":"2026-09-17 12:00:00","state":"OFF","b_now":0.65}"#],
+                rusqlite::params![r#"{"day":"2026-09-17","asof":"2026-09-17 12:00:00","state":"OFF","b_now":0.65}"#],
             )
             .unwrap();
         let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
@@ -1668,7 +1677,7 @@ mod tests {
         t_conn
             .execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
-                rusqlite::params![r#"{"asof":"2026-09-15 22:00:00","state":"OFF","b_now":0.65}"#],
+                rusqlite::params![r#"{"day":"2026-09-17","asof":"2026-09-15 22:00:00","state":"OFF","b_now":0.65}"#],
             )
             .unwrap();
         let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
@@ -1685,7 +1694,9 @@ mod tests {
         t_conn
             .execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
-                rusqlite::params![r#"{"asof":"bad-asof-date","state":"OFF","b_now":0.65}"#],
+                rusqlite::params![
+                    r#"{"day":"2026-09-17","asof":"bad-asof-date","state":"OFF","b_now":0.65}"#
+                ],
             )
             .unwrap();
         let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
@@ -1704,6 +1715,54 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn gate_json_the_engine_would_refuse_is_a_problem() {
+        let dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_gate_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let alpha = mk_alpha_db(&dir);
+        let trading = mk_trading_db(&dir);
+        let now = Utc::now();
+        let stamp = now.format("%Y-%m-%d %H:%M:%S").to_string();
+        let conn = Connection::open(&trading).unwrap();
+        for (payload, needle) in [
+            (
+                serde_json::json!({"asof":stamp,"state":"OFF"}),
+                Some("missing day"),
+            ),
+            (
+                serde_json::json!({"asof":stamp,"day":&stamp[..10]}),
+                Some("no valid state"),
+            ),
+            (
+                serde_json::json!({"asof":stamp,"day":&stamp[..10],"state":"FAIL"}),
+                Some("no valid state"),
+            ),
+            (
+                serde_json::json!({"asof":stamp,"day":&stamp[..10],"state":"OFF"}),
+                None,
+            ),
+        ] {
+            conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                [payload.to_string()],
+            )
+            .unwrap();
+            let problems = check_signals(&alpha, &trading, &[], now);
+            let gate: Vec<_> = problems
+                .iter()
+                .filter(|p| p.contains("breadth_gate_state"))
+                .collect();
+            match needle {
+                Some(text) => assert!(gate.iter().any(|p| p.contains(text)), "{problems:?}"),
+                None => assert!(gate.is_empty(), "{problems:?}"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
@@ -2027,7 +2086,8 @@ mod tests {
             .execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
                 rusqlite::params![format!(
-                    r#"{{"asof":"{}","state":"OFF","b_now":0.65}}"#,
+                    r#"{{"day":"{}","asof":"{}","state":"OFF","b_now":0.65}}"#,
+                    &now_str[..10],
                     now_str
                 )],
             )

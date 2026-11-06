@@ -621,6 +621,15 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
                 })
         });
 
+        let json_val = serde_json::to_string(&res)?;
+        trading_conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params!["breadth_gate_state", json_val],
+        )?;
+
+        println!("  [OK] 已写入 shadow_state 键 'breadth_gate_state' (引擎下周期生效)");
+
         if breadth::should_alert_breadth_flip(prev_state.as_deref(), &res.state) {
             let prev = prev_state.as_deref().unwrap_or("UNKNOWN");
             println!(
@@ -633,18 +642,9 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
             if heartbeat::send_telegram(&client, &msg).await {
                 println!("  [OK] Telegram 翻转通知已送达");
             } else {
-                eprintln!("  [WARN] Telegram 翻转通知发送失败或未配置 (不阻断落库)");
+                eprintln!("  [WARN] Telegram 翻转通知发送失败或未配置 (已落库)");
             }
         }
-
-        let json_val = serde_json::to_string(&res)?;
-        trading_conn.execute(
-            "INSERT INTO shadow_state (key, value) VALUES (?1, ?2)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params!["breadth_gate_state", json_val],
-        )?;
-
-        println!("  [OK] 已写入 shadow_state 键 'breadth_gate_state' (引擎下周期生效)");
     }
 
     Ok(())
@@ -945,6 +945,17 @@ async fn run_report(
 
 const AGENT_EXPIRY_WARN_DAYS: i64 = 30;
 
+/// Reduce-only trigger on the closing side, covering the whole position.
+fn order_protects_position(
+    order: &hl_client::HlOpenOrder,
+    position: &hl_client::HlPosition,
+) -> bool {
+    order.symbol == position.symbol
+        && order.is_protective_trigger()
+        && order.side == if position.size > 0.0 { "A" } else { "B" }
+        && order.quantity.as_f64() + 1e-8 >= position.size.abs()
+}
+
 /// 只读体检: 交易所实况与引擎状态交叉比对。返回问题数 (0 = 全部正常)。
 /// heartbeat 只看本地 DB 新鲜度, 本命令补上"两边是否一致"这个真正的风险面。
 async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
@@ -1033,11 +1044,10 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
         // 本地无键时退回"保护单"谓词 (触发 + reduce-only)。
         // (旧判据 `tpsl == Some("sl")` 恒假 —— HL 响应无该字段, 此处曾对全部持仓误报裸奔)
         let armed = orders.iter().any(|o| {
-            o.symbol.as_str() == sym
-                && match sl_cloids.get(sym) {
-                    Some(c) => o.cloid.as_deref() == Some(c.as_str()),
-                    None => o.is_protective_trigger(),
-                }
+            order_protects_position(o, p)
+                && sl_cloids
+                    .get(sym)
+                    .is_none_or(|c| o.cloid.as_deref() == Some(c.as_str()))
         });
         if armed {
             ok!("{:<8} 交易所有 SL 挂单", sym);
@@ -3188,7 +3198,18 @@ async fn main() -> Result<()> {
             run_report(date, push, db_trading).await?;
         }
         Commands::Doctor { strict, db_trading } => {
-            let problems = run_doctor(db_trading).await?;
+            let problems = match run_doctor(db_trading).await {
+                Ok(problems) => problems,
+                Err(error) => {
+                    heartbeat::load_dotenv();
+                    let msg = format!(
+                        "\u{1FA7A} <b>系统体检没有跑完</b>\n{}",
+                        escape_html(&format!("{error:#}"))
+                    );
+                    heartbeat::send_telegram(&reqwest::Client::new(), &msg).await;
+                    return Err(error);
+                }
+            };
             if strict && problems > 0 {
                 std::process::exit(1);
             }
@@ -3568,6 +3589,57 @@ mod pool_sync_tests {
 #[cfg(test)]
 mod report_snapshot_time_tests {
     use super::*;
+
+    #[test]
+    fn doctor_counts_only_orders_that_really_protect() {
+        let position = |size: f64| hl_client::HlPosition {
+            symbol: quant_core::Symbol::new("ARM"),
+            size,
+            entry_price: quant_core::Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 50.0,
+            max_leverage: 2,
+        };
+        let order =
+            |symbol: &str, side: &str, qty: f64, reduce_only: bool| hl_client::HlOpenOrder {
+                symbol: quant_core::Symbol::new(symbol),
+                oid: 1,
+                limit_px: quant_core::Price::new(97.0).unwrap(),
+                quantity: quant_core::Quantity::new(qty).unwrap(),
+                side: side.to_string(),
+                timestamp_ms: 0,
+                is_trigger: true,
+                trigger_condition: None,
+                cloid: None,
+                reduce_only,
+            };
+        assert!(order_protects_position(
+            &order("ARM", "A", 1.0, true),
+            &position(1.0)
+        ));
+        assert!(order_protects_position(
+            &order("ARM", "B", 1.0, true),
+            &position(-1.0)
+        ));
+        assert!(
+            !order_protects_position(&order("ARM", "B", 1.0, true), &position(1.0)),
+            "wrong side"
+        );
+        assert!(
+            !order_protects_position(&order("ARM", "A", 0.1, true), &position(1.0)),
+            "too small"
+        );
+        assert!(
+            !order_protects_position(&order("ARM", "A", 1.0, false), &position(1.0)),
+            "not reduce-only"
+        );
+        assert!(
+            !order_protects_position(&order("AMD", "A", 1.0, true), &position(1.0)),
+            "other symbol"
+        );
+    }
 
     #[test]
     fn report_percent_follows_position_direction() {

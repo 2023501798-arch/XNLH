@@ -46,12 +46,15 @@ fn mk(name: &'static str, level: Level, detail: impl Into<String>) -> Check {
     }
 }
 
-fn completed_signal_count(conn: &Connection, ts: &str) -> Result<i64> {
-    Ok(conn.query_row(
-        "SELECT COUNT(DISTINCT symbol) FROM signals WHERE substr(ts,1,13)=substr(?1,1,13) AND direction IN ('LONG','SHORT','FLAT','HOLDING')",
-        [ts],
-        |row| row.get(0),
-    )?)
+/// Pool symbols with a completed signal in the same hour as `ts`.
+fn completed_signal_count(conn: &Connection, ts: &str, symbols: &[String]) -> Result<usize> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT symbol FROM signals WHERE substr(ts,1,13)=substr(?1,1,13) AND direction IN ('LONG','SHORT','FLAT','HOLDING')",
+    )?;
+    let seen = stmt
+        .query_map([ts], |row| row.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(symbols.iter().filter(|s| seen.contains(s)).count())
 }
 
 fn run_cmd(cmd: &str, args: &[&str]) -> Option<String> {
@@ -101,14 +104,12 @@ pub fn static_checks(
     // 1. 时钟 (cron 与 K 线对齐的生命线)
     let offset = chrono::Local::now().offset().local_minus_utc();
     let ntp = run_cmd("timedatectl", &["show", "-p", "NTPSynchronized", "--value"]);
-    // 远端无 timedatectl 时按"未知"处理, 仅时区判据生效
-    let ntp_ok = ntp.as_deref().map(|v| v == "yes").unwrap_or(true);
     out.push(mk(
         "时钟",
-        if offset == 0 && ntp_ok {
-            Level::Ok
-        } else {
-            Level::Fail
+        match (offset, ntp.as_deref()) {
+            (0, Some("yes")) => Level::Ok,
+            (0, None) => Level::Warn, // 查不到同步状态, 不能算绿
+            _ => Level::Fail,
         },
         format!(
             "UTC偏移={}s, NTP={}",
@@ -188,15 +189,23 @@ pub fn static_checks(
 
     // 5. 日志扫描 (CRITICAL/Traceback + 降级计数)
     let log_path = data_dir.join("logs").join("trading.log");
-    let (crit, degraded) = scan_log(&log_path, 300);
-    out.push(mk(
-        "运行日志",
-        if crit == 0 { Level::Ok } else { Level::Fail },
-        format!(
-            "近 300 行: CRITICAL/Traceback={}, 降级WARN={}",
-            crit, degraded
+    let scanned = scan_log(&log_path, 300);
+    let (crit, degraded) = scanned.unwrap_or((0, 0));
+    out.push(match scanned {
+        Some(_) => mk(
+            "运行日志",
+            if crit == 0 { Level::Ok } else { Level::Fail },
+            format!(
+                "近 300 行: CRITICAL/Traceback={}, 降级WARN={}",
+                crit, degraded
+            ),
         ),
-    ));
+        None => mk(
+            "运行日志",
+            Level::Warn,
+            format!("读不到 {}", log_path.display()),
+        ),
+    });
     if degraded > 0 {
         out.push(mk(
             "持仓视图降级",
@@ -230,7 +239,7 @@ pub fn static_checks(
 
                     let level = if stopped == "1" {
                         Level::Fail
-                    } else if is_stale {
+                    } else if is_stale || stopped != "0" {
                         Level::Warn
                     } else {
                         Level::Ok
@@ -249,7 +258,11 @@ pub fn static_checks(
                             "breadth B={:.2}%{} | 熔断={} {} | 连亏={}",
                             b * 100.0,
                             stale_note,
-                            if stopped == "1" { "开(停手)" } else { "关" },
+                            match stopped.as_str() {
+                                "1" => "开(停手)",
+                                "0" => "关",
+                                _ => "未知",
+                            },
                             reason,
                             losses
                         ),
@@ -279,8 +292,8 @@ pub fn static_checks(
                 let age = crate::heartbeat::parse_any_datetime(&ts)
                     .map(|d| (now - d).num_minutes())
                     .unwrap_or(i64::MAX);
-                let n_latest = completed_signal_count(&conn, &ts).unwrap_or(0);
-                let lvl = if age <= 75 && n_latest as usize >= symbols.len().max(1) {
+                let n_latest = completed_signal_count(&conn, &ts, symbols).unwrap_or(0);
+                let lvl = if (0..=75).contains(&age) && n_latest >= symbols.len().max(1) {
                     Level::Ok
                 } else {
                     Level::Warn
@@ -306,10 +319,9 @@ pub fn static_checks(
 }
 
 /// 日志扫描: 返回 (CRITICAL/Traceback/panic 数, 降级 WARN 数)。只读尾部最后 N 行。
-fn scan_log(path: &Path, tail_lines: usize) -> (usize, usize) {
-    let Ok(content) = std::fs::read_to_string(path) else {
-        return (0, 0);
-    };
+fn scan_log(path: &Path, tail_lines: usize) -> Option<(usize, usize)> {
+    let bytes = std::fs::read(path).ok()?;
+    let content = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = content.lines().rev().take(tail_lines).collect();
     let crit = lines
         .iter()
@@ -319,7 +331,7 @@ fn scan_log(path: &Path, tail_lines: usize) -> (usize, usize) {
         .iter()
         .filter(|l| l.contains("WARN") && l.contains("clearinghouseState"))
         .count();
-    (crit, degraded)
+    Some((crit, degraded))
 }
 
 /// 账户可达性检查 (需鉴权, 只读): 证明下单会话 + 持仓视图可用
@@ -617,6 +629,7 @@ mod tests {
 
     #[test]
     fn unavailable_observation_is_not_completed_signal_coverage() {
+        let pool = ["AMD".to_string(), "KORU".to_string(), "NBIS".to_string()];
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "CREATE TABLE signals (ts TEXT, symbol TEXT, direction TEXT);
@@ -626,13 +639,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            completed_signal_count(&conn, "2026-11-05 16:00:30").unwrap(),
+            completed_signal_count(&conn, "2026-11-05 16:00:30", &pool).unwrap(),
             1
         );
         conn.execute("UPDATE signals SET direction='LONG' WHERE symbol='AMD'", [])
             .unwrap();
         assert_eq!(
-            completed_signal_count(&conn, "2026-11-05 16:00:30").unwrap(),
+            completed_signal_count(&conn, "2026-11-05 16:00:30", &pool).unwrap(),
             2
         );
     }
@@ -662,6 +675,70 @@ mod tests {
         // 高价 + 0 位小数 → 目标名义下取整后为 0 张 → 必须报错而非发单
         let m = AssetMeta::new(0, 2, 10.0);
         assert!(plan_smoke("X", 1e6, &m).is_err());
+    }
+
+    #[test]
+    fn missing_evidence_is_never_green() {
+        let dir = tempfile_dir("preflight_unknown");
+        let trading = dir.join("trading_log.db");
+        let alpha = dir.join("alpha_os.db");
+        let conn = Connection::open(&trading).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE shadow_state(key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE signals(ts TEXT, symbol TEXT, direction TEXT);",
+        )
+        .unwrap();
+        let now = Utc::now();
+        let stamp = now.format("%Y-%m-%d %H:%M:%S").to_string();
+        conn.execute(
+            "INSERT INTO shadow_state VALUES('breadth_gate_state', ?1)",
+            [serde_json::json!({"asof": stamp, "b_now": 0.6}).to_string()],
+        )
+        .unwrap();
+        conn.execute("INSERT INTO signals VALUES(?1,'OTHER','FLAT')", [&stamp])
+            .unwrap();
+        let checks = static_checks(&dir, &trading, &alpha, &["ARM".to_string()], now);
+        let level = |name: &str| checks.iter().find(|c| c.name == name).unwrap().level;
+        assert_eq!(level("运行日志"), Level::Warn, "unreadable log");
+        assert_eq!(level("门禁/风控"), Level::Warn, "breaker key missing");
+        assert_eq!(
+            level("信号链路"),
+            Level::Warn,
+            "another symbol is not coverage"
+        );
+
+        conn.execute(
+            "INSERT INTO shadow_state VALUES('kill_switch_stopped','0')",
+            [],
+        )
+        .unwrap();
+        conn.execute("INSERT INTO signals VALUES(?1,'ARM','FLAT')", [&stamp])
+            .unwrap();
+        std::fs::create_dir_all(dir.join("logs")).unwrap();
+        std::fs::write(dir.join("logs/trading.log"), b"fine\n").unwrap();
+        let checks = static_checks(&dir, &trading, &alpha, &["ARM".to_string()], now);
+        let level = |name: &str| checks.iter().find(|c| c.name == name).unwrap().level;
+        assert_eq!(level("运行日志"), Level::Ok);
+        assert_eq!(level("门禁/风控"), Level::Ok);
+        assert_eq!(level("信号链路"), Level::Ok);
+        let future = now - chrono::Duration::hours(1);
+        let checks = static_checks(&dir, &trading, &alpha, &["ARM".to_string()], future);
+        let level = |name: &str| checks.iter().find(|c| c.name == name).unwrap().level;
+        assert_eq!(
+            level("信号链路"),
+            Level::Warn,
+            "a future signal is not fresh"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn tempfile_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "xnlh_{tag}_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
