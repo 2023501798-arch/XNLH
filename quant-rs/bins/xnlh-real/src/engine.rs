@@ -2439,6 +2439,12 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                             }
                         }
                         Err(e) => {
+                            // WS ticks arrive many times a second; every retry spends the address
+                            // action budget that resting stops also depend on.
+                            self.close_retry_after.insert(
+                                sym.to_string(),
+                                now + chrono::Duration::seconds(CLOSE_RETRY_SECS),
+                            );
                             let err_msg = e.to_string();
                             let err_lower = err_msg.to_lowercase();
                             let is_reduce_only = err_lower.contains("reduce-only")
@@ -2512,12 +2518,6 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                                 "[Exit] Failed to execute close order for {}: {}",
                                 sym,
                                 err_msg
-                            );
-                            // WS ticks arrive many times a second; every retry spends the address
-                            // action budget that resting stops also depend on.
-                            self.close_retry_after.insert(
-                                sym.to_string(),
-                                now + chrono::Duration::seconds(CLOSE_RETRY_SECS),
                             );
                             self.close_failed = true;
                             continue;

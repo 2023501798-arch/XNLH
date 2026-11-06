@@ -2191,7 +2191,8 @@ async fn test_exit_residual_query_and_close_429_retry_preserves_old_position() {
             .unwrap();
         assert_eq!(count, 0);
         assert!(e.orders_query_unknown);
-        e.evaluate_exits_and_risk(now + chrono::Duration::seconds(1), true)
+        // A failed close waits out its retry window.
+        e.evaluate_exits_and_risk(now + chrono::Duration::seconds(2), true)
             .await
             .unwrap();
         assert!(b.get_positions().await.unwrap().is_empty());
