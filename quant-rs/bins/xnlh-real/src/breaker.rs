@@ -52,6 +52,14 @@ pub struct BreakerMonitor {
     pub last_persist_attempt: Option<DateTime<Utc>>,
 }
 
+const DRAWDOWN_REASON: &str = "Max drawdown exceeded";
+
+/// A 10% drawdown is a review checkpoint: the model or strategy may have stopped working. It stays
+/// until a person resumes it with a reason, instead of re-tripping every cooldown.
+fn is_review_checkpoint(reason: &str) -> bool {
+    reason.starts_with(DRAWDOWN_REASON)
+}
+
 /// 连续多少个「可信的」非正权益周期才允许执行 FRESH-START 时代重置。
 ///
 /// 真实清仓 (账户清零 → 重入金) 是持久状态, 连续周期必然满足; 瞬时取数异常
@@ -407,7 +415,7 @@ impl BreakerMonitor {
         self.retry_pending_persist(conn);
         // Commands are independent of mirror keys, so persistence retries cannot erase them.
         // A deferred untrip must never wash out an unpersisted internal trip.
-        match self.consume_control_request(conn, now) {
+        match self.consume_control_request(conn, now, current_equity, equity_trusted) {
             Ok(true) => {}
             Ok(false) => return Ok(false),
             Err(e) => {
@@ -498,7 +506,7 @@ impl BreakerMonitor {
             ref reason,
         } = self.state
         {
-            if now - stopped_at > Duration::hours(COOLDOWN_HOURS) {
+            if !is_review_checkpoint(reason) && now - stopped_at > Duration::hours(COOLDOWN_HOURS) {
                 ts_println!(
                     "[Breaker] Cooldown expired (was tripped for: {}). Resetting to Normal.",
                     reason
@@ -545,7 +553,8 @@ impl BreakerMonitor {
         let dd = (self.peak_equity - current_equity) / self.peak_equity;
         if dd >= MAX_DRAWDOWN_LIMIT {
             let reason = format!(
-                "Max drawdown exceeded ({:.2}% >= {:.2}%)",
+                "{} ({:.2}% >= {:.2}%)",
+                DRAWDOWN_REASON,
                 dd * 100.0,
                 MAX_DRAWDOWN_LIMIT * 100.0
             );
@@ -616,13 +625,25 @@ impl BreakerMonitor {
         }
 
         // P0 修复 (静默停摆): 熔断必须推送 Telegram — 收不到这条消息本身就是告警
-        if let Some(alert) = self.alert.clone() {
-            let msg = format!(
-                "🛑 <b>风控熔断触发</b>\n原因: {}\n处置: 停止开新仓（存量持仓照常按规则出场）\n时间: {} UTC\n冷却 {}h 后自动恢复",
+        let msg = if is_review_checkpoint(&reason) {
+            format!(
+                "🛑 <b>回撤到复盘节点</b>\n原因: {}\n已停止开新仓，已有持仓照常出场。不会自动恢复。\n回撤偏大，请复盘模型现状和策略是否失效。\n确认后运行: xnlh-ctl resume-review --reason \"原因\" --confirm，回撤基准会重设为当时权益。\n时间: {} UTC",
+                reason,
+                now.format("%Y-%m-%d %H:%M:%S")
+            )
+        } else {
+            format!(
+                "🛑 <b>风控熔断触发</b>\n原因: {}\n处置: 停止开新仓（存量持仓照常按规则出场）\n时间: {} UTC\n冷却: {} 小时后自动恢复",
                 reason,
                 now.format("%Y-%m-%d %H:%M:%S"),
                 COOLDOWN_HOURS
-            );
+            )
+        };
+        self.spawn_alert(msg);
+    }
+
+    fn spawn_alert(&self, msg: String) {
+        if let Some(alert) = self.alert.clone() {
             if tokio::runtime::Handle::try_current().is_ok() {
                 tokio::spawn(async move {
                     alert.send(&msg).await;
@@ -705,10 +726,15 @@ impl BreakerMonitor {
 
     /// 把当前熔断/风控基准写进 shadow_state (单事务)。`retry_pending_persist` 用。
     fn persist_breaker_state(&self, conn: &Connection) -> Result<()> {
-        self.persist_state_and_ack(conn, None)
+        self.persist_state_and_ack(conn, None, None)
     }
 
-    fn persist_state_and_ack(&self, conn: &Connection, ack: Option<&str>) -> Result<()> {
+    fn persist_state_and_ack(
+        &self,
+        conn: &Connection,
+        ack: Option<&str>,
+        review_resume: Option<&str>,
+    ) -> Result<()> {
         anyhow::ensure!(
             self.recovery_error.is_none() && !self.execution_journal_pending,
             "risk state recovery/execution journal incomplete"
@@ -767,12 +793,32 @@ impl BreakerMonitor {
         if let Some(id) = ack {
             tx.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('breaker_control_ack', ?)", [id])?;
         }
+        if let Some(record) = review_resume {
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('review_resume_last', ?)",
+                [record],
+            )?;
+            crate::db::insert_event(
+                &tx,
+                &Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+                "review_resume",
+                None,
+                None,
+                Some(record),
+            )?;
+        }
         tx.commit()?;
         Ok(())
     }
 
     /// An acknowledgement means the command was adopted, never that risk/gate permits entry.
-    fn consume_control_request(&mut self, conn: &Connection, now: DateTime<Utc>) -> Result<bool> {
+    fn consume_control_request(
+        &mut self,
+        conn: &Connection,
+        now: DateTime<Utc>,
+        current_equity: f64,
+        equity_trusted: bool,
+    ) -> Result<bool> {
         #[derive(Deserialize)]
         struct Request {
             id: String,
@@ -801,7 +847,52 @@ impl BreakerMonitor {
         if ack.as_deref() == Some(&request.id) {
             return Ok(true);
         }
+        let latched = matches!(&self.state, BreakerState::Tripped { reason, .. } if is_review_checkpoint(reason));
+        let mut review_resume = None;
         match request.action.as_str() {
+            "resume_review" => {
+                anyhow::ensure!(
+                    !request.reason.trim().is_empty(),
+                    "review resume needs a reason"
+                );
+                if self.pending_persist
+                    || !equity_trusted
+                    || !current_equity.is_finite()
+                    || current_equity <= 0.0
+                {
+                    ts_eprintln!(
+                        "[Breaker] review resume {} deferred: needs trusted equity and persisted state",
+                        request.id
+                    );
+                    return Ok(false);
+                }
+                if latched {
+                    review_resume = Some(
+                        serde_json::json!({
+                            "old_peak": self.peak_equity,
+                            "new_baseline": current_equity,
+                            "at": now.to_rfc3339(),
+                            "reason": request.reason,
+                            "request": request.id,
+                        })
+                        .to_string(),
+                    );
+                    self.peak_equity = current_equity;
+                    self.state = BreakerState::Normal;
+                } else {
+                    ts_eprintln!(
+                        "[Breaker] review resume {} ignored: no review checkpoint active",
+                        request.id
+                    );
+                }
+            }
+            "untrip" if latched => {
+                ts_eprintln!(
+                    "[Breaker] untrip {} ignored: a drawdown review checkpoint needs resume-review with a reason",
+                    request.id
+                );
+                self.spawn_alert("⚠️ untrip 不会解除回撤复盘节点。请用 xnlh-ctl resume-review --reason \"原因\" --confirm。".to_string());
+            }
             "trip" => {
                 self.state = BreakerState::Tripped {
                     reason: format!("manual ops trip: {}", request.reason),
@@ -821,10 +912,15 @@ impl BreakerMonitor {
             action => anyhow::bail!("invalid breaker control action: {}", action),
         }
         // Persist mirror state and acknowledgement atomically. Retry errors remain fail-closed.
-        if let Err(e) = self.persist_state_and_ack(conn, Some(&request.id)) {
+        if let Err(e) =
+            self.persist_state_and_ack(conn, Some(&request.id), review_resume.as_deref())
+        {
             self.pending_persist = true;
             self.alert_persist_failure("control acknowledgement", &e);
             return Ok(false);
+        }
+        if let Some(record) = review_resume {
+            self.spawn_alert(format!("✅ <b>已从回撤复盘节点恢复</b>\n{record}"));
         }
         ts_println!(
             "[Breaker] adopted control request {} ({})",
@@ -1627,6 +1723,174 @@ mod tests {
             .parse()
             .unwrap();
         assert_eq!(saved, 0);
+    }
+
+    fn resume_request(conn: &Connection, id: &str, reason: &str) {
+        conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('breaker_control_request', ?1)",
+            [serde_json::json!({"id": id, "action": "resume_review", "reason": reason}).to_string()],
+        )
+        .unwrap();
+    }
+
+    fn with_event_log(conn: &Connection) {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS event_log (timestamp TEXT, event_type TEXT, trade_id TEXT, symbol TEXT, data TEXT);",
+        )
+        .unwrap();
+    }
+
+    fn drawdown_tripped(conn: &Connection) -> BreakerMonitor {
+        let mut m = BreakerMonitor::load_or_init(conn, 1000.0, true, None).unwrap();
+        let now = Utc::now();
+        assert!(!m.check_and_update(conn, 890.0, now, true).unwrap());
+        assert!(
+            matches!(&m.state, BreakerState::Tripped { reason, .. } if is_review_checkpoint(reason))
+        );
+        m
+    }
+
+    #[test]
+    fn drawdown_checkpoint_never_clears_by_time_and_does_not_retrip() {
+        let conn = mkconn();
+        let mut m = drawdown_tripped(&conn);
+        let before = m.state.clone();
+        let later = Utc::now() + Duration::hours(COOLDOWN_HOURS * 10);
+        assert!(!m.check_and_update(&conn, 890.0, later, true).unwrap());
+        assert_eq!(
+            m.state, before,
+            "same trip, no new alert and no new stop time"
+        );
+        assert!(
+            !m.check_and_update(&conn, 1200.0, later, true).unwrap(),
+            "recovery alone does not resume"
+        );
+        let mut restarted = BreakerMonitor::load_or_init(&conn, 890.0, true, None).unwrap();
+        assert!(
+            !restarted
+                .check_and_update(&conn, 890.0, later, true)
+                .unwrap(),
+            "survives restart"
+        );
+    }
+
+    #[test]
+    fn other_breakers_still_cool_down() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        m.trip(
+            &conn,
+            "Daily loss limit exceeded (6.00% >= 5.00%)".into(),
+            Utc::now() - Duration::hours(COOLDOWN_HOURS + 1),
+        );
+        assert!(m.check_and_update(&conn, 1000.0, Utc::now(), true).unwrap());
+    }
+
+    #[test]
+    fn review_resume_resets_baseline_and_records_it() {
+        let conn = mkconn();
+        with_event_log(&conn);
+        let mut m = drawdown_tripped(&conn);
+        // A later day, so the daily loss limit is not what this test sees.
+        m.day_start_equity = 890.0;
+        resume_request(&conn, "r1", "复盘完成，模型正常");
+        assert!(
+            m.check_and_update(&conn, 890.0, Utc::now(), true).unwrap(),
+            "entries allowed again"
+        );
+        assert_eq!(m.state, BreakerState::Normal);
+        assert_eq!(m.peak_equity, 890.0);
+        let saved: String = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='review_resume_last'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let record: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(record["old_peak"], 1000.0);
+        assert_eq!(record["new_baseline"], 890.0);
+        assert_eq!(record["reason"], "复盘完成，模型正常");
+        assert!(record["at"].is_string());
+        let events: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM event_log WHERE event_type='review_resume'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(events, 1);
+        let ack: String = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='breaker_control_ack'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ack, "r1");
+        let peak: String = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='peak_equity'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(peak.parse::<f64>().unwrap(), 890.0);
+        // The next 10% is measured from the new baseline.
+        assert!(!m.check_and_update(&conn, 800.0, Utc::now(), true).unwrap());
+        assert!(
+            matches!(&m.state, BreakerState::Tripped { reason, .. } if is_review_checkpoint(reason))
+        );
+    }
+
+    #[test]
+    fn review_resume_waits_for_trusted_equity_and_needs_a_reason() {
+        let conn = mkconn();
+        with_event_log(&conn);
+        let mut m = drawdown_tripped(&conn);
+        resume_request(&conn, "r1", "ok");
+        assert!(!m.check_and_update(&conn, 500.0, Utc::now(), false).unwrap());
+        assert_eq!(
+            m.peak_equity, 1000.0,
+            "untrusted equity never becomes a baseline"
+        );
+        assert!(matches!(m.state, BreakerState::Tripped { .. }));
+        resume_request(&conn, "r2", "   ");
+        assert!(!m.check_and_update(&conn, 890.0, Utc::now(), true).unwrap());
+        assert_eq!(m.peak_equity, 1000.0);
+        assert!(matches!(m.state, BreakerState::Tripped { .. }));
+    }
+
+    #[test]
+    fn review_resume_without_a_checkpoint_changes_nothing() {
+        let conn = mkconn();
+        with_event_log(&conn);
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        resume_request(&conn, "r1", "misuse");
+        assert!(m.check_and_update(&conn, 960.0, Utc::now(), true).unwrap());
+        assert_eq!(m.peak_equity, 1000.0, "must not wipe a live drawdown");
+        let other: Option<String> = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='review_resume_last'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap();
+        assert!(other.is_none());
+    }
+
+    #[test]
+    fn untrip_does_not_clear_the_review_checkpoint() {
+        let conn = mkconn();
+        let mut m = drawdown_tripped(&conn);
+        conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('breaker_control_request', ?1)",
+            [serde_json::json!({"id": "u1", "action": "untrip", "reason": ""}).to_string()],
+        )
+        .unwrap();
+        assert!(!m.check_and_update(&conn, 1000.0, Utc::now(), true).unwrap());
+        assert!(matches!(m.state, BreakerState::Tripped { .. }));
     }
 
     #[test]

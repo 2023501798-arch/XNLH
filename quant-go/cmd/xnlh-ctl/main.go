@@ -105,6 +105,8 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		return runTripCmd(subArgs, cfg, printer)
 	case "untrip":
 		return runUntripCmd(subArgs, cfg, printer)
+	case "resume-review":
+		return runResumeReviewCmd(subArgs, cfg, printer)
 	case "status":
 		return runStatusCmd(subArgs, cfg, printer)
 	case "diff":
@@ -239,6 +241,7 @@ func printUsage(w io.Writer) {
   halt                远程拉停云端实盘撮合引擎 (带 --confirm 护栏)
   trip                零私钥注入断路器硬熔断 (带 --confirm 护栏)
   untrip              复位云端断路器状态 (带 --confirm 护栏)
+  resume-review       从 10% 回撤复盘节点恢复 (--reason 必填，带 --confirm 护栏)
   status              查看云端服务/日志（不查询生产财务）
     --snapshot <PATH> 只核查指定本地副本，不发起 SSH
   diff                本地数据库 vs 指定本地副本的状态差分
@@ -633,6 +636,25 @@ func runUntripCmd(args []string, cfg *config.Config, p *output.Printer) int {
 	if err != nil {
 		p.PrintError("复位执行异常: %v", err)
 		return exitCode
+	}
+	return exitCode
+}
+
+func runResumeReviewCmd(args []string, cfg *config.Config, p *output.Printer) int {
+	fs := flag.NewFlagSet("resume-review", flag.ContinueOnError)
+	fs.SetOutput(p.Stderr())
+	confirm := fs.Bool("confirm", false, "二次确认从回撤复盘节点恢复")
+	reason := fs.String("reason", "", "复盘结论，写入账本")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	exitCode, err := ops.RunControl(cfg, ops.ControlOptions{
+		Action:  ops.ActionResumeReview,
+		Confirm: *confirm,
+		Reason:  *reason,
+	})
+	if err != nil {
+		p.PrintError("恢复执行异常: %v", err)
 	}
 	return exitCode
 }

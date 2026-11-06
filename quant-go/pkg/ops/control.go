@@ -14,10 +14,11 @@ import (
 type ControlAction string
 
 const (
-	ActionHalt   ControlAction = "halt"
-	ActionTrip   ControlAction = "trip"
-	ActionUntrip ControlAction = "untrip"
-	ActionStatus ControlAction = "status"
+	ActionHalt         ControlAction = "halt"
+	ActionTrip         ControlAction = "trip"
+	ActionUntrip       ControlAction = "untrip"
+	ActionResumeReview ControlAction = "resume_review"
+	ActionStatus       ControlAction = "status"
 )
 
 // ControlOptions 包含拉停与熔断参数
@@ -76,6 +77,9 @@ func submitBreakerRequest(runner controlRunner, action, reason string) (int, err
 
 // RunControl 执行拉停与断路器应急控制
 func RunControl(cfg *config.Config, opts ControlOptions) (int, error) {
+	if opts.Action == ActionResumeReview && strings.TrimSpace(opts.Reason) == "" {
+		return 2, fmt.Errorf("resume-review 需要 --reason：写明复盘结论")
+	}
 	// 1. 护栏检查：非状态查询且未传二次确认时，本地直接拦截返回 1
 	if !opts.Status && opts.Action != ActionStatus && !opts.Confirm {
 		printControlConfirmationWarning(opts)
@@ -104,6 +108,8 @@ func RunControl(cfg *config.Config, opts ControlOptions) (int, error) {
 		return executeTrip(runner, opts.Reason)
 	case ActionUntrip:
 		return executeUntrip(runner)
+	case ActionResumeReview:
+		return submitBreakerRequest(runner, "resume_review", opts.Reason)
 	default:
 		return 1, fmt.Errorf("未知控制动作: %s", opts.Action)
 	}
@@ -130,6 +136,12 @@ func printControlConfirmationWarning(opts ControlOptions) {
 		fmt.Println("  ⚠ 警告: 即将向云端生产数据库写入 untrip 控制请求（需引擎确认采纳）！")
 		fmt.Println("  - 实盘引擎采纳请求后会重新检查风控和Gate，不保证恢复开仓；")
 		fmt.Println("  - 请确认黑天鹅或引发连续亏损的异常行情已完全排除。")
+		fmt.Println("  - 回撤复盘节点不会被 untrip 解除，请用 resume-review。")
+		fmt.Println("  - 执行请携带: --confirm")
+	case ActionResumeReview:
+		fmt.Println("  ⚠ 警告: 即将从 10% 回撤复盘节点恢复！")
+		fmt.Println("  - 回撤基准会重设为引擎采纳时的权益，旧峰值和原因会记录在账本；")
+		fmt.Printf("  - 复盘结论: %s\n", opts.Reason)
 		fmt.Println("  - 执行请携带: --confirm")
 	}
 	fmt.Println("======================================================================")

@@ -103,3 +103,20 @@ func TestControlRequestAdoptionIsNotAssumed(t *testing.T) {
 		t.Fatal("write failure must be an error")
 	}
 }
+
+func TestResumeReviewNeedsReasonBeforeAnythingElse(t *testing.T) {
+	code, err := RunControl(&config.Config{}, ControlOptions{Action: ActionResumeReview, Confirm: true, Reason: "   "})
+	if code != 2 || err == nil {
+		t.Fatalf("empty reason must be refused locally, got code=%d err=%v", code, err)
+	}
+	if code, err := RunControl(&config.Config{}, ControlOptions{Action: ActionResumeReview, Reason: "复盘完成"}); code != 1 || err != nil {
+		t.Fatalf("without --confirm nothing is sent, got code=%d err=%v", code, err)
+	}
+}
+
+func TestResumeReviewRequestCarriesTheReason(t *testing.T) {
+	sql, id := buildBreakerRequestSQL("resume_review", "复盘 ok's", time.Now())
+	if !strings.Contains(sql, "resume_review") || !strings.Contains(sql, "复盘 ok''s") || !strings.HasSuffix(id, "resume_review") {
+		t.Fatalf("unexpected request: %s", sql)
+	}
+}
