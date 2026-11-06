@@ -254,8 +254,7 @@ impl ReductionCursor {
                     && ids.insert(fill_identity(f))
                     && f.side == side
                     && f.dir == dir
-                    && f.time_ms >= self.anchor.entry_time.timestamp_millis()
-                    && f.time_ms <= self.anchor.detected_at.timestamp_millis(),
+                    && self.anchor.observed_lifecycle_contains(f.time_ms),
                 "invalid consumed reduction execution"
             );
         }
@@ -348,11 +347,10 @@ fn unbooked_reduction_fills(
 ) -> Result<Vec<hl_client::HlFill>> {
     let p = &c.anchor;
     let mut unique: HashMap<String, hl_client::HlFill> = HashMap::new();
-    for f in fills.iter().filter(|f| {
-        f.symbol == p.symbol
-            && f.time_ms >= p.entry_time.timestamp_millis()
-            && f.time_ms <= p.detected_at.timestamp_millis()
-    }) {
+    for f in fills
+        .iter()
+        .filter(|f| f.symbol == p.symbol && p.observed_lifecycle_contains(f.time_ms))
+    {
         valid_execution(f)?;
         let key = fill_identity(f);
         if let Some(old) = unique.insert(key, f.clone()) {
@@ -403,8 +401,7 @@ fn unbooked_reduction_fills(
         external_quantity_matches(oq, p.quantity.as_f64())
             && last_open < first_close
             && notional.is_finite()
-            && (notional / oq - p.entry_price.as_f64()).abs()
-                <= 1e-6_f64.max(p.entry_price.as_f64() * 1e-6),
+            && execution_price_matches(notional / oq, p.entry_price.as_f64()),
         "reduction opening execution conflict/incomplete"
     );
     let expected_closed = p.quantity.as_f64() - c.remaining;
@@ -420,7 +417,7 @@ fn unbooked_reduction_fills(
         anyhow::ensure!(
             external_quantity_matches(q, i.quantity)
                 && n.is_finite()
-                && (n / q - i.price).abs() <= 1e-6_f64.max(i.price * 1e-6),
+                && execution_price_matches(n / q, i.price),
             "internal fill conflicts with booked execution"
         );
     }
@@ -535,6 +532,8 @@ fn commit_external_risk(
     Ok((inserted, next_losses))
 }
 
+const DETECTION_GRACE_MS: i64 = 60_000;
+
 /// Durable evidence cursor, not an order intent. All times are UTC.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct PendingExternalClose {
@@ -553,6 +552,13 @@ struct PendingExternalClose {
 impl PendingExternalClose {
     fn key(&self) -> String {
         format!("external_close_pending_{}", self.symbol.as_str())
+    }
+    /// detected_at is the cycle's start time, taken before positions are fetched, so a fill can
+    /// legitimately carry a later timestamp. Entries stay paused for this symbol while evidence is
+    /// pending, so no new owned lifecycle can begin inside the grace period.
+    fn observed_lifecycle_contains(&self, time_ms: i64) -> bool {
+        time_ms >= self.entry_time.timestamp_millis()
+            && time_ms <= self.detected_at.timestamp_millis() + DETECTION_GRACE_MS
     }
     fn validate(&self) -> Result<()> {
         anyhow::ensure!(!self.symbol.as_str().is_empty(), "empty external symbol");
@@ -672,6 +678,10 @@ fn save_pending_external(conn: &Connection, p: &PendingExternalClose) -> Result<
     p.validate()?;
     set_shadow_str(conn, &p.key(), &serde_json::to_string(p)?)
 }
+/// Tracked prices are rounded averages, so exact fills can differ by up to about 1e-5 of the price.
+fn execution_price_matches(actual: f64, tracked: f64) -> bool {
+    (actual - tracked).abs() <= 1e-6_f64.max(tracked.abs() * 1e-5)
+}
 fn external_quantity_matches(actual: f64, expected: f64) -> bool {
     actual.is_finite()
         && expected.is_finite()
@@ -694,9 +704,9 @@ fn validate_external_summary(
         .last_fill_time_ms
         .ok_or_else(|| anyhow::anyhow!("external fill lacks last time"))?;
     anyhow::ensure!(
-        first >= p.entry_time.timestamp_millis()
-            && last >= first
-            && last <= p.detected_at.timestamp_millis(),
+        last >= first
+            && p.observed_lifecycle_contains(first)
+            && p.observed_lifecycle_contains(last),
         "external fill time outside observed lifecycle"
     );
     Ok(ConfirmedExternalFill {
@@ -715,11 +725,10 @@ fn external_fill_cycle(
     fills: &[hl_client::HlFill],
 ) -> Result<ConfirmedExternalFill> {
     let mut unique: HashMap<String, hl_client::HlFill> = HashMap::new();
-    for f in fills.iter().filter(|f| {
-        f.symbol == p.symbol
-            && f.time_ms >= p.entry_time.timestamp_millis()
-            && f.time_ms <= p.detected_at.timestamp_millis()
-    }) {
+    for f in fills
+        .iter()
+        .filter(|f| f.symbol == p.symbol && p.observed_lifecycle_contains(f.time_ms))
+    {
         anyhow::ensure!(
             f.px.is_finite()
                 && f.px > 0.0
@@ -778,7 +787,7 @@ fn external_fill_cycle(
         "interleaved/ambiguous position lifecycle"
     );
     anyhow::ensure!(
-        (on / oq - p.entry_price.as_f64()).abs() <= 1e-6_f64.max(p.entry_price.as_f64() * 1e-6),
+        execution_price_matches(on / oq, p.entry_price.as_f64()),
         "entry execution price conflicts with tracked position"
     );
     Ok(ConfirmedExternalFill {
@@ -5302,8 +5311,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             || current.is_some_and(|p| {
                 p.size.signum() != f64::from(c.anchor.direction)
                     || p.entry_price.is_none_or(|px| {
-                        (px.as_f64() - c.anchor.entry_price.as_f64()).abs()
-                            > 1e-6_f64.max(px.as_f64() * 1e-6)
+                        !execution_price_matches(px.as_f64(), c.anchor.entry_price.as_f64())
                     })
             })
         {

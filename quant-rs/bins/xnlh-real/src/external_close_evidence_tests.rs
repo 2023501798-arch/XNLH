@@ -1667,6 +1667,81 @@ async fn test_live_stop_wire_recovery_three_losses_and_restart() {
     std::fs::remove_file(path).unwrap();
 }
 
+fn ef_filled_stop(cloid: &str, side: f64) -> serde_json::Value {
+    json!({"status":"order","order":{"status":"filled","order":{
+        "coin":"ETH","side":if side>0.0 {"A"} else {"B"},"reduceOnly":true,"cloid":cloid,
+        "oid":701,"limitPx":"97.0","origSz":"1.0","sz":"0.0"}}})
+}
+
+// 2026-11-06 KORU: the stop filled 53ms after the cycle timestamp stored as detected_at,
+// which made a proven close permanently unbookable.
+#[tokio::test]
+async fn test_stop_fill_just_after_detection_books() {
+    for (delay_ms, booked) in [(53_i64, true), (60_000, true), (60_001, false)] {
+        let (mut e, b, path, now) = ef_engine(Some(97.0), 1.0).await;
+        let cloid = ClientOrderId::from_raw(701).to_hex();
+        b.raw_orders.lock().unwrap().insert(cloid.clone(), ef_filled_stop(&cloid, 1.0));
+        let mut close = ef_fill(now, false, 1.0, 97.0, 1.0, 2);
+        close.time_ms = now.timestamp_millis() + delay_ms;
+        close.oid = 701;
+        close.cloid = Some(cloid.clone());
+        *b.history.lock().unwrap() = Ok(vec![ef_fill(now, true, 1.0, 100.0, 1.0, 1), close]);
+        e.reconcile_external_closes(&[], now).await.unwrap();
+        // Booking happens on a later cycle, after the evidence read returns.
+        e.reconcile_external_closes(&[], now + chrono::Duration::seconds(70))
+            .await
+            .unwrap();
+        assert_eq!(!pending_external_exists(&e.conn).unwrap(), booked, "delay {delay_ms}");
+        assert_eq!(
+            e.conn.query_row("SELECT COUNT(*) FROM trades", [], |r| r.get::<_, i64>(0)).unwrap(),
+            i64::from(booked),
+            "delay {delay_ms}"
+        );
+        assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+        drop(e);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn test_fallback_fill_just_after_detection_books() {
+    for (delay_ms, booked) in [(53_i64, true), (60_001, false)] {
+        let (mut e, b, path, now) = ef_engine(None, 1.0).await;
+        let mut close = ef_fill(now, false, 1.0, 97.0, 1.0, 2);
+        close.time_ms = now.timestamp_millis() + delay_ms;
+        *b.history.lock().unwrap() = Ok(vec![ef_fill(now, true, 1.0, 100.0, 1.0, 1), close]);
+        e.reconcile_external_closes(&[], now).await.unwrap();
+        // Booking happens on a later cycle, after the evidence read returns.
+        e.reconcile_external_closes(&[], now + chrono::Duration::seconds(70))
+            .await
+            .unwrap();
+        assert_eq!(!pending_external_exists(&e.conn).unwrap(), booked, "delay {delay_ms}");
+        drop(e);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+// 2026-11-05 AMD: three opening fills average 411.13364; the tracked price is the
+// exchange's rounded 411.133, outside a one-part-per-million tolerance.
+#[tokio::test]
+async fn test_fallback_accepts_rounded_entry_price_only() {
+    for (tracked, booked) in [(411.133, true), (411.0, false)] {
+        let (mut e, b, path, now) = ef_engine(None, 1.0).await;
+        set_shadow_float(&e.conn, &k_entry_px("ETH"), tracked).unwrap();
+        let open = |px, qty, tid| ef_fill(now, true, 1.0, px, qty, tid);
+        *b.history.lock().unwrap() = Ok(vec![
+            open(411.15, 0.64, 1),
+            open(411.11, 0.32, 2),
+            open(411.06, 0.04, 3),
+            ef_fill(now, false, 1.0, 400.0, 1.0, 4),
+        ]);
+        e.reconcile_external_closes(&[], now).await.unwrap();
+        assert_eq!(!pending_external_exists(&e.conn).unwrap(), booked, "tracked {tracked}");
+        drop(e);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
 #[tokio::test]
 async fn test_rejected_owned_stop_books_close_from_fills() {
     // 2026-11-05 NBIS: the owned stop reported reduceOnlyRejected after the position closed.
