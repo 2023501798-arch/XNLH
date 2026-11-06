@@ -55,6 +55,11 @@ func BuildUntripSQL() string {
 
 type controlRunner interface{ RunSSH(string) (string, error) }
 
+var (
+	ackPollAttempts = 10
+	ackPollGap      = 5 * time.Second
+)
+
 func submitBreakerRequest(runner controlRunner, action, reason string) (int, error) {
 	sql, id := buildBreakerRequestSQL(action, reason, time.Now())
 	b64 := base64.StdEncoding.EncodeToString([]byte(sql))
@@ -63,11 +68,19 @@ func submitBreakerRequest(runner controlRunner, action, reason string) (int, err
 		return 1, fmt.Errorf("write breaker %s request: %w", action, err)
 	}
 	fmt.Printf("  [WRITTEN] 控制请求已写入: %s\n", id)
-	ack, err := runner.RunSSH("sqlite3 /opt/xnlh/data/trading_log.db \"SELECT value FROM shadow_state WHERE key='breaker_control_ack';\"")
-	if err != nil {
-		return 2, fmt.Errorf("request written, adoption unconfirmed: %w", err)
+	// The engine adopts requests on its 30s equity cycle, so the first read is normally too early.
+	adopted := false
+	for attempt := 0; attempt < ackPollAttempts && !adopted; attempt++ {
+		if attempt > 0 {
+			time.Sleep(ackPollGap)
+		}
+		ack, err := runner.RunSSH("sqlite3 /opt/xnlh/data/trading_log.db \"SELECT value FROM shadow_state WHERE key='breaker_control_ack';\"")
+		if err != nil {
+			return 2, fmt.Errorf("request written, adoption unconfirmed: %w", err)
+		}
+		adopted = strings.TrimSpace(ack) == id
 	}
-	if strings.TrimSpace(ack) != id {
+	if !adopted {
 		fmt.Println("  [PENDING] 引擎尚未确认采纳；未确认停止或恢复，需核查引擎日志/确认键。")
 		return 2, nil
 	}
@@ -152,14 +165,18 @@ func queryControlStatus(runner sshCommandRunner, opts CheckOptions) (int, error)
 	return runRemoteCheckWithRunner(&config.Config{}, opts, runner, time.Time{})
 }
 
-func executeHalt(runner *SSHRunner) (int, error) {
+func executeHalt(runner controlRunner) (int, error) {
 	fmt.Println("[halt] 正在执行云端实盘引擎安全拉停...")
-	remoteCmd := "sudo systemctl stop xnlh-real.service && systemctl is-active xnlh-real.service || true"
-	out, err := runner.RunSSH(remoteCmd)
+	// A failed stop must still reach is-active, so the printed state is the real one.
+	out, err := runner.RunSSH("sudo systemctl stop xnlh-real.service; systemctl is-active xnlh-real.service || true")
 	if err != nil {
 		return 1, fmt.Errorf("停止实盘服务失败: %w", err)
 	}
-	fmt.Printf("  [OK] 命令执行完毕，当前状态: %s\n", strings.TrimSpace(out))
+	state := strings.TrimSpace(out)
+	if state != "inactive" && state != "failed" {
+		return 1, fmt.Errorf("停止实盘服务后状态仍为 %q，引擎可能还在运行", state)
+	}
+	fmt.Printf("  [OK] 已停止，当前状态: %s\n", state)
 	return 0, nil
 }
 

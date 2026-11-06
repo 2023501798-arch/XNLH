@@ -415,6 +415,16 @@ pub(crate) fn build_dex_scan_list<'a>(
     dex_list
 }
 
+fn agent_valid_until_ms(agents: &serde_json::Value, address: &str) -> Option<i64> {
+    agents.as_array()?.iter().find_map(|agent| {
+        agent["address"]
+            .as_str()
+            .is_some_and(|a| a.eq_ignore_ascii_case(address))
+            .then(|| agent["validUntil"].as_i64())
+            .flatten()
+    })
+}
+
 /// The one named DEX whose assets the exchange client can trade.
 const TRADING_DEX: &str = "xyz";
 const OPTIONAL_DEX_TIMEOUT_SECS: u64 = 1;
@@ -1082,6 +1092,25 @@ impl HlClient {
         *self.positions_degraded.lock().unwrap() = degraded;
 
         Ok(positions)
+    }
+
+    /// When the exchange says this agent wallet stops working, if it lists the wallet at all.
+    pub async fn agent_wallet_valid_until_ms(&self) -> Result<Option<i64>> {
+        use ethers_signers::Signer;
+        let wallet: ethers_signers::LocalWallet = self
+            .config
+            .agent_private_key
+            .parse()
+            .map_err(|e| anyhow!("Failed to parse agent private key: {}", e))?;
+        let payload = serde_json::json!({
+            "type": "extraAgents",
+            "user": self.config.master_address,
+        });
+        let agents: serde_json::Value = self.post_with_retry(&payload).await?.json().await?;
+        Ok(agent_valid_until_ms(
+            &agents,
+            &format!("{:#x}", wallet.address()),
+        ))
     }
 
     /// Export only public query identity + cooldown; never clone the wallet/config private key.
@@ -4819,6 +4848,22 @@ mod tests {
             assert!(client.positions_degraded(), "{down} must degrade");
             handle.abort();
         }
+    }
+
+    #[test]
+    fn agent_expiry_is_read_for_this_wallet_only() {
+        let agents = serde_json::json!([
+            {"name": "old", "address": "0xAAA", "validUntil": 1},
+            {"name": "new xnlh", "address": "0xBbB", "validUntil": 1805000000000i64},
+            {"name": "broken", "address": "0xCCC"},
+        ]);
+        assert_eq!(agent_valid_until_ms(&agents, "0xbbb"), Some(1805000000000));
+        assert_eq!(agent_valid_until_ms(&agents, "0xddd"), None);
+        assert_eq!(agent_valid_until_ms(&agents, "0xccc"), None);
+        assert_eq!(
+            agent_valid_until_ms(&serde_json::json!({"error": 1}), "0xbbb"),
+            None
+        );
     }
 
     #[test]

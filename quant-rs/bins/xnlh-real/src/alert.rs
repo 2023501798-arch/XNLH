@@ -1,6 +1,11 @@
 use crate::tslog::{ts_eprintln, ts_println};
 use std::env;
 
+/// The request URL holds the bot token, so an error must lose its URL before it is logged.
+fn send_error_text(error: reqwest::Error) -> String {
+    error.without_url().to_string()
+}
+
 #[derive(Clone)]
 pub struct TelegramAlert {
     bot_token: String,
@@ -59,10 +64,13 @@ impl TelegramAlert {
                         ts_println!("[Alert] Telegram 已降级纯文本重发成功");
                     }
                     Ok(r) => ts_eprintln!("[Alert] Telegram 纯文本重发失败: {}", r.status()),
-                    Err(e) => ts_eprintln!("[Alert] Telegram 纯文本重发异常: {}", e),
+                    Err(e) => {
+                        ts_eprintln!("[Alert] Telegram 纯文本重发异常: {}", send_error_text(e))
+                    }
                 }
             }
-            Err(e) => ts_eprintln!("[Alert] Telegram send failed: {}", e),
+            // The URL holds the bot token, so it must never reach a log.
+            Err(e) => ts_eprintln!("[Alert] Telegram send failed: {}", send_error_text(e)),
         }
     }
 }
@@ -70,6 +78,20 @@ impl TelegramAlert {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn logged_send_errors_do_not_carry_the_token() {
+        let error = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .post("http://127.0.0.1:1/botSECRET123/sendMessage")
+            .send()
+            .await
+            .unwrap_err();
+        assert!(format!("{error}").contains("SECRET123"), "this is the leak");
+        assert!(!send_error_text(error).contains("SECRET123"));
+    }
 
     #[tokio::test]
     async fn test_tops37_send_returns_immediately_without_blocking() {

@@ -934,6 +934,8 @@ async fn run_report(
     Ok(())
 }
 
+const AGENT_EXPIRY_WARN_DAYS: i64 = 30;
+
 /// 只读体检: 交易所实况与引擎状态交叉比对。返回问题数 (0 = 全部正常)。
 /// heartbeat 只看本地 DB 新鲜度, 本命令补上"两边是否一致"这个真正的风险面。
 async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
@@ -1147,6 +1149,24 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
             warn!("equity 表为空");
             problems += 1;
         }
+    }
+
+    println!("\n[Doctor] ==== 代理钱包到期 ====");
+    match client.agent_wallet_valid_until_ms().await {
+        Ok(Some(valid_until)) => {
+            let days = (valid_until - Utc::now().timestamp_millis()) / 86_400_000;
+            if days <= AGENT_EXPIRY_WARN_DAYS {
+                warn!(
+                    "代理钱包还有 {} 天到期，到期后引擎无法下单。无持仓时用新名字和新地址轮换",
+                    days
+                );
+                problems += 1;
+            } else {
+                ok!("代理钱包还有 {} 天到期", days);
+            }
+        }
+        Ok(None) => println!("  [INFO] 交易所未列出当前代理钱包，无法确认到期日"),
+        Err(e) => println!("  [INFO] 查询代理钱包到期日失败: {}", e),
     }
 
     println!("\n[Doctor] 共发现 {} 个问题", problems);

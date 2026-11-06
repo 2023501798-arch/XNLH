@@ -87,7 +87,63 @@ func (f *fakeControlRunner) RunSSH(command string) (string, error) {
 	}
 	return "old-ack", f.ackErr
 }
+
+type haltRunner struct {
+	out string
+	err error
+	cmd string
+}
+
+func (r *haltRunner) RunSSH(command string) (string, error) {
+	r.cmd = command
+	return r.out, r.err
+}
+
+func TestHaltOnlyReportsSuccessWhenTheEngineIsReallyStopped(t *testing.T) {
+	for _, tc := range []struct {
+		out  string
+		want int
+	}{{"inactive\n", 0}, {"failed\n", 0}, {"active\n", 1}, {"", 1}, {"deactivating\n", 1}} {
+		r := &haltRunner{out: tc.out}
+		code, err := executeHalt(r)
+		if code != tc.want || (tc.want != 0) != (err != nil) {
+			t.Fatalf("%q: code=%d err=%v", tc.out, code, err)
+		}
+		if strings.Contains(r.cmd, "&&") {
+			t.Fatal("a failed stop must not skip the state check")
+		}
+	}
+}
+
+type lateAckRunner struct {
+	fakeControlRunner
+	reads, adoptAfter int
+}
+
+func (r *lateAckRunner) RunSSH(command string) (string, error) {
+	if strings.Contains(command, "base64") {
+		return r.fakeControlRunner.RunSSH(command)
+	}
+	r.reads++
+	if r.reads >= r.adoptAfter {
+		return r.id, nil
+	}
+	return "old-ack", nil
+}
+
+func TestControlRequestWaitsForTheEngineToAdopt(t *testing.T) {
+	ackPollGap = time.Millisecond
+	r := &lateAckRunner{adoptAfter: 3}
+	if code, err := submitBreakerRequest(r, "untrip", ""); code != 0 || err != nil {
+		t.Fatalf("code=%d err=%v", code, err)
+	}
+	if r.reads != 3 {
+		t.Fatalf("reads=%d", r.reads)
+	}
+}
+
 func TestControlRequestAdoptionIsNotAssumed(t *testing.T) {
+	ackPollGap = time.Millisecond
 	for _, tc := range []struct {
 		adopt bool
 		want  int

@@ -841,6 +841,7 @@ async fn set_pool_leverage<B: Broker>(broker: &B, symbols: &[String]) {
 }
 
 pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
+    last_untrusted_equity_alert: Option<DateTime<Utc>>,
     /// Symbols already told about a close that has not been booked.
     unbooked_close_alerted: HashSet<String>,
     /// Earliest next attempt per symbol after a close order failed.
@@ -1132,6 +1133,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         }
 
         Ok(Self {
+            last_untrusted_equity_alert: None,
             unbooked_close_alerted: HashSet::new(),
             close_retry_after: HashMap::new(),
             close_failed: false,
@@ -1459,15 +1461,21 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                      查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键",
                     current_equity
                 );
-                let _ = self
-                    .alert
-                    .send(&format!(
-                        "⚠️ <b>权益取数不可信</b>\n本轮权益 ${:.2} 但取数降级, \
-                         已跳过落库并禁止新开仓。风控基准保持不变。\n若为 HTTP 429 导致通常下一周期恢复; \
-                         若持续请人工核查。",
-                        current_equity
-                    ))
-                    .await;
+                if self
+                    .last_untrusted_equity_alert
+                    .is_none_or(|at| now - at >= chrono::Duration::hours(1))
+                {
+                    self.last_untrusted_equity_alert = Some(now);
+                    let _ = self
+                        .alert
+                        .send(&format!(
+                            "⚠️ <b>权益取数不可信</b>\n本轮权益 ${:.2} 但取数降级, \
+                             已跳过落库并<b>全账户暂停开新仓</b>, 已有持仓照常出场。风控基准保持不变。\n\
+                             取数恢复后自动解除; 若为 HTTP 429 通常下一周期恢复, 持续不恢复请人工核查。",
+                            current_equity
+                        ))
+                        .await;
+                }
             } else {
                 let eq_record = EquityRecord {
                     ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),

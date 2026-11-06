@@ -32,7 +32,8 @@ class TelegramAlert:
                 return r2.status_code == 200
             return False
         except Exception as e:
-            print(f'  ALERT FAIL: {e}')
+            # Request errors quote the URL, and the URL holds the bot token.
+            print(f'  ALERT FAIL: {type(e).__name__}')
             return False
 
     def signal(self, symbol, direction, score, confidence, reason):

@@ -322,7 +322,9 @@ async fn run_loop<B: Broker + 'static, F: SignalFactor, P: pool::UniversePool>(
                 let now = Utc::now();
                 let need_record_equity = last_equity_record.elapsed() >= Duration::from_secs(30);
                 if need_record_equity {
-                    if let Some(worker)=collector.as_mut() { worker.observe(); }
+                    if let Some(message) = collector.as_mut().and_then(|worker| worker.observe()) {
+                        engine.alert.send(&message).await;
+                    }
                 }
                 let has_pos = engine.has_active_positions();
                 let need_reconcile = need_record_equity

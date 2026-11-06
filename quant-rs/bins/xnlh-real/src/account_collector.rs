@@ -14,6 +14,8 @@ pub(crate) const HOUR_MS: i64 = 3_600_000;
 pub(crate) const DAY_MS: i64 = 24 * HOUR_MS;
 const LAG_MS: i64 = 60_000;
 const JOB_INTERVAL: Duration = Duration::from_secs(300);
+const COLLECTOR_RESTART_GAP: Duration = Duration::from_secs(300);
+const COLLECTOR_ALERT_GAP: Duration = Duration::from_secs(3600);
 
 pub(crate) fn should_collect(dry_run: bool, once: bool) -> bool {
     !dry_run && !once
@@ -164,18 +166,43 @@ impl CollectionState {
 /// Drop cancels without joining a blocked HTTP/SQLite worker on the protection thread.
 /// The process lock stays held by main; no second collector/service is started.
 pub(crate) struct AccountCollector {
+    context: ReadonlyLedgerContext,
+    db_path: PathBuf,
     stop: Arc<AtomicBool>,
     thread: std::thread::JoinHandle<()>,
     health: Arc<Mutex<String>>,
-    reported_exit: bool,
+    started: Instant,
+    restart_gap: Duration,
+    last_alert: Option<Instant>,
 }
 impl AccountCollector {
     pub(crate) fn start(context: ReadonlyLedgerContext, db_path: PathBuf) -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let health = Arc::new(Mutex::new("starting".to_string()));
-        let cancel = stop.clone();
-        let status = health.clone();
-        let thread = std::thread::Builder::new()
+        let thread = Self::spawn(
+            context.clone(),
+            db_path.clone(),
+            stop.clone(),
+            health.clone(),
+        )?;
+        Ok(Self {
+            context,
+            db_path,
+            stop,
+            thread,
+            health,
+            started: Instant::now(),
+            restart_gap: COLLECTOR_RESTART_GAP,
+            last_alert: None,
+        })
+    }
+    fn spawn(
+        context: ReadonlyLedgerContext,
+        db_path: PathBuf,
+        cancel: Arc<AtomicBool>,
+        status: Arc<Mutex<String>>,
+    ) -> Result<std::thread::JoinHandle<()>> {
+        Ok(std::thread::Builder::new()
             .name("account-evidence".into())
             .spawn(move || {
                 let result = run_worker(context, db_path, cancel, &status);
@@ -188,25 +215,50 @@ impl AccountCollector {
                         );
                     }
                 }
-            })?;
-        Ok(Self {
-            stop,
-            thread,
-            health,
-            reported_exit: false,
-        })
+            })?)
     }
     /// Called only at the existing 30s heartbeat cadence. Never wait for worker completion.
-    pub(crate) fn observe(&mut self) {
-        if self.thread.is_finished() && !self.reported_exit {
-            self.reported_exit = true;
-            crate::ts_eprintln!(
-                "[Collector] ERROR: background collector exited; evidence collection unavailable"
-            );
-        }
+    /// A worker that exited is started again after a gap; returns an alert at most once an hour.
+    pub(crate) fn observe(&mut self) -> Option<String> {
         if let Ok(state) = self.health.try_lock() {
             crate::ts_println!("[Collector] {}", state);
         }
+        if !self.thread.is_finished() {
+            return None;
+        }
+        crate::ts_eprintln!(
+            "[Collector] ERROR: background collector exited; restarting after a gap"
+        );
+        let health = self
+            .health
+            .try_lock()
+            .map(|h| h.clone())
+            .unwrap_or_default();
+        if self.started.elapsed() >= self.restart_gap {
+            match Self::spawn(
+                self.context.clone(),
+                self.db_path.clone(),
+                self.stop.clone(),
+                self.health.clone(),
+            ) {
+                Ok(thread) => {
+                    self.thread = thread;
+                    self.started = Instant::now();
+                }
+                Err(e) => crate::ts_eprintln!("[Collector] restart failed: {}", e),
+            }
+        }
+        if self
+            .last_alert
+            .is_some_and(|at| at.elapsed() < COLLECTOR_ALERT_GAP)
+        {
+            return None;
+        }
+        self.last_alert = Some(Instant::now());
+        Some(format!(
+            "⚠️ <b>成交流水采集线程退出</b>\n{}\n只影响费用和资金流水的记录，不影响交易和风控。系统会自动重启它；如果一直失败，每小时提醒一次。",
+            health.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+        ))
     }
 }
 impl Drop for AccountCollector {
@@ -386,6 +438,35 @@ fn sqlite_busy(error: &anyhow::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exited_collector_alerts_once_and_is_restarted_after_the_gap() {
+        let context = ReadonlyLedgerContext::new(
+            "http://127.0.0.1:1/info",
+            "testnet",
+            "0x0000000000000000000000000000000000000001",
+            Arc::new(Mutex::new(None)),
+        )
+        .unwrap();
+        // A database that cannot be opened makes the worker exit at once.
+        let mut worker =
+            AccountCollector::start(context, PathBuf::from("/nonexistent/xnlh/none.db")).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while !worker.thread.is_finished() {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        worker.restart_gap = Duration::from_secs(3600);
+        let first_started = worker.started;
+        let alert = worker.observe().expect("the first exit is reported");
+        assert!(alert.contains("不影响交易和风控"), "{alert}");
+        assert!(worker.observe().is_none(), "at most once an hour");
+        assert_eq!(worker.started, first_started, "not before the gap");
+
+        worker.restart_gap = Duration::ZERO;
+        assert!(worker.observe().is_none());
+        assert!(worker.started > first_started, "started again");
+    }
     use hl_client::models::*;
     use rusqlite::Connection;
 
