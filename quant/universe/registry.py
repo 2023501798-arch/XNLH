@@ -19,7 +19,7 @@ import os
 from datetime import datetime, timezone
 from typing import Optional, List
 from .db import (
-    get_all_symbols, get_symbols_by_state, update_symbol_state,
+    get_all_symbols, get_symbols_by_state, update_symbol_state, update_symbol_states,
     get_latest_eval, get_symbol_info, get_score_history,
     get_latest_scores, get_latest_score,
 )
@@ -78,12 +78,12 @@ def _count_1h_bars(symbol: str) -> int:
         placeholders = ','.join(['?' for _ in candidates])
         if 'ohlcv_1h' in tables:
             n = conn.execute(
-                f"SELECT COUNT(*) FROM ohlcv_1h WHERE symbol IN ({placeholders})",
+                f"SELECT COUNT(DISTINCT ts) FROM ohlcv_1h WHERE symbol IN ({placeholders})",
                 candidates
             ).fetchone()[0]
         elif 'ohlcv' in tables:
             n = conn.execute(
-                f"SELECT COUNT(*) FROM ohlcv WHERE symbol IN ({placeholders}) AND interval='1h'",
+                f"SELECT COUNT(DISTINCT ts) FROM ohlcv WHERE symbol IN ({placeholders}) AND interval='1h'",
                 candidates
             ).fetchone()[0]
         else:
@@ -248,10 +248,11 @@ def _check_rotation():
     lscore = {r['symbol']: r.get('L_score') for r in target_rows}
 
     changes = []
+    state_changes = []
 
     for sym, st in states.items():
         if st == 'PRODUCTION' and sym not in target:
-            update_symbol_state(sym, 'SHADOW', f"v2轮换: 跌出目标池 Top{pool_size}")
+            state_changes.append((sym, 'SHADOW', f"v2轮换: 跌出目标池 Top{pool_size}"))
             changes.append({'action': 'replace', 'out': sym, 'in': None,
                             'reason': f"v2轮换跌出 Top{pool_size}"})
             print(f"  ROTATION: {sym} PRODUCTION → SHADOW (v2 跌出目标池)")
@@ -259,11 +260,13 @@ def _check_rotation():
     for sym in target:
         st = states.get(sym, 'UNSEEN')
         if st not in non_promotable and st != 'PRODUCTION':
-            update_symbol_state(sym, 'PRODUCTION',
-                f"v2轮换: 进入目标池 Top{pool_size} (L_score={lscore.get(sym)})")
+            state_changes.append((sym, 'PRODUCTION',
+                f"v2轮换: 进入目标池 Top{pool_size} (L_score={lscore.get(sym)})"))
             changes.append({'action': 'replace', 'out': None, 'in': sym,
                             'reason': f"v2轮换进入 Top{pool_size}"})
             print(f"  ROTATION: {sym} {st} → PRODUCTION (v2 L_score={lscore.get(sym)})")
+
+    update_symbol_states(state_changes)
 
     if not changes:
         print(f"  ROTATION: 生产池已与 v2 目标池 Top{pool_size} 一致, 无动作")

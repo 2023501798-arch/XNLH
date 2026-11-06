@@ -17,6 +17,7 @@ Usage:
 """
 import sys
 import os
+import traceback
 from datetime import datetime, timezone
 
 # 确保 quant 在 path
@@ -133,8 +134,9 @@ def step15_refresh_data():
             with get_connection('trading_log.db') as t_conn:
                 rows = t_conn.execute("SELECT symbol FROM pool_symbols").fetchall()
                 prod_symbols.update(r[0] for r in rows)
-        except Exception:
-            pass
+        except Exception as e:
+            # Without the ledger's members a failed pool symbol could look unrelated.
+            raise RuntimeError(f'拉新失败 {len(failed)} 个且交易账本名单不可读, 中止选股: {e}') from e
 
         norm_prod = set()
         for s in prod_symbols:
@@ -145,15 +147,8 @@ def step15_refresh_data():
 
         failed_pool = [sym for sym, err in failed if sym in norm_prod or resolver.from_hl_symbol(sym) in norm_prod]
         if failed_pool:
-            msg = (f"[T-FIX-15] 生产池关键标的拉新失败: {failed_pool} — "
-                   f"中止选股 (fail-closed, 拒绝带病计算)")
-            print(f"CRITICAL: {msg}")
-            try:
-                from trading.alert import TelegramAlert
-                TelegramAlert().error(msg)
-            except Exception:
-                pass
-            raise RuntimeError(msg)
+            raise RuntimeError(f"[T-FIX-15] 生产池关键标的拉新失败: {failed_pool} — "
+                               f"中止选股 (fail-closed, 拒绝带病计算)")
         else:
             print(f"  WARNING: 非生产池标的拉取失败 ({len(failed)} 个): {[f[0] for f in failed[:5]]}...")
 
@@ -278,19 +273,12 @@ def step4_rotate(force=False):
         conn.execute("INSERT OR REPLACE INTO kv VALUES ('rotation_bridge_pending', ?)", (decision,))
         conn.commit()
         print(f"  轮换已收敛到 v2 目标池，等待桥接提交 {today}")
-    else:
-        try:
-            from trading.alert import TelegramAlert
-            TelegramAlert().error(
-                f'[rotation] 周二轮换未收敛 (生产={sorted(prod_after)} vs 目标={sorted(target) if target is not None else "?"}) '
-                f'— 已跳过盖章; 选股 cron 为周频, 下次自动尝试=下周二 12:00 UTC, '
-                f'如需立即重试请手动运行 python -m quant.universe.run_daily')
-        except Exception:
-            pass
-        print("  [rotate] 未收敛 — 不盖章 (防静默冻结), 已推 Telegram; 下次自动尝试=下周二")
     conn.close()
     if not converged:
-        raise RuntimeError('Rotation did not converge; no completion stamp written')
+        raise RuntimeError(
+            f'Rotation did not converge; no completion stamp written '
+            f'(生产={sorted(prod_after)} vs 目标={sorted(target) if target is not None else "?"}, '
+            f'下次自动尝试=下周二 12:15 UTC)')
     return True
 
 
@@ -310,82 +298,76 @@ def _finish_rotation_bridge():
         conn.execute("DELETE FROM kv WHERE k='rotation_bridge_pending'")
 
 
+def _commit_rotation():
+    step45_bridge()
+    _finish_rotation_bridge()
+
+
+def _resume_pending_rotation():
+    """Finish a frozen decision first: later steps can fail on the network or change the registry."""
+    from .config import _DB_PATH
+    with sqlite3.connect(_DB_PATH) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
+        pending = conn.execute("SELECT 1 FROM kv WHERE k='rotation_bridge_pending'").fetchone()
+    if pending:
+        step4_rotate()
+        _commit_rotation()
+
+
 def step45_bridge():
     """选股池 → 交易模块 桥接 (2026-08-22 验收立项; 2026-08-23 审计修复)
 
     把当前 PRODUCTION 池同步进交易配置 (等权分配, 精度三级回退解析)。
-    返回 True/False 由主流程检查并决定是否提交轮换日期 (桥接失败已推 Telegram; 引擎维持旧池运行,
-    由整点热切换机制在写入成功后自动装载, 不依赖任何重启握手)。
+    失败向上抛, run() 统一告警; 引擎维持旧池运行, 由整点热切换机制在写入成功后
+    自动装载, 不依赖任何重启握手。
 
     2026-08-23 审计修复:
       1. 价格提示直查 stock_perp.ohlcv (FULL 名键): 旧 market_store 路径
          表名/键名双错位恒空转, 二级精度回退生产不可达;
-      2. sync_pool 原子化后失败向上抛 — 本函数捕获并推 Telegram,
-         不再只 print (stdout 无人订阅)。
+      2. sync_pool 原子化后失败向上抛。
     """
     print("\n" + "=" * 70)
     print("  Step 4.5: Pool Bridge (universe -> trading)")
     print("=" * 70)
-    try:
-        from trading.pool_bridge import sync_pool, to_base
-        from quant.hl.symbols import get_symbol_resolver
-        resolver = get_symbol_resolver()
-        from .config import _DB_PATH
-        conn = sqlite3.connect(_DB_PATH)
-        rows = conn.execute(
-            "SELECT symbol FROM symbols WHERE state='PRODUCTION'").fetchall()
-        conn.close()
-        pool = sorted(dict.fromkeys(resolver.from_hl_symbol(r[0]) for r in rows))
-        if not pool:
-            print("  生产池为空 — 不写握手标记 (守卫将推迟重启)")
-            _alert_bridge_fail('PRODUCTION 池为空')
-            return False
-        # 价格提示: 优先查 hyperliquid_1h.db ohlcv_1h
-        prices = {}
-        for b in pool:
-            try:
-                c2 = sqlite3.connect(_STOCK_PERP_DB_PATH)
-                hl_sym = resolver.to_hl_symbol(b)
+    from trading.pool_bridge import sync_pool, to_base
+    from quant.hl.symbols import get_symbol_resolver
+    resolver = get_symbol_resolver()
+    from .config import _DB_PATH
+    conn = sqlite3.connect(_DB_PATH)
+    rows = conn.execute(
+        "SELECT symbol FROM symbols WHERE state='PRODUCTION'").fetchall()
+    conn.close()
+    pool = sorted(dict.fromkeys(resolver.from_hl_symbol(r[0]) for r in rows))
+    if not pool:
+        raise RuntimeError('PRODUCTION 池为空, 引擎维持旧池')
+    # 价格提示: 优先查 hyperliquid_1h.db ohlcv_1h
+    prices = {}
+    for b in pool:
+        try:
+            c2 = sqlite3.connect(_STOCK_PERP_DB_PATH)
+            hl_sym = resolver.to_hl_symbol(b)
+            row2 = c2.execute(
+                'SELECT close FROM ohlcv_1h WHERE symbol=? OR symbol=? '
+                'ORDER BY ts DESC LIMIT 1',
+                (hl_sym, b)).fetchone()
+            if not row2:
                 row2 = c2.execute(
-                    'SELECT close FROM ohlcv_1h WHERE symbol=? OR symbol=? '
+                    'SELECT close FROM ohlcv WHERE symbol=? AND interval=? '
                     'ORDER BY ts DESC LIMIT 1',
-                    (hl_sym, b)).fetchone()
-                if not row2:
-                    row2 = c2.execute(
-                        'SELECT close FROM ohlcv WHERE symbol=? AND interval=? '
-                        'ORDER BY ts DESC LIMIT 1',
-                        (b.upper() + 'USDT', '1h')).fetchone()
-                c2.close()
-                if row2 and row2[0]:
-                    prices[b] = float(row2[0])
-            except Exception:
-                pass
-        report = sync_pool(pool, prices=prices, persist=True)
-        print(f"  同步 {len(pool)} 标的: added={report['added']} "
-              f"removed={report['removed']}")
-        print("  引擎将在下个整点周期自动热装载新池 (无需重启)")
-        return True
-    except Exception as e:
-        print(f"  [PoolBridge] FAILED: {type(e).__name__}: {e}")
-        _alert_bridge_fail(f'{type(e).__name__}: {str(e)[:150]}')
-        return False
-
-
-def _alert_bridge_fail(reason):
-    """桥接失败推送 Telegram (2026-08-23 审计修复): 引擎将继续按旧池运行,
-    若不吭声, 换池日静默滞留旧池两周无人知。"""
-    try:
-        from trading.alert import TelegramAlert
-        TelegramAlert().error(f'[pool] 周二选股桥接失败, 引擎将维持旧池: {reason}')
-    except Exception:
-        pass
+                    (b.upper() + 'USDT', '1h')).fetchone()
+            c2.close()
+            if row2 and row2[0]:
+                prices[b] = float(row2[0])
+        except Exception:
+            pass
+    report = sync_pool(pool, prices=prices, persist=True)
+    print(f"  同步 {len(pool)} 标的: added={report['added']} "
+          f"removed={report['removed']}")
+    print("  引擎将在下个整点周期自动热装载新池 (无需重启)")
 
 
 def _load_env_for_alert():
-    """cron 环境无 TELEGRAM_* 变量 — 从 .env 自加载 (heartbeat_real 同款)。
-
-    手动 KEY=VALUE 解析, 不引依赖; 已存在的环境变量不覆盖。
-    """
+    """cron 环境无 TELEGRAM_* 变量 — 从 .env 只取这两项; 已存在的环境变量不覆盖。"""
     if os.environ.get('TELEGRAM_BOT_TOKEN'):
         return
     for path in (os.path.join(_PROJECT_DIR, '.env'),
@@ -394,7 +376,7 @@ def _load_env_for_alert():
             with open(path, encoding='utf-8') as f:
                 for line in f:
                     line = line.strip()
-                    if line and not line.startswith('#') and '=' in line:
+                    if line.startswith('TELEGRAM_') and '=' in line:
                         k, v = line.split('=', 1)
                         os.environ.setdefault(k.strip(), v.strip())
             if os.environ.get('TELEGRAM_BOT_TOKEN'):
@@ -455,7 +437,6 @@ def step46_breadth_gate():
         except Exception as e:
             print(f'  WARNING: 引擎镜像同步失败 (引擎将继续用上周状态): {e}')
             try:
-                _load_env_for_alert()
                 from trading.alert import TelegramAlert
                 TelegramAlert().error(
                     f'[breadth] 门禁状态镜像到引擎失败: {e} — 引擎将沿用上次写入状态, 人工检查')
@@ -477,7 +458,6 @@ def step46_breadth_gate():
 
     # Telegram 周报 (判定自动化上线后唯一的例行推送渠道)
     try:
-        _load_env_for_alert()
         from trading.alert import TelegramAlert
         if state == 'FAIL':
             TelegramAlert().error(f'[breadth] 周二门禁判定 FAIL: {res["reason"]} — 状态保留上周, 人工介入')
@@ -540,6 +520,9 @@ def main():
         step1_scan()
         return
 
+    if not data_only:
+        _resume_pending_rotation()
+
     if not eval_only:
         step1_scan()
 
@@ -547,13 +530,7 @@ def main():
         print("\n" + "=" * 70)
         print("  Step 1.5: Data Refresh (选股前数据保鲜, fail-closed)")
         print("=" * 70)
-        try:
-            step15_refresh_data()
-        except SystemExit:
-            raise
-        except Exception as e:
-            print(f"\n  [FATAL] 选股数据保鲜失败 — 本次选股中止: {e}")
-            sys.exit(1)
+        step15_refresh_data()
 
     step2_evaluate()
     step3_score()
@@ -568,12 +545,7 @@ def main():
 
     due_rotate = step4_rotate(force=force_rotate)
     if due_rotate:
-        if not step45_bridge():
-            print("  [FATAL] Rotation bridge failed; decision remains pending for retry")
-            if lock_file is not None:
-                lock_file.close()
-            sys.exit(1)
-        _finish_rotation_bridge()
+        _commit_rotation()
     else:
         print("\n  [Bridge] 非轮换周 (due=False) — 跳过 pool_bridge, 生产池维持物理冻结")
     step46_breadth_gate()
@@ -586,5 +558,28 @@ def main():
         lock_file.close()
 
 
+def run():
+    """Every abnormal end reaches Telegram here, so no step needs its own failure alert."""
+    _load_env_for_alert()
+    try:
+        main()
+    except SystemExit as e:
+        if e.code in (None, 0):
+            raise
+        reason = f'退出码 {e.code}'
+    except Exception as e:
+        traceback.print_exc(file=sys.stdout)
+        reason = f'{type(e).__name__}: {str(e)[:300]}'
+    else:
+        return
+    print(f"  [FATAL] 周二选股流程中止: {reason}")
+    try:
+        from trading.alert import TelegramAlert
+        TelegramAlert().error(f'[universe] 周二选股流程中止: {reason} — 查 universe.log, 修好后重跑 run_daily')
+    except Exception as e:
+        print(f'  ALERT FAIL: {type(e).__name__}')
+    sys.exit(1)
+
+
 if __name__ == '__main__':
-    main()
+    run()

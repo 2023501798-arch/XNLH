@@ -151,22 +151,26 @@ def upsert_symbol(info: SymbolInfo, db_path: str = None):
 
 
 def update_symbol_state(symbol: str, new_state: str, reason: str = '', db_path: str = None):
+    update_symbol_states([(symbol, new_state, reason)], db_path)
+
+
+def update_symbol_states(changes: list, db_path: str = None):
+    """Apply (symbol, new_state, reason) changes in one transaction: all of them or none."""
     conn = get_conn(db_path)
     now = datetime.now(timezone.utc).isoformat()
-
-    row = conn.execute('SELECT state FROM symbols WHERE symbol=?', (symbol,)).fetchone()
-    old_state = row['state'] if row else 'UNSEEN'
-
-    conn.execute('UPDATE symbols SET state=?, state_since=? WHERE symbol=?',
-                 (new_state, now, symbol))
-
-    t = StateTransition(symbol=symbol, from_state=old_state, to_state=new_state,
-                        reason=reason, timestamp=now)
-    conn.execute('INSERT INTO state_log (symbol, from_state, to_state, reason, timestamp) VALUES (?,?,?,?,?)',
-                 (t.symbol, t.from_state, t.to_state, t.reason, t.timestamp))
-
-    conn.commit()
-    conn.close()
+    try:
+        with conn:
+            for symbol, new_state, reason in changes:
+                row = conn.execute('SELECT state FROM symbols WHERE symbol=?', (symbol,)).fetchone()
+                old_state = row['state'] if row else 'UNSEEN'
+                conn.execute('UPDATE symbols SET state=?, state_since=? WHERE symbol=?',
+                             (new_state, now, symbol))
+                t = StateTransition(symbol=symbol, from_state=old_state, to_state=new_state,
+                                    reason=reason, timestamp=now)
+                conn.execute('INSERT INTO state_log (symbol, from_state, to_state, reason, timestamp) VALUES (?,?,?,?,?)',
+                             (t.symbol, t.from_state, t.to_state, t.reason, t.timestamp))
+    finally:
+        conn.close()
 
 
 def get_all_symbols(db_path: str = None) -> list:

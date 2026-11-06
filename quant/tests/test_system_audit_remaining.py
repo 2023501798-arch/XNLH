@@ -94,7 +94,8 @@ def rotation_scope(tmp_path, monkeypatch):
              "evaluate_transitions": lambda **kw: transitions.append(kw) or [],
              "get_all_symbols": lambda: [{"symbol": "A", "state": "PRODUCTION"}, {"symbol": "B", "state": "PRODUCTION"}]}
     functions_from_source("quant/universe/run_daily.py",
-                          ["step4_rotate", "_finish_rotation_bridge", "main"], scope)
+                          ["step4_rotate", "_finish_rotation_bridge", "_commit_rotation",
+                           "_resume_pending_rotation", "main"], scope)
     for name in ["init_db", "step1_scan", "step2_evaluate", "step3_score", "step35_v2_pipeline",
                  "step46_breadth_gate", "step5_report"]:
         scope[name] = lambda: None
@@ -105,18 +106,19 @@ def rotation_scope(tmp_path, monkeypatch):
 
 def test_rotation_failed_bridge_retries_frozen_decision_then_stamps(tmp_path, monkeypatch):
     scope, path, transitions = rotation_scope(tmp_path, monkeypatch)
-    scope["step45_bridge"] = lambda: False
-    with pytest.raises(SystemExit) as failure:
+    def refuse():
+        raise RuntimeError("bridge refused")
+    scope["step45_bridge"] = refuse
+    with pytest.raises(RuntimeError, match="bridge refused"):
         scope["main"]()
-    assert failure.value.code == 1
     with sqlite3.connect(path) as conn:
         assert conn.execute("SELECT v FROM kv WHERE k='last_rotation_date'").fetchone() is None
         pending = json.loads(conn.execute("SELECT v FROM kv WHERE k='rotation_bridge_pending'").fetchone()[0])
     assert pending["pool"] == ["A", "B"]
     assert len(transitions) == 1
-    scope["step45_bridge"] = lambda: True
+    scope["step45_bridge"] = lambda: None
     scope["main"]()
-    assert len(transitions) == 1, "bridge retry must not rotate again"
+    assert transitions[1:] == [{"allow_rotation": False}], "bridge retry must not rotate again"
     with sqlite3.connect(path) as conn:
         assert conn.execute("SELECT v FROM kv WHERE k='last_rotation_date'").fetchone()[0] == pending["date"]
         assert conn.execute("SELECT v FROM kv WHERE k='rotation_bridge_pending'").fetchone() is None
