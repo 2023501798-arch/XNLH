@@ -46,6 +46,32 @@ def test_stale_candle_never_changes_fresh_ledger(client):
     assert Path(dash.DB_TRADING).read_bytes()==before
 
 
+def _with_equity_positions(equity_ts, count):
+    with sqlite3.connect(dash.DB_TRADING) as c:
+        c.execute('DROP TABLE equity')
+        c.execute('CREATE TABLE equity(ts,equity,positions)')
+        c.execute('INSERT INTO equity VALUES (?,1000,?)', (equity_ts, count))
+    dash._CACHE_STORE.clear()
+
+
+def test_newer_equity_is_not_paired_with_an_older_position_batch(client):
+    now = datetime.now(timezone.utc)
+    with sqlite3.connect(dash.DB_TRADING) as c:
+        c.execute('UPDATE position_snapshots SET ts=?', ((now-timedelta(seconds=30)).strftime('%Y-%m-%d %H:%M:%S'),))
+    _with_equity_positions(now.strftime('%Y-%m-%d %H:%M:%S'), 0)
+    pm = client.get('/api/position_monitor').json
+    assert pm['valid'] is False and pm['status'] == 'syncing'
+    _with_equity_positions(now.strftime('%Y-%m-%d %H:%M:%S'), 1)
+    assert client.get('/api/position_monitor').json['valid'] is True
+
+
+def test_newer_snapshot_wins_over_an_older_equity_count(client):
+    now = datetime.now(timezone.utc)
+    _with_equity_positions((now-timedelta(seconds=20)).strftime('%Y-%m-%d %H:%M:%S'), 0)
+    pm = client.get('/api/position_monitor').json
+    assert pm['valid'] is True and pm['position_count'] == 1
+
+
 @pytest.mark.parametrize('kind', ['fresh','expired','future','no_clock','bad_clock','bad_event','stale_flag','bad_number','event_expired','event_future','string_clock','string_recv','missing_recv','missing_event'])
 def test_quote_freshness_is_per_symbol_and_numeric(client, monkeypatch, kind):
     now=datetime.now(timezone.utc);recv=now.timestamp()

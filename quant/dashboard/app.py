@@ -874,6 +874,17 @@ def _fresh_valuation_price(quote, now, cache_time):
     return value
 
 
+def _positions_behind_equity(equity_ts, positions):
+    """The engine writes equity first, then the snapshot. Do not pair a new equity with an older batch."""
+    counted = query_db(DB_TRADING, "SELECT positions FROM equity WHERE ts = ?", (equity_ts,))
+    snapshot = query_db(DB_TRADING, "SELECT MAX(ts) AS ts FROM position_snapshots")
+    if not counted or 'error' in counted[0] or not snapshot or 'error' in snapshot[0]:
+        return False
+    count = counted[0].get('positions')
+    return (type(count) is int and count != len(positions)
+            and str(snapshot[0].get('ts') or '') < equity_ts)
+
+
 def _get_position_monitor_data():
     """实时仓位监控数据提取器 (带缓存)。"""
     try:
@@ -889,6 +900,9 @@ def _get_position_monitor_data():
         if age > 90 or age < -5 or not np.isfinite(current_equity) or current_equity < 0:
             raise ValueError('Latest equity stale or invalid')
         positions = engine_positions()
+        if _positions_behind_equity(latest['ts'], positions):
+            return {'valid': False, 'status': 'syncing', 'error': 'positions behind equity',
+                    'equity': None, 'position_count': None}
     except (KeyError, TypeError, ValueError) as e:
         return {'valid': False, 'status': 'unavailable', 'error': str(e),
                 'equity': None, 'position_count': None}
@@ -1051,7 +1065,10 @@ def _get_trade_stats_data():
                 SUM(CASE WHEN pnl <= 0 THEN 1 ELSE 0 END) as losses,
                 COALESCE(SUM(pnl), 0) as realized_pnl,
                 COALESCE(AVG(CASE WHEN pnl > 0 THEN pnl END), 0) as avg_win,
-                COALESCE(AVG(CASE WHEN pnl <= 0 THEN pnl END), 0) as avg_loss
+                COALESCE(AVG(CASE WHEN pnl <= 0 THEN pnl END), 0) as avg_loss,
+                COALESCE(SUM(CASE WHEN pnl > 0 THEN pnl END), 0) as gross_win,
+                COALESCE(ABS(SUM(CASE WHEN pnl <= 0 THEN pnl END)), 0) as gross_loss,
+                MIN(exit_time) as first_exit
             FROM trades
             WHERE exit_price IS NOT NULL
               AND pnl IS NOT NULL
@@ -1077,7 +1094,8 @@ def _get_trade_stats_data():
         if not today_rows or 'error' in today_rows[0]:
             raise ValueError('Today statistics unavailable')
         today_pnl = today_rows[0].get('today_pnl', 0)
-        if any(not math.isfinite(float(v)) for v in [today_pnl, *r.values()] if v is not None):
+        numbers = [v for k, v in r.items() if k != 'first_exit']
+        if any(not math.isfinite(float(v)) for v in [today_pnl, *numbers] if v is not None):
             raise ValueError('Trade statistics contain nonfinite numbers')
         
         return {
@@ -1089,7 +1107,9 @@ def _get_trade_stats_data():
             'today_pnl': round(today_pnl, 2),
             'avg_win': round(r.get('avg_win', 0), 2),
             'avg_loss': round(r.get('avg_loss', 0), 2),
-            'since_date': '08-15',
+            'gross_win': r.get('gross_win', 0),
+            'gross_loss': r.get('gross_loss', 0),
+            'since_date': str(r['first_exit'])[5:10] if r.get('first_exit') else None,
             'ledger_costs': _get_ledger_cost_totals(trade_symbols()),
         }
     except Exception as e:
@@ -1768,7 +1788,7 @@ def api_pool():
         out['engine_restarted_at'] = ''
 
     # 3. 轮换日程: next = 第一个 ≥ last+14d 的周二 (cron 只在周二跑)
-    rot = {'interval_days': 14, 'cron': '周二 12:00 UTC 选股管线 → 12:30 UTC 引擎自动重载'}
+    rot = {'interval_days': 14, 'cron': '周二 12:15 UTC 选股管线，引擎下一轮自动重载'}
     try:
         kv = {r['k']: r['v'] for r in
               query_db(UNIVERSE_DB, 'SELECT k AS k, v AS v FROM kv') if 'error' not in r}

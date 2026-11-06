@@ -114,3 +114,16 @@ def test_existing_opacity_is_preserved_and_mobile_cost_cards_are_mounted():
         assert 'audit-tab-evidence' not in html
         assert 'audit-tab-declog' not in html
         assert '<th>FUNDING</th>' not in html
+
+
+def test_trade_stats_report_unrounded_totals_and_first_exit(client):
+    with sqlite3.connect(dash.DB_TRADING) as c:
+        c.execute('CREATE TABLE trades(symbol,ts,exit_time,exit_price,pnl,pnl_pct,fee_total,funding_paid)')
+        c.executemany('INSERT INTO trades VALUES (?,?,?,?,?,?,?,?)', [
+            ('CRWV', '2026-07-03 09:00:00', '2026-07-03 10:00:00', 101., 5.0, .05, 0., 0.),
+            ('CRWV', '2026-07-01 09:00:00', '2026-07-01 10:00:00', 99., -.004, -.001, 0., 0.),
+        ])
+    stats = client.get('/api/trade_stats').json
+    assert stats['avg_loss'] == 0
+    assert stats['gross_win'] == 5.0 and stats['gross_loss'] == 0.004
+    assert stats['since_date'] == '07-01'

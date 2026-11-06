@@ -82,7 +82,8 @@ function drainRequests() {
 function api(url) {
   if (_inflight[url]) return _inflight[url];
   const task = new Promise(resolve => {
-    _requestQueue.push(async () => {
+    const enqueue = url.startsWith('/api/fast_poll') ? 'unshift' : 'push';
+    _requestQueue[enqueue](async () => {
       let timer = null;
       try {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -157,6 +158,13 @@ function acceptPositionMonitor(d) {
     if (indicator) indicator.textContent = '账户数据未知 / 未同步';
   }
   return valid;
+}
+
+// A failed request or a half-written batch says nothing about the account. Keep the last values
+// and show their age; tickUpdatedAgo turns them to unknown once they are too old to trust.
+function noteAccountPollFailed() {
+  DATA.accountPollFailed = true;
+  if (!lastOkTs || Date.now() - lastOkTs > ACCOUNT_MAX_AGE_MS) acceptPositionMonitor(null);
 }
 
 function ledgerMoney(value) {
@@ -1194,8 +1202,8 @@ function renderStats() {
   document.querySelector('#stat-winrate').nextElementSibling.textContent = s.wins + 'W / ' + s.losses + 'L';
 
   // v6: PROFIT FACTOR — 总盈利/总亏损 (替换原 REALIZED PnL, 总盈亏已在 EQUITY 面板展示)
-  const grossWin = s.wins * s.avg_win;
-  const grossLoss = Math.abs(s.losses * s.avg_loss);
+  const grossWin = s.gross_win;
+  const grossLoss = s.gross_loss;
   const pfEl = document.getElementById('stat-pf');
   if (grossLoss > 0) {
     const pf = grossWin / grossLoss;
@@ -1767,8 +1775,10 @@ document.querySelectorAll('#mobile-tab a').forEach(a => {
 // DATA FRESHNESS TICKER (P0-5: 全局更新指示)
 // =====================
 let lastOkTs = 0;
+const ACCOUNT_MAX_AGE_MS = 90000;
 function markUpdated() {
   lastOkTs = Date.now();
+  DATA.accountPollFailed = false;
   const el = document.getElementById('updated-ago');
   if (!el) return;
   el.classList.remove('flash');
@@ -1778,16 +1788,19 @@ function markUpdated() {
 function tickUpdatedAgo() {
   const el = document.getElementById('updated-ago');
   if (!el) return;
-  if (!DATA.positionValid || (lastOkTs && Date.now() - lastOkTs > 90000)) {
+  const failed = Boolean(DATA.accountPollFailed && DATA.positionValid);
+  document.body?.classList.toggle('account-stale', failed);
+  if (!DATA.positionValid || (lastOkTs && Date.now() - lastOkTs > ACCOUNT_MAX_AGE_MS)) {
     acceptPositionMonitor(null);
     el.textContent = '账户数据未知 / 未同步';
+    document.body?.classList.remove('account-stale');
     renderEquity(); renderPositions(); renderTrades();
     return;
   }
   if (!lastOkTs) { el.innerHTML = '<span class="updot"></span>--'; return; }
   const sec = Math.floor((Date.now() - lastOkTs) / 1000);
   const txt = sec < 60 ? sec + 's' : Math.floor(sec / 60) + 'm' + (sec % 60 ? ' ' + (sec % 60) + 's' : '');
-  setHTMLIfChanged(el, '<span class="updot"></span>' + txt);
+  setHTMLIfChanged(el, '<span class="updot"></span>' + (failed ? '连接中断，数据是 ' + txt + ' 前的' : txt));
   el.classList.toggle('warn', sec >= 60 && sec < 300);
   el.classList.toggle('stale', sec >= 300);
 }
@@ -2263,8 +2276,8 @@ async function pollFastOnce() {
   const fastUrl = '/api/fast_poll?account=1';
   const d = await api(fastUrl);
   if (d && !d.error) {
-    if (d.position_monitor) {
-      const pm = d.position_monitor;
+    const pm = d.position_monitor;
+    if (pm && pm.status !== 'syncing') {
       acceptPositionMonitor(pm);
       if (DATA.positionValid) {
       DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
@@ -2283,7 +2296,8 @@ async function pollFastOnce() {
       }
       checkPositionChanges(DATA.positions);
       }
-    } else { acceptPositionMonitor(null); }
+    } else { noteAccountPollFailed(); }
+    const accepted = Boolean(pm && pm.status !== 'syncing' && DATA.positionValid);
     if (d.factors && Array.isArray(d.factors)) DATA.factors = d.factors;
     if (d.signals_valid !== undefined) {
       DATA.signalsValid = Boolean(d.signals_valid);
@@ -2310,8 +2324,8 @@ async function pollFastOnce() {
     renderSessionPanel();
     checkPositionAlert();
 
-    if (DATA.positionValid) markUpdated();
-    return DATA.positionValid;
+    if (accepted) markUpdated();
+    return accepted;
   } else if ([404, 410, 501].includes(_apiStatus[fastUrl])) {
     // Only an absent aggregate endpoint justifies legacy fan-out. Errors/429/timeouts back off.
     const ok = await fetchPositionMonitor();
@@ -2322,7 +2336,7 @@ async function pollFastOnce() {
     if (DATA.positionValid && ok) markUpdated();
     return Boolean(ok);
   }
-  acceptPositionMonitor(null);
+  noteAccountPollFailed();
   renderEquity(); renderPositions(); renderTrades(); renderMarkets();
   return false;
 }
@@ -2437,6 +2451,7 @@ function startPollingGroup(name) {
   _pollingReady = true;
   schedulePoll(name, _pollGroups[name][1]);
 }
+const POLL_BACKOFF_CAP_MS = 8000;
 function schedulePoll(name, delay) {
   clearTimeout(_pollTimers[name]);
   if (document.hidden || !_startedPollGroups.has(name)) return;
@@ -2446,7 +2461,8 @@ function schedulePoll(name, delay) {
     try { ok = (await _pollGroups[name][0]()) !== false; }
     catch (error) { console.error('panel refresh failed:', name, error); }
     _pollFailures[name] = ok ? 0 : Math.min((_pollFailures[name] || 0) + 1, 4);
-    schedulePoll(name, Math.min(30000, _pollGroups[name][1] * 2 ** _pollFailures[name]));
+    const base = _pollGroups[name][1];
+    schedulePoll(name, Math.max(base, Math.min(POLL_BACKOFF_CAP_MS, base * 2 ** _pollFailures[name])));
   }, delay);
 }
 function resumePolling() {

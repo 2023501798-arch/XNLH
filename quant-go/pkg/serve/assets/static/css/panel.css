@@ -132,6 +132,9 @@ body::before {
 .tb-right { display: flex; align-items: center; gap: 12px; }
 .updated-ago { font-size: 10px; color: var(--text3); font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px; }
 .updated-ago .updot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
+.account-stale #pnl-equity, .account-stale #pnl-position { outline: 1px solid var(--amber); }
+.account-stale .updated-ago { color: var(--amber); font-size: 12px; font-weight: 700; }
+.account-stale .updated-ago .updot { background: var(--amber); }
 .updated-ago.warn .updot { background: var(--amber); }
 .updated-ago.stale .updot { background: var(--red); }
 #today-pnl { font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }

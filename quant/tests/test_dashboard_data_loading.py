@@ -214,8 +214,9 @@ def test_slow_metadata_and_market_cannot_hold_account_polling(folder):
     ctx.fetch=async url=>{calls.push(String(url));return {ok:false,status:503};};
     await ctx.evalInContext('pollFast()');
     assert.equal(calls.length,1,'Real failure does not fan out to unrelated work');
-    assert.equal(ctx.evalInContext('DATA.positionValid'),false);
-    assert.equal(ctx.evalInContext('DATA.equity'),null);
+    assert.equal(ctx.evalInContext('DATA.positionValid'),true,'One failed request keeps the last account view');
+    assert.equal(ctx.evalInContext('DATA.equity'),1234);
+    assert.equal(ctx.evalInContext('DATA.accountPollFailed'),true);
     ctx.fetch=async()=>({ok:true,json:async()=>({position_monitor:pm})});
     await ctx.evalInContext('pollFast()');
     assert.equal(ctx.evalInContext('DATA.equity'),1234,'Next successful account poll recovers');

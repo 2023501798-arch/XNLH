@@ -122,7 +122,8 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});});
   main.state.responses.set('/api/fast_poll',{__httpError:503});
   result.cases.real_failure=await page.evaluate(async()=>{await pollFast();return {valid:DATA.positionValid,equity:DATA.equity};});
-  assert.equal(result.cases.real_failure.valid,false);assert.equal(result.cases.real_failure.equity,null);
+  assert.equal(result.cases.real_failure.valid,true);assert.notEqual(result.cases.real_failure.equity,null);
+  assert.equal(await page.evaluate(()=>DATA.accountPollFailed),true);
   main.state.responses.delete('/api/fast_poll');await page.evaluate(()=>pollFast());assert.equal(await page.evaluate(()=>DATA.positionValid),true);
   result.cases.browser_errors=main.state.errors;assert.deepEqual(main.state.errors,[]);await main.context.close();
   const barrier=deferred(),delayed=await open(browser,{holds:new Map([['/api/engine_config',barrier]])});await delayed.page.waitForTimeout(250);

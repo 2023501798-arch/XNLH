@@ -272,6 +272,8 @@ func (h *APIHandler) HandleTradeStats(w http.ResponseWriter, r *http.Request) {
 	var (
 		total, wins, losses          int
 		realizedPnL, avgWin, avgLoss float64
+		grossWin, grossLoss          float64
+		firstExit                    sql.NullString
 	)
 
 	row := database.RawConn().QueryRow(`
@@ -281,11 +283,18 @@ func (h *APIHandler) HandleTradeStats(w http.ResponseWriter, r *http.Request) {
 			SUM(CASE WHEN pnl <= 0 THEN 1 ELSE 0 END),
 			COALESCE(SUM(pnl), 0),
 			COALESCE(AVG(CASE WHEN pnl > 0 THEN pnl END), 0),
-			COALESCE(AVG(CASE WHEN pnl <= 0 THEN pnl END), 0)
+			COALESCE(AVG(CASE WHEN pnl <= 0 THEN pnl END), 0),
+			COALESCE(SUM(CASE WHEN pnl > 0 THEN pnl END), 0),
+			COALESCE(ABS(SUM(CASE WHEN pnl <= 0 THEN pnl END)), 0),
+			MIN(exit_time)
 		FROM trades
 		WHERE exit_price IS NOT NULL AND pnl IS NOT NULL
 	`)
-	_ = row.Scan(&total, &wins, &losses, &realizedPnL, &avgWin, &avgLoss)
+	_ = row.Scan(&total, &wins, &losses, &realizedPnL, &avgWin, &avgLoss, &grossWin, &grossLoss, &firstExit)
+	var sinceDate interface{}
+	if len(firstExit.String) >= 10 {
+		sinceDate = firstExit.String[5:10]
+	}
 
 	var todayPnL float64
 	todayStr := time.Now().UTC().Format("2006-01-02")
@@ -305,7 +314,9 @@ func (h *APIHandler) HandleTradeStats(w http.ResponseWriter, r *http.Request) {
 		"today_pnl":    round2(todayPnL),
 		"avg_win":      round2(avgWin),
 		"avg_loss":     round2(avgLoss),
-		"since_date":   "08-15",
+		"gross_win":    grossWin,
+		"gross_loss":   grossLoss,
+		"since_date":   sinceDate,
 	})
 }
 
