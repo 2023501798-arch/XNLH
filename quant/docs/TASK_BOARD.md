@@ -5,6 +5,7 @@
 
 ## 当前工作
 
+- T-FIX-20261106-BACKEND-ALL · claude · branch_pending_user_merge：全面扫描修复第 2、3、4 批。分支 claude/T-FIX-20261106-backend-all。止损和出场（挂单只查可交易和有仓的 DEX、main 和 xyz 分开判新鲜度、平仓失败退避告警）；统一日历；门禁只认当日 OFF；无法入账的平仓 12 小时后隔离并恢复开仓，用户决定隔离的平仓不计入连亏；无关 DEX 故障不拦全账户；10% 回撤改复盘节点，resume-review 带原因恢复；Token 不进日志；采集线程重启；钱包到期；假绿改未知；面板失败保留数据。上线顺序：引擎先于 resume-review 命令
 - T-FIX-20261106-MARKET-CALENDAR · claude · branch_pending_gate_and_user_merge：全面扫描修复第 2 批的日历部分。引擎美股和韩股改读共享日历，删掉重复的假日表；11-27、12-24 和 2027-11-26 半日市 18:00 UTC 强平；日历覆盖范围外不开新仓，强平退回常规时段。日股尚未进入共享日历，暂留本地表
 - T-FIX-20261106-RELEASE-SAFETY · claude · merged_692f8b3d_binary_unchanged：全面扫描修复第 1 批。Codex G 复现的发布工具缺陷：停服后读库失败、启动后检查异常跳过回滚、摘要错误仍启动、状态未知仍换件、回滚只查磁盘、无新心跳算成功、门禁只看文字、无 DONE 仍清理。只改 release_cutover.py、release_real.sh 与测试，不碰引擎，未上生产。
 
