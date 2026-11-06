@@ -17,6 +17,8 @@ struct Stop03ControlBroker {
     // 是否模拟持仓查询降级
     degraded: Arc<AtomicBool>,
     get_open_orders_count: Arc<AtomicUsize>,
+    get_open_orders_held_count: Arc<AtomicUsize>,
+    leverage_calls: Arc<std::sync::Mutex<Vec<String>>>,
     pub all_cancel_fail: Arc<AtomicBool>,
 }
 
@@ -33,6 +35,8 @@ impl Stop03ControlBroker {
             place_hang_enabled: Arc::new(AtomicBool::new(false)),
             degraded: Arc::new(AtomicBool::new(false)),
             get_open_orders_count: Arc::new(AtomicUsize::new(0)),
+            get_open_orders_held_count: Arc::new(AtomicUsize::new(0)),
+            leverage_calls: Arc::new(std::sync::Mutex::new(Vec::new())),
             all_cancel_fail: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -107,10 +111,24 @@ impl hl_client::Broker for Stop03ControlBroker {
             .map(|v| v.clone())
             .map_err(|e| anyhow::anyhow!("{}", e))
     }
+    async fn get_open_orders_held(&self) -> Result<Vec<HlOpenOrder>> {
+        self.get_open_orders_held_count
+            .fetch_add(1, Ordering::SeqCst);
+        self.open_orders
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|v| v.clone())
+            .map_err(|e| anyhow::anyhow!("{}", e))
+    }
     fn positions_degraded(&self) -> bool {
         self.degraded.load(Ordering::SeqCst)
     }
     async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
+        self.leverage_calls
+            .lock()
+            .unwrap()
+            .push(s.as_str().to_string());
         hl_client::NullBroker.update_leverage(s, l, c).await
     }
 }
@@ -2348,6 +2366,130 @@ async fn test_codex78_orphan_transfer_success_moves_to_pending() {
     // 孤儿单成功转存入 pending_sl_cancel，并在途键已被清除
     assert!(check_pending_sl_cancel_exists(&engine.conn, sym, unresolved));
     assert!(db::list_inflight_sls(&engine.conn).unwrap().is_empty());
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+async fn order_scan_engine(
+    broker: Arc<Stop03ControlBroker>,
+) -> (
+    RealTradingEngine<Stop03ControlBroker, signal_builder::BreakoutFactor, crate::pool::SqliteUniversePool>,
+    std::path::PathBuf,
+) {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let engine = RealTradingEngine::new(
+        broker,
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+    (engine, path)
+}
+
+#[tokio::test]
+async fn holding_confirms_stops_from_held_dexs_without_a_full_scan() {
+    let broker = Arc::new(Stop03ControlBroker::new());
+    *broker.positions.lock().unwrap() = vec![taud01_pos("XYZ-ARM", 1.0)];
+    let (mut engine, path) = order_scan_engine(broker.clone()).await;
+    engine.evaluate_exits_and_risk(Utc::now(), false).await.unwrap();
+    assert_eq!(broker.get_open_orders_held_count.load(Ordering::SeqCst), 1);
+    assert_eq!(broker.get_open_orders_count.load(Ordering::SeqCst), 0);
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn in_flight_stop_needs_the_full_scan_before_it_can_be_declared_gone() {
+    let broker = Arc::new(Stop03ControlBroker::new());
+    *broker.positions.lock().unwrap() = vec![taud01_pos("XYZ-ARM", 1.0)];
+    let (mut engine, path) = order_scan_engine(broker.clone()).await;
+    set_shadow_str(
+        &engine.conn,
+        &db::k_sl_inflight("OTHER"),
+        "0x77777777777777777777777777777777",
+    )
+    .unwrap();
+    engine.evaluate_exits_and_risk(Utc::now(), false).await.unwrap();
+    assert_eq!(broker.get_open_orders_count.load(Ordering::SeqCst), 1);
+    assert_eq!(broker.get_open_orders_held_count.load(Ordering::SeqCst), 0);
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn pending_cancel_drains_only_on_a_full_scan_and_only_when_due() {
+    let cloid = "0x66666666666666666666666666666666";
+    let broker = Arc::new(Stop03ControlBroker::new());
+    *broker.positions.lock().unwrap() = vec![taud01_pos("XYZ-ARM", 1.0)];
+    let (mut engine, path) = order_scan_engine(broker.clone()).await;
+    let t0 = Utc::now();
+    db::record_pending_sl_cancel(&engine.conn, "OTHER", cloid, &t0, Some("timeout")).unwrap();
+    engine.evaluate_exits_and_risk(t0, false).await.unwrap();
+    assert_eq!(broker.get_open_orders_count.load(Ordering::SeqCst), 1, "due: full");
+    db::record_pending_sl_cancel(&engine.conn, "OTHER", cloid, &t0, Some("timeout")).unwrap();
+    let drained_at = engine.last_pending_cancel_drain;
+    assert!(drained_at.is_some());
+    engine
+        .evaluate_exits_and_risk(t0 + chrono::Duration::seconds(5), false)
+        .await
+        .unwrap();
+    assert_eq!(broker.get_open_orders_count.load(Ordering::SeqCst), 1, "not due");
+    assert_eq!(broker.get_open_orders_held_count.load(Ordering::SeqCst), 1);
+    assert_eq!(engine.last_pending_cancel_drain, drained_at);
+    engine
+        .evaluate_exits_and_risk(t0 + chrono::Duration::seconds(16), false)
+        .await
+        .unwrap();
+    assert_eq!(broker.get_open_orders_count.load(Ordering::SeqCst), 2, "due again");
+    assert_ne!(engine.last_pending_cancel_drain, drained_at);
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn pool_rotation_sets_leverage_on_new_symbols_only() {
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let path = taud01_db();
+    {
+        let conn = db::open_db(&path).unwrap();
+        conn.execute("INSERT INTO pool_symbols(symbol) VALUES ('AMD')", [])
+            .unwrap();
+    }
+    let conn = db::open_db(&path).unwrap();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(*broker.leverage_calls.lock().unwrap(), vec!["AMD".to_string()]);
+    broker.leverage_calls.lock().unwrap().clear();
+    engine
+        .conn
+        .execute("INSERT INTO pool_symbols(symbol) VALUES ('ARM')", [])
+        .unwrap();
+    let _ = engine.run_cycle().await;
+    assert_eq!(engine.active_pool.len(), 2);
+    assert_eq!(*broker.leverage_calls.lock().unwrap(), vec!["ARM".to_string()]);
     drop(engine);
     let _ = std::fs::remove_file(path);
 }

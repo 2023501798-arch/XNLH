@@ -809,7 +809,37 @@ pub const ENTRY_RETRY_SECS: u64 = 15;
 pub const ENTRY_WINDOW_MINUTES: u32 = 15;
 const META_RETRY_SECS: u64 = 30;
 
+const CLOSE_RETRY_SECS: i64 = 2;
+
+async fn set_pool_leverage<B: Broker>(broker: &B, symbols: &[String]) {
+    for sym in symbols {
+        let symbol = Symbol::new(sym);
+        // 股票 perp (xyz DEX) 只支持 isolated — cross 失败属预期, 不应刷 Warning
+        // (否则每轮 8 条噪音会淹没真正的异常)。都失败才是真问题。
+        if let Err(e) = broker.update_leverage(&symbol, LEVERAGE as u32, true).await {
+            match broker
+                .update_leverage(&symbol, LEVERAGE as u32, false)
+                .await
+            {
+                Ok(()) => ts_println!("[Engine] {} set 2x isolated (cross unsupported)", sym),
+                Err(e2) => {
+                    ts_eprintln!(
+                        "[Engine] Warning: failed to set 2x leverage on {}: cross={} / isolated={}",
+                        sym,
+                        e,
+                        e2
+                    )
+                }
+            }
+        }
+    }
+}
+
 pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
+    /// Earliest next attempt per symbol after a close order failed.
+    close_retry_after: HashMap<String, DateTime<Utc>>,
+    /// A close order failed since the last REST round; reported there so recovery still works.
+    close_failed: bool,
     pub broker: Arc<B>,
     pub factor: F,
     pub pool: P,
@@ -965,24 +995,8 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         }
 
         // 3. 设置 2.0x 杠杆
-        for sym in active_pool.iter().filter(|_| !cfg.dry_run) {
-            let symbol = Symbol::new(sym);
-            // 股票 perp (xyz DEX) 只支持 isolated — cross 失败属预期, 不应刷 Warning
-            // (否则每轮 8 条噪音会淹没真正的异常)。都失败才是真问题。
-            if let Err(e) = broker.update_leverage(&symbol, LEVERAGE as u32, true).await {
-                match broker
-                    .update_leverage(&symbol, LEVERAGE as u32, false)
-                    .await
-                {
-                    Ok(()) => ts_println!("[Engine] {} set 2x isolated (cross unsupported)", sym),
-                    Err(e2) => {
-                        ts_eprintln!(
-                        "[Engine] Warning: failed to set 2x leverage on {}: cross={} / isolated={}",
-                        sym, e, e2
-                    )
-                    }
-                }
-            }
+        if !cfg.dry_run {
+            set_pool_leverage(broker.as_ref(), &active_pool).await;
         }
 
         // 4. 查询初始净值与装载断路器
@@ -1111,6 +1125,8 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         }
 
         Ok(Self {
+            close_retry_after: HashMap::new(),
+            close_failed: false,
             broker,
             factor,
             pool,
@@ -1204,9 +1220,15 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         mids: &HashMap<String, Price>,
         now: DateTime<Utc>,
     ) -> Result<()> {
-        if !self.cached_positions.is_empty() {
-            let pos_copy = self.cached_positions.clone();
-            self.evaluate_exits(&pos_copy, mids, now).await?;
+        // A stopped WS channel is absent from `mids`; its positions wait for the REST round.
+        let priced: Vec<HlPosition> = self
+            .cached_positions
+            .iter()
+            .filter(|p| mids.contains_key(p.symbol.as_str()))
+            .cloned()
+            .collect();
+        if !priced.is_empty() {
+            self.evaluate_exits(&priced, mids, now).await?;
         }
         Ok(())
     }
@@ -1307,7 +1329,17 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
         if !positions.is_empty() {
             let mut cached_open_orders = None;
             // Check 3 闭环: 核查链上保护单真实存活状态 (杜绝影子键存在但链上单子已失效的假武装漏洞)
-            match self.broker.get_open_orders().await {
+            // In-flight cleanup and the cancel drain treat a missing order as gone, so they need
+            // every DEX. Confirming the stops of known positions only needs the DEXs they are on.
+            let full_orders = db::has_inflight_sls(&self.conn)
+                || (db::has_pending_sl_cancels(&self.conn)
+                    && self.is_pending_cancel_drain_due(now));
+            let orders_res = if full_orders {
+                self.broker.get_open_orders().await
+            } else {
+                self.broker.get_open_orders_held().await
+            };
+            match orders_res {
                 Ok(orders) => {
                     self.orders_query_unknown = false;
                     self.reconcile_inflight_sls(&orders, now);
@@ -1354,8 +1386,14 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                 }
             }
 
+            let mid_missing = positions
+                .iter()
+                .any(|p| !mids.contains_key(p.symbol.as_str()));
             // 【第一优先级】优先执行仓位退出与风险平仓！绝不被待撤清理阻塞！
             self.evaluate_exits(&positions, &mids, now).await?;
+            if std::mem::take(&mut self.close_failed) || mid_missing {
+                seen_degrade.push(crate::degrade::DegradeKind::ExitRiskFailed);
+            }
             // T-FIX-02: positions 是平仓**前**抓取的快照, 本轮刚平的标的仍在其中 —
             // 不剔除则守卫会给已平仓位补挂孤儿 SL、快照写出幽灵持仓行、计数滞后一拍。
             drop_just_closed(&mut positions, &closed_snapshot, &self.closed_this_cycle);
@@ -1389,7 +1427,11 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             // 【待撤排空】退出和保护挂设完成后，若节流到期且存在待撤记录或在途单，复用已查到的挂单视图进行 drain
             let has_pending = db::has_pending_sl_cancels(&self.conn);
             let has_inflight = db::has_inflight_sls(&self.conn);
-            if !degraded && self.is_pending_cancel_drain_due(now) && (has_pending || has_inflight) {
+            if !degraded
+                && full_orders
+                && self.is_pending_cancel_drain_due(now)
+                && (has_pending || has_inflight)
+            {
                 self.last_pending_cancel_drain = Some(now);
                 self.drain_pending_sl_cancels(now, cached_open_orders.as_deref())
                     .await;
@@ -2047,7 +2089,15 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                         self.active_pool,
                         fresh_pool
                     );
+                    let added: Vec<String> = fresh_pool
+                        .iter()
+                        .filter(|sym| !self.active_pool.contains(*sym))
+                        .cloned()
+                        .collect();
                     self.active_pool = fresh_pool;
+                    if !self.dry_run {
+                        set_pool_leverage(self.broker.as_ref(), &added).await;
+                    }
                     if let Err(e) = self.refresh_asset_metas().await {
                         ts_eprintln!(
                             "[Engine] T-OPS-38: failed to refresh asset metas on pool rotation: {}",
@@ -2305,6 +2355,9 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
             };
 
             if let Some(exit_sig) = exit_decision {
+                if self.close_retry_after.get(sym).is_some_and(|t| now < *t) {
+                    continue;
+                }
                 ts_println!(
                     "[Exit] Triggered exit on {}: {:?} at ${:.4} (Reason: {})",
                     sym,
@@ -2363,6 +2416,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                     match self.broker.place_order(order_intent).await {
                         Ok(outcome) => {
                             ts_println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
+                            self.close_retry_after.remove(sym);
                             if let OrderOutcome::Filled { oid, .. } = &outcome.outcome {
                                 if outcome.symbol == pos.symbol {
                                     close_ownership = self.cost_order(
@@ -2459,6 +2513,13 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                                 sym,
                                 err_msg
                             );
+                            // WS ticks arrive many times a second; every retry spends the address
+                            // action budget that resting stops also depend on.
+                            self.close_retry_after.insert(
+                                sym.to_string(),
+                                now + chrono::Duration::seconds(CLOSE_RETRY_SECS),
+                            );
+                            self.close_failed = true;
                             continue;
                         }
                     }
@@ -8275,6 +8336,220 @@ mod tests {
 
         drop(engine);
         let _ = std::fs::remove_file(&path);
+    }
+
+    async fn close_test_engine(
+        intents: Arc<std::sync::Mutex<Vec<OrderIntent>>>,
+        fail_error: Option<String>,
+    ) -> (
+        RealTradingEngine<
+            ExitInspectBroker,
+            signal_builder::BreakoutFactor,
+            crate::pool::SqliteUniversePool,
+        >,
+        std::path::PathBuf,
+    ) {
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let broker = ExitInspectBroker {
+            placed_intents: intents,
+            should_fail: false,
+            fail_error,
+            mock_positions: None,
+            mock_open_orders: Some(Vec::new()),
+        };
+        let engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+        (engine, path)
+    }
+
+    fn close_test_position(sym: &str) -> HlPosition {
+        HlPosition {
+            symbol: Symbol::new(sym),
+            size: 1.0,
+            entry_price: Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 50.0,
+            max_leverage: 2,
+        }
+    }
+
+    fn close_test_mids(sym: &str, px: f64) -> HashMap<String, Price> {
+        HashMap::from([(sym.to_string(), Price::new(px).unwrap())])
+    }
+
+    fn midday_utc() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 11, 10, 16, 0, 0).unwrap()
+    }
+
+    #[tokio::test]
+    async fn failed_close_waits_before_retrying_and_is_reported() {
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (mut engine, path) = close_test_engine(
+            intents.clone(),
+            Some("Order could not immediately match against any resting orders".to_string()),
+        )
+        .await;
+        let sym = "XYZ-ARM";
+        let pos = close_test_position(sym);
+        let mids = close_test_mids(sym, 90.0);
+        let t0 = midday_utc();
+        engine
+            .evaluate_exits(&[pos.clone()], &mids, t0)
+            .await
+            .unwrap();
+        assert_eq!(intents.lock().unwrap().len(), 1);
+        assert!(
+            engine.close_failed,
+            "a rejected close must not read as success"
+        );
+        engine
+            .evaluate_exits(
+                &[pos.clone()],
+                &mids,
+                t0 + chrono::Duration::milliseconds(200),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            intents.lock().unwrap().len(),
+            1,
+            "no retry inside the window"
+        );
+        engine
+            .evaluate_exits(
+                &[pos],
+                &mids,
+                t0 + chrono::Duration::seconds(CLOSE_RETRY_SECS),
+            )
+            .await
+            .unwrap();
+        assert_eq!(intents.lock().unwrap().len(), 2, "retry after the window");
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn retry_window_is_per_symbol_and_does_not_hold_back_others() {
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (mut engine, path) = close_test_engine(intents.clone(), None).await;
+        let t0 = midday_utc();
+        engine
+            .close_retry_after
+            .insert("XYZ-ARM".to_string(), t0 + chrono::Duration::seconds(1));
+        let positions = [
+            close_test_position("XYZ-ARM"),
+            close_test_position("XYZ-AMD"),
+        ];
+        let mids = HashMap::from([
+            ("XYZ-ARM".to_string(), Price::new(90.0).unwrap()),
+            ("XYZ-AMD".to_string(), Price::new(90.0).unwrap()),
+        ]);
+        engine.evaluate_exits(&positions, &mids, t0).await.unwrap();
+        let sent = intents.lock().unwrap();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].symbol.as_str(), "XYZ-AMD");
+        drop(sent);
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn fast_track_leaves_positions_without_a_current_price_to_rest() {
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (mut engine, path) = close_test_engine(intents.clone(), None).await;
+        let t0 = midday_utc();
+        engine.cached_positions = vec![close_test_position("XYZ-ARM"), close_test_position("BTC")];
+        engine
+            .evaluate_exits_fast(&close_test_mids("BTC", 90.0), t0)
+            .await
+            .unwrap();
+        let sent = intents.lock().unwrap();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].symbol.as_str(), "BTC");
+        drop(sent);
+        assert_eq!(
+            engine.cached_positions.len(),
+            1,
+            "BTC closed, ARM still tracked"
+        );
+        assert_eq!(engine.cached_positions[0].symbol.as_str(), "XYZ-ARM");
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn rest_round_alerts_when_a_held_position_has_no_price() {
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (mut engine, path) = close_test_engine(intents, None).await;
+        engine.broker = Arc::new(ExitInspectBroker {
+            placed_intents: Arc::new(std::sync::Mutex::new(Vec::new())),
+            should_fail: false,
+            fail_error: None,
+            mock_positions: Some(vec![close_test_position("XYZ-ARM")]),
+            mock_open_orders: Some(Vec::new()),
+        });
+        engine
+            .evaluate_exits_and_risk(midday_utc(), false)
+            .await
+            .unwrap();
+        assert!(engine
+            .degrade
+            .is_notifying(crate::degrade::DegradeKind::ExitRiskFailed));
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn structural_stop_fires_exactly_on_the_stop_price() {
+        let stop_long = sl_trigger_price(100.0, 1, 0.03);
+        assert!(crossed_structural_stop(stop_long, 100.0, 1, 0.03));
+        assert!(!crossed_structural_stop(stop_long + 0.01, 100.0, 1, 0.03));
+        let stop_short = sl_trigger_price(100.0, -1, 0.03);
+        assert!(crossed_structural_stop(stop_short, 100.0, -1, 0.03));
+        assert!(!crossed_structural_stop(stop_short - 0.01, 100.0, -1, 0.03));
+    }
+
+    #[test]
+    fn a_stop_on_another_symbol_does_not_protect_this_position() {
+        let position = close_test_position("XYZ-ARM");
+        let order = |symbol: &str| HlOpenOrder {
+            symbol: Symbol::new(symbol),
+            oid: 1,
+            limit_px: Price::new(97.0).unwrap(),
+            quantity: Quantity::new(1.0).unwrap(),
+            side: "A".to_string(),
+            timestamp_ms: 0,
+            cloid: None,
+            is_trigger: true,
+            reduce_only: true,
+            trigger_condition: Some("Price below 97".to_string()),
+        };
+        assert!(validate_order_protective_stop(&order("XYZ-ARM"), &position).is_some());
+        assert!(validate_order_protective_stop(&order("XYZ-AMD"), &position).is_none());
     }
 
     #[tokio::test]

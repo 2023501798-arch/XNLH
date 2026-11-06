@@ -62,6 +62,15 @@ pub fn check_breadth_gate(conn: &Connection) -> Result<GateDecision, GateError> 
             );
             return Ok(GateDecision::Closed { reason });
         }
+        if !state.eq_ignore_ascii_case("OFF") {
+            return Err(GateError::StateUnavailable(format!(
+                "breadth_gate_state state={state} is not OFF"
+            )));
+        }
+    } else {
+        return Err(GateError::StateUnavailable(
+            "breadth_gate_state has no state".to_string(),
+        ));
     }
 
     // T-OBS-20 (2026-10-06): 数据过期检查 — 原实现只判 `state == "ON"`,
@@ -110,6 +119,11 @@ pub fn check_breadth_gate(conn: &Connection) -> Result<GateDecision, GateError> 
                          max 1) — fail-closed. Check whether the 07:15 UTC breadth cron \
                          is still running.",
                         day, today, days
+                    )));
+                }
+                Some(days) if days < 0 => {
+                    return Err(GateError::StateUnavailable(format!(
+                        "breadth_gate_state day={day} is in the future (today={today})"
                     )));
                 }
                 Some(_) => { /* 相差 ≤1 天, 放行 (跨周末/单日延迟容错) */ }
@@ -188,6 +202,27 @@ mod tests {
         .unwrap();
         let res = check_breadth_gate(&conn).unwrap();
         assert!(matches!(res, GateDecision::Closed { .. }));
+    }
+
+    #[test]
+    fn test_only_a_current_off_opens() {
+        let today = chrono::Utc::now().date_naive();
+        let future = today + chrono::Duration::days(1);
+        for payload in [
+            format!(r#"{{"state":"FAIL","day":"{today}"}}"#),
+            format!(r#"{{"state":"unknown","day":"{today}"}}"#),
+            format!(r#"{{"state":null,"day":"{today}"}}"#),
+            format!(r#"{{"day":"{today}"}}"#),
+            format!(r#"{{"state":"OFF","day":"{future}"}}"#),
+        ] {
+            let conn = setup_test_db();
+            conn.execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                [&payload],
+            )
+            .unwrap();
+            assert!(check_breadth_gate(&conn).is_err(), "{payload}");
+        }
     }
 
     #[test]

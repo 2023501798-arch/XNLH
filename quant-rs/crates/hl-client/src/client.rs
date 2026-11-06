@@ -134,6 +134,28 @@ pub fn resolve_hl_api_coin(sym: &str) -> String {
     format!("xyz:{}", upper)
 }
 
+const WS_MIDS_FRESH_MS: u64 = 5000;
+
+fn ws_channel_fresh(last_ms: u64, now_ms: u64) -> bool {
+    last_ms > 0 && now_ms.saturating_sub(last_ms) < WS_MIDS_FRESH_MS
+}
+
+/// Main and xyz are separate WS channels and one can stop while the other flows. A price from a
+/// stopped channel is left out rather than served as current, so its positions fall to REST.
+fn merge_fresh_mids(
+    main: (&HashMap<String, Price>, u64),
+    xyz: (&HashMap<String, Price>, u64),
+    now_ms: u64,
+) -> HashMap<String, Price> {
+    let mut merged = HashMap::new();
+    for (mids, last_ms) in [main, xyz] {
+        if ws_channel_fresh(last_ms, now_ms) {
+            merged.extend(mids.iter().map(|(k, v)| (k.clone(), *v)));
+        }
+    }
+    merged
+}
+
 pub fn insert_mid_with_aliases(map: &mut HashMap<String, Price>, sym: &str, price: Price) {
     map.insert(sym.to_string(), price);
     let clean = sym.trim_start_matches("xyz:");
@@ -538,6 +560,7 @@ pub struct HlClient {
     pub http: reqwest::Client,
     pub ws_mids: Arc<tokio::sync::RwLock<HashMap<String, Price>>>,
     pub last_ws_ts_ms: Arc<std::sync::atomic::AtomicU64>,
+    last_ws_xyz_ts_ms: Arc<std::sync::atomic::AtomicU64>,
     pub mids_watch_tx: tokio::sync::watch::Sender<Arc<HashMap<String, Price>>>,
     /// 全部 HIP-3 builder DEX 名 (init 时解析一次)。
     /// 供 `get_positions` 跨 DEX 聚合 —— 不再硬编码 `["xyz"]`。
@@ -547,6 +570,8 @@ pub struct HlClient {
     last_full_dex_scan: std::sync::Mutex<Option<std::time::Instant>>,
     /// T-OPS-36: 429 限流静默退避冷却截止时刻 (退避期内停止向 CloudFront 发送试探请求)
     pub rate_limit_cooldown_until: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+    /// The ledger collector backs off on its own: its 429 must not blind stop and position checks.
+    ledger_cooldown_until: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     /// 持仓缓存 (读取时刻, 结果) — 避免 1s 主循环把 API 打满
     position_cache: std::sync::Mutex<Option<(std::time::Instant, Vec<HlPosition>)>>,
     equity_cache: std::sync::Mutex<Option<(std::time::Instant, HlEquity)>>,
@@ -650,14 +675,18 @@ impl HlClient {
 
         let ws_mids = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
         let last_ws_ts_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let last_ws_xyz_ts_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let (mids_watch_tx, _) = tokio::sync::watch::channel(Arc::new(HashMap::new()));
 
         let ws_mids_clone = Arc::clone(&ws_mids);
         let last_ws_ts_clone = Arc::clone(&last_ws_ts_ms);
+        let last_ws_xyz_ts_clone = Arc::clone(&last_ws_xyz_ts_ms);
         let mids_watch_tx_clone = mids_watch_tx.clone();
 
         let ws_url = config.ws_url().to_string();
         tokio::spawn(async move {
+            let mut main_mids: HashMap<String, Price> = HashMap::new();
+            let mut xyz_mids: HashMap<String, Price> = HashMap::new();
             loop {
                 match connect_async(&ws_url).await {
                     Ok((mut ws_stream, _)) => {
@@ -699,19 +728,27 @@ impl HlClient {
                                             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
                                                 if val.get("channel").and_then(|c| c.as_str()) == Some("allMids") {
                                                     if let Some(mids) = val.get("data").and_then(|d| d.get("mids")).and_then(|m| m.as_object()) {
-                                                        let mut w = ws_mids_clone.write().await;
+                                                        let is_xyz = mids.keys().next().is_some_and(|k| k.starts_with("xyz:"));
+                                                        let channel = if is_xyz { &mut xyz_mids } else { &mut main_mids };
                                                         for (k, v) in mids {
                                                             if let Some(s) = v.as_str() {
                                                                 if let Ok(pf) = s.parse::<f64>() {
                                                                     if let Some(p) = Price::new(pf) {
-                                                                        insert_mid_with_aliases(&mut w, k, p);
+                                                                        insert_mid_with_aliases(channel, k, p);
                                                                     }
                                                                 }
                                                             }
                                                         }
                                                         let now_ms = Utc::now().timestamp_millis() as u64;
-                                                        last_ws_ts_clone.store(now_ms, std::sync::atomic::Ordering::Relaxed);
-                                                        let arc_map = Arc::new(w.clone());
+                                                        let clock = if is_xyz { &last_ws_xyz_ts_clone } else { &last_ws_ts_clone };
+                                                        clock.store(now_ms, std::sync::atomic::Ordering::Relaxed);
+                                                        let fresh = merge_fresh_mids(
+                                                            (&main_mids, last_ws_ts_clone.load(std::sync::atomic::Ordering::Relaxed)),
+                                                            (&xyz_mids, last_ws_xyz_ts_clone.load(std::sync::atomic::Ordering::Relaxed)),
+                                                            now_ms,
+                                                        );
+                                                        let arc_map = Arc::new(fresh.clone());
+                                                        *ws_mids_clone.write().await = fresh;
                                                         let _ = mids_watch_tx_clone.send(arc_map);
                                                     }
                                                 }
@@ -762,11 +799,13 @@ impl HlClient {
             http,
             ws_mids,
             last_ws_ts_ms,
+            last_ws_xyz_ts_ms,
             mids_watch_tx,
             perp_dex_names,
             active_dexs: std::sync::Mutex::new(Vec::new()),
             last_full_dex_scan: std::sync::Mutex::new(None),
             rate_limit_cooldown_until: Arc::new(std::sync::Mutex::new(None)),
+            ledger_cooldown_until: Arc::new(std::sync::Mutex::new(None)),
             position_cache: std::sync::Mutex::new(None),
             equity_cache: std::sync::Mutex::new(None),
             positions_degraded: std::sync::Mutex::new(false),
@@ -891,7 +930,10 @@ impl HlClient {
                     if let Some((_, cached)) = cache.as_ref() {
                         return Ok(cached.clone());
                     }
-                    return Ok(Vec::new());
+                    return Err(RateLimited {
+                        source: anyhow!("positions unknown during rate-limit cooldown"),
+                    }
+                    .into());
                 }
             }
         }
@@ -1015,7 +1057,7 @@ impl HlClient {
                 "mainnet"
             },
             &format!("{:#x}", self.config.master_address),
-            self.rate_limit_cooldown_until.clone(),
+            self.ledger_cooldown_until.clone(),
         )
     }
 
@@ -1280,7 +1322,27 @@ impl HlClient {
         Ok((ok, failed))
     }
 
+    /// Every DEX. Only this view can prove that an order is absent.
     pub async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+        self.scan_open_orders(build_dex_scan_list(true, &self.perp_dex_names, &[], &[]))
+            .await
+    }
+
+    /// Main DEX plus every DEX that holds a position or awaits confirmation. Each DEX costs 20
+    /// weight, so scanning all 11 every 5s while holding is more than twice the 1200/min limit.
+    pub async fn get_open_orders_held(&self) -> Result<Vec<HlOpenOrder>> {
+        let active = self.active_dexs.lock().unwrap().clone();
+        let pending = self.pending_dexs.lock().unwrap().clone();
+        self.scan_open_orders(build_dex_scan_list(
+            false,
+            &self.perp_dex_names,
+            &active,
+            &pending,
+        ))
+        .await
+    }
+
+    async fn scan_open_orders(&self, dex_list: Vec<Option<&str>>) -> Result<Vec<HlOpenOrder>> {
         if self
             .rate_limit_cooldown_until
             .lock()
@@ -1295,9 +1357,6 @@ impl HlClient {
         let master = self.config.master_address;
         let mut res = Vec::new();
         let mut errors = Vec::new();
-
-        let mut dex_list: Vec<Option<&str>> = vec![None];
-        dex_list.extend(self.perp_dex_names.iter().map(|d| Some(d.as_str())));
 
         for (i, dex) in dex_list.into_iter().enumerate() {
             // 请求间留间隔 — 见 DEX_SCAN_GAP_MS 注释 (防 CloudFront 突发限流)
@@ -1407,10 +1466,13 @@ impl HlClient {
 
     pub async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
         let now_ms = Utc::now().timestamp_millis() as u64;
-        let last_ts = self
+        let main_ts = self
             .last_ws_ts_ms
             .load(std::sync::atomic::Ordering::Relaxed);
-        if last_ts > 0 && now_ms.saturating_sub(last_ts) < 5000 {
+        let xyz_ts = self
+            .last_ws_xyz_ts_ms
+            .load(std::sync::atomic::Ordering::Relaxed);
+        if ws_channel_fresh(main_ts, now_ms) && ws_channel_fresh(xyz_ts, now_ms) {
             let guard = self.ws_mids.read().await;
             if !guard.is_empty() {
                 return Ok(guard.clone());
@@ -4570,16 +4632,140 @@ mod tests {
                 .unwrap(),
             ws_mids: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
             last_ws_ts_ms: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            last_ws_xyz_ts_ms: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             mids_watch_tx: tx,
             perp_dex_names: vec![],
             active_dexs: std::sync::Mutex::new(vec![]),
             last_full_dex_scan: std::sync::Mutex::new(None),
             rate_limit_cooldown_until: Arc::new(std::sync::Mutex::new(None)),
+            ledger_cooldown_until: Arc::new(std::sync::Mutex::new(None)),
             position_cache: std::sync::Mutex::new(None),
             equity_cache: std::sync::Mutex::new(None),
             positions_degraded: std::sync::Mutex::new(false),
             pending_dexs: std::sync::Mutex::new(vec![]),
         }
+    }
+
+    #[tokio::test]
+    async fn held_order_scan_stays_on_held_dexs_and_full_scan_covers_all() {
+        let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let captured = requests.clone();
+        let (url, handle) = run_mock_info_server(move |body| {
+            captured.lock().unwrap().push(body["dex"].clone());
+            (200, serde_json::json!([]))
+        })
+        .await;
+        let mut client = create_mock_client(&url).await;
+        client.perp_dex_names = vec!["xyz".into(), "para".into(), "mkts".into()];
+        *client.active_dexs.lock().unwrap() = vec!["xyz".into()];
+        *client.pending_dexs.lock().unwrap() = vec!["mkts".into()];
+        client.get_open_orders_held().await.unwrap();
+        assert_eq!(
+            *requests.lock().unwrap(),
+            vec![
+                serde_json::Value::Null,
+                serde_json::json!("xyz"),
+                serde_json::json!("mkts")
+            ]
+        );
+        requests.lock().unwrap().clear();
+        client.get_open_orders().await.unwrap();
+        assert_eq!(requests.lock().unwrap().len(), 4);
+        handle.abort();
+    }
+
+    #[test]
+    fn stopped_ws_channel_is_left_out_of_current_prices() {
+        let price = |v| Price::new(v).unwrap();
+        let main = HashMap::from([("BTC".to_string(), price(1.0))]);
+        let xyz = HashMap::from([("ARM".to_string(), price(2.0))]);
+        let now = 100_000;
+        let both = merge_fresh_mids((&main, now - 4_999), (&xyz, now), now);
+        assert_eq!(both.len(), 2);
+        let main_only = merge_fresh_mids((&main, now), (&xyz, now - 5_000), now);
+        assert!(main_only.contains_key("BTC") && !main_only.contains_key("ARM"));
+        let xyz_only = merge_fresh_mids((&main, 0), (&xyz, now), now);
+        assert!(xyz_only.contains_key("ARM") && !xyz_only.contains_key("BTC"));
+    }
+
+    #[tokio::test]
+    async fn one_stale_ws_channel_sends_mid_lookup_to_rest() {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = calls.clone();
+        let (url, handle) = run_mock_info_server(move |body| {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if body["dex"] == "xyz" {
+                (200, serde_json::json!({"xyz:ARM": "90"}))
+            } else {
+                (200, serde_json::json!({"BTC": "1"}))
+            }
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let now = Utc::now().timestamp_millis() as u64;
+        client
+            .ws_mids
+            .write()
+            .await
+            .insert("ARM".to_string(), Price::new(100.0).unwrap());
+        let order = std::sync::atomic::Ordering::Relaxed;
+        client.last_ws_ts_ms.store(now, order);
+        client.last_ws_xyz_ts_ms.store(now, order);
+        assert_eq!(client.get_all_mids().await.unwrap()["ARM"].as_f64(), 100.0);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        client.last_ws_xyz_ts_ms.store(now - 6_000, order);
+        assert_eq!(client.get_all_mids().await.unwrap()["ARM"].as_f64(), 90.0);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        handle.abort();
+    }
+
+    #[tokio::test]
+    async fn cooldown_without_cached_positions_is_an_error_not_a_flat_book() {
+        let (url, handle) = run_mock_info_server(move |_| (200, serde_json::json!({}))).await;
+        let client = create_mock_client(&url).await;
+        *client.rate_limit_cooldown_until.lock().unwrap() =
+            Some(std::time::Instant::now() + Duration::from_secs(5));
+        let error = client.get_positions().await.unwrap_err();
+        assert!(is_rate_limited(&error));
+        assert!(*client.positions_degraded.lock().unwrap());
+        handle.abort();
+    }
+
+    #[tokio::test]
+    async fn ledger_429_backs_off_the_collector_and_leaves_protection_queries_alone() {
+        use crate::models::*;
+        let (url, handle) = run_mock_info_server(move |body| {
+            if body["type"] == "userAbstraction" {
+                (200, serde_json::json!("unifiedAccount"))
+            } else if body["type"] == "frontendOpenOrders" {
+                (200, serde_json::json!([]))
+            } else {
+                (429, serde_json::json!({"error":"rate limited"}))
+            }
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let context = client.readonly_ledger_context().unwrap();
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let _ = context
+            .collect(
+                &http,
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 100,
+                    end_ms: 1000,
+                },
+                cancel,
+            )
+            .await;
+        assert!(
+            client.ledger_cooldown_until.lock().unwrap().is_some(),
+            "the collector must remember its own 429"
+        );
+        assert!(client.rate_limit_cooldown_until.lock().unwrap().is_none());
+        client.get_open_orders().await.unwrap();
+        handle.abort();
     }
 
     #[tokio::test]

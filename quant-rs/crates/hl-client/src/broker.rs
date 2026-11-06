@@ -24,6 +24,10 @@ pub trait Broker: Send + Sync {
         -> Result<CancelOutcome>;
     async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome>;
     async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>>;
+    /// Orders on the DEXs that matter for known positions. Absence here proves nothing elsewhere.
+    async fn get_open_orders_held(&self) -> Result<Vec<HlOpenOrder>> {
+        self.get_open_orders().await
+    }
     /// 按 cloid 核实订单终态与成交事实 (带入预期方向与数量校验)
     fn query_order_by_cloid(
         &self,
@@ -96,6 +100,9 @@ impl Broker for crate::client::HlClient {
     }
     async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
         self.get_open_orders().await
+    }
+    async fn get_open_orders_held(&self) -> Result<Vec<HlOpenOrder>> {
+        self.get_open_orders_held().await
     }
     async fn query_order_by_cloid(
         &self,
