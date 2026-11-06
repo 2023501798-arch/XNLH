@@ -6457,7 +6457,7 @@ pub fn resolve_entry_time(
 /// - 韩股 (KR): UTC 00:00-06:00 交易，06:00 UTC (KST 15:00) 强平清仓
 /// - 日股 (JP): UTC 00:00-06:00 交易，06:00 UTC (JST 15:00) 强平清仓
 /// - 欧股 (EU): UTC 08:00-16:00 交易，16:00 UTC 强平清仓；08:00 前禁止跨夜
-/// - 美股 (US): UTC 13:00-20:00 交易，20:00 UTC (美股收盘) 强平清仓；13:00 前禁止持仓跨夜
+/// - 美股 (US): 夏令时 UTC 13:00-20:00、冬令时 14:00-21:00，半日市按共享日历提前到收盘时强平；开盘前禁止持仓跨夜
 /// - 加密 (CRYPTO): 24/7 全天候交易，豁免 EOD 强制清仓 (恒 false)
 pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
     let hour = now.hour();
@@ -6707,6 +6707,20 @@ mod tests {
         // 美股 08:00 UTC (盘前禁止持仓) -> EOD
         let t_pre = Utc.with_ymd_and_hms(2026, 9, 16, 8, 0, 0).unwrap();
         assert!(is_eod("NVDA", t_pre));
+    }
+
+    #[test]
+    fn test_is_eod_us_half_day_closes_at_the_calendar_time() {
+        let utc = chrono::Utc;
+        let before = utc.with_ymd_and_hms(2026, 11, 27, 17, 59, 59).unwrap();
+        let close = utc.with_ymd_and_hms(2026, 11, 27, 18, 0, 0).unwrap();
+        let normal = utc.with_ymd_and_hms(2026, 11, 30, 18, 0, 0).unwrap();
+        assert!(!is_eod("XYZ-NVDA", before));
+        assert!(is_eod("XYZ-NVDA", close));
+        assert!(
+            !is_eod("XYZ-NVDA", normal),
+            "ordinary days still close at 21:00"
+        );
     }
 
     /// T-OPS-39: 美股夏令时与冬令时 is_eod 时段判定验证

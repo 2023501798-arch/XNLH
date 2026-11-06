@@ -5,7 +5,8 @@
 
 ## 当前工作
 
-- T-FIX-20261106-RELEASE-SAFETY · claude · branch_pending_gate_and_user_merge：全面扫描修复第 1 批。Codex G 复现的发布工具缺陷：停服后读库失败、启动后检查异常跳过回滚、摘要错误仍启动、状态未知仍换件、回滚只查磁盘、无新心跳算成功、门禁只看文字、无 DONE 仍清理。只改 release_cutover.py、release_real.sh 与测试，不碰引擎，未上生产。
+- T-FIX-20261106-MARKET-CALENDAR · claude · branch_pending_gate_and_user_merge：全面扫描修复第 2 批的日历部分。引擎美股和韩股改读共享日历，删掉重复的假日表；11-27、12-24 和 2027-11-26 半日市 18:00 UTC 强平；日历覆盖范围外不开新仓，强平退回常规时段。日股尚未进入共享日历，暂留本地表
+- T-FIX-20261106-RELEASE-SAFETY · claude · merged_692f8b3d_binary_unchanged：全面扫描修复第 1 批。Codex G 复现的发布工具缺陷：停服后读库失败、启动后检查异常跳过回滚、摘要错误仍启动、状态未知仍换件、回滚只查磁盘、无新心跳算成功、门禁只看文字、无 DONE 仍清理。只改 release_cutover.py、release_real.sh 与测试，不碰引擎，未上生产。
 
 - T-AUD-20261106-DEEP-CLEAN · claude · audit_started：用户要求全面审查与深度清理（更快、更稳、更鲁棒、面板更好看更清晰、性能更好）。先只读审查、出分级报告，再逐项批准实施。
 

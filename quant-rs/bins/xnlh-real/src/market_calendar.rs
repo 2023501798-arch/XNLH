@@ -1,7 +1,7 @@
 //! 市场休市日历 —— 拦截正股法定休市日与周末的**全新开仓**
 //!
-//! 对齐 Python 蓝本: `quant/config/market_calendar.py`(假日表) +
-//! `quant/trading/engine.py` 的 Holiday Guard(2026-09-04)。
+//! 美股与韩股只读 `contracts/market-calendar.sessions.json`, 与 Python、Go 同一份数据。
+//! 日股尚未进入共享日历, 暂留本地表。
 //!
 //! **为什么需要**: 加密股票永续在正股休市期是"死水无量" —— 盘口极薄,
 //! 假信号多且滑点极大, 而持仓要等到下个交易日才能处理。
@@ -13,38 +13,8 @@
 //! 例: 周六 14:00 UTC, `is_eod` 对美股返回 false(在 13-20 点窗内), 必须由本模块拦下。
 
 use chrono::{Datelike, NaiveDate, Weekday};
+use quant_core::market_clock;
 use signal_builder::SessionType;
-
-/// 2026 美股法定休市日 (NYSE/NASDAQ)
-const US_HOLIDAYS_2026: &[(u32, u32, &str)] = &[
-    (1, 1, "New Year's Day"),
-    (1, 19, "Martin Luther King Jr. Day"),
-    (2, 16, "Presidents' Day"),
-    (4, 3, "Good Friday"),
-    (5, 25, "Memorial Day"),
-    (6, 19, "Juneteenth"),
-    (7, 3, "Independence Day observed"),
-    (9, 7, "Labor Day"),
-    (11, 26, "Thanksgiving Day"),
-    (12, 25, "Christmas Day"),
-];
-
-/// 2026 韩股 (KRX) 法定休市日
-const KR_HOLIDAYS_2026: &[(u32, u32, &str)] = &[
-    (1, 1, "New Year's Day"),
-    (2, 16, "Seollal Eve"),
-    (2, 17, "Seollal"),
-    (2, 18, "Seollal"),
-    (3, 2, "Independence Movement Day observed"),
-    (5, 5, "Children's Day"),
-    (5, 25, "Buddha's Birthday"),
-    (9, 24, "Chuseok Eve"),
-    (9, 25, "Chuseok"),
-    (9, 26, "Chuseok"),
-    (10, 9, "Hangul Day"),
-    (12, 25, "Christmas Day"),
-    (12, 31, "Year-end Market Closing"),
-];
 
 /// 2026 日股 (TSE 东京交易所) 法定休市日
 /// 2026-09-29 补录 (T-42 收口): KIOXIA 进生产池, JP 不再借美股表兜底。
@@ -72,37 +42,6 @@ const JP_HOLIDAYS_2026: &[(u32, u32, &str)] = &[
     (12, 31, "Year-end Final Trading Day"),
 ];
 
-/// 2027 美股法定休市日 (NYSE/NASDAQ) (T-DOC-06 / rust M1)
-const US_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
-    (1, 1, "New Year's Day"),
-    (1, 18, "Martin Luther King Jr. Day"),
-    (2, 15, "Presidents' Day"),
-    (3, 26, "Good Friday"),
-    (5, 31, "Memorial Day"),
-    (6, 18, "Juneteenth observed"),
-    (7, 5, "Independence Day observed"),
-    (9, 6, "Labor Day"),
-    (11, 25, "Thanksgiving Day"),
-    (12, 24, "Christmas Day observed"),
-];
-
-/// 2027 韩股 (KRX) 法定休市日
-const KR_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
-    (1, 1, "New Year's Day"),
-    (2, 8, "Seollal"),
-    (2, 9, "Seollal Substitute Holiday"),
-    (3, 1, "Independence Movement Day"),
-    (5, 5, "Children's Day"),
-    (5, 13, "Buddha's Birthday"),
-    (8, 16, "Liberation Day observed"),
-    (9, 14, "Chuseok Eve"),
-    (9, 15, "Chuseok"),
-    (9, 16, "Chuseok翌日"),
-    (10, 4, "National Foundation Day observed"),
-    (10, 11, "Hangul Day observed"),
-    (12, 31, "Year-end Market Closing"),
-];
-
 /// 2027 日股 (TSE 东京交易所) 法定休市日
 const JP_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
     (1, 1, "New Year's Day"),
@@ -128,14 +67,22 @@ const JP_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
 /// 物理同源重定向至 signal_builder::is_us_daylight_saving
 pub use signal_builder::is_us_daylight_saving;
 
-/// T-OPS-39: 返回美股常规交易时段对应的 UTC 小时区间 (包含盘中，不含收盘后)
-/// EDT (夏令时): 13:30 ~ 20:00 UTC，对应小时 13..20 (13,14,15,16,17,18,19)
-/// EST (冬令时): 14:30 ~ 21:00 UTC，对应小时 14..21 (14,15,16,17,18,19,20)
+/// 美股当日交易时段对应的 UTC 小时区间 (不含收盘小时)。
+/// 常规日: EDT 13..20, EST 14..21。半日市按共享日历提前收盘 (如 2026-11-27 为 14..18)。
+/// 日历覆盖范围外退回常规时段: 这里决定的是强平, 不能因为查不到日历就不平仓。
 pub fn us_trading_hours_utc(date: NaiveDate) -> std::ops::Range<u32> {
-    if is_us_daylight_saving(date) {
+    let regular = if is_us_daylight_saving(date) {
         13..20
     } else {
         14..21
+    };
+    let close_hour = market_clock::lookup("US", date)
+        .ok()
+        .and_then(|session| session.close_utc.as_deref())
+        .and_then(|close| close.get(11..13)?.parse::<u32>().ok());
+    match close_hour {
+        Some(hour) if hour < regular.end => regular.start..hour,
+        _ => regular,
     }
 }
 
@@ -152,23 +99,28 @@ pub fn closed_reason(session: SessionType, date: NaiveDate) -> Option<String> {
         return Some(format!("Weekend ({})", date.format("%a")));
     }
 
-    let (y, m, d) = (date.year(), date.month(), date.day());
-    // 2026-09-29 (T-42 收口): KIOXIA 入池后 JP 有真实标的, 启用东证假日表。
-    // EU 仍无标的, 暂借美股表 (待有该市场标的时补表)。
-    // T-DOC-06: 区分 2026 与 2027 年份，杜绝 2027-01-01 起休市拦截失效
-    let table: &[(u32, u32, &str)] = match (session, y) {
-        (SessionType::Kr, 2027) => KR_HOLIDAYS_2027,
-        (SessionType::Kr, _) => KR_HOLIDAYS_2026,
-        (SessionType::Jp, 2027) => JP_HOLIDAYS_2027,
-        (SessionType::Jp, _) => JP_HOLIDAYS_2026,
-        (_, 2027) => US_HOLIDAYS_2027,
-        _ => US_HOLIDAYS_2026,
+    if session == SessionType::Jp {
+        let table = match date.year() {
+            2026 => JP_HOLIDAYS_2026,
+            2027 => JP_HOLIDAYS_2027,
+            _ => return Some("Calendar coverage ended (JP)".into()),
+        };
+        return table
+            .iter()
+            .find(|(m, d, _)| *m == date.month() && *d == date.day())
+            .map(|(_, _, name)| format!("Market holiday ({})", name));
+    }
+    // 美/韩只认共享日历, EU 没有标的继续借美股。查不到一律不开新仓, 存量持仓的出场不经过这里。
+    let market = if session == SessionType::Kr {
+        "KR"
+    } else {
+        "US"
     };
-
-    table
-        .iter()
-        .find(|(hm, hd, _)| *hm == m && *hd == d)
-        .map(|(_, _, name)| format!("Market holiday ({})", name))
+    match market_clock::lookup(market, date) {
+        Ok(row) if row.trading_day => None,
+        Ok(row) => Some(format!("Market holiday ({})", row.reason)),
+        Err(e) => Some(format!("Calendar unavailable ({market}): {e}")),
+    }
 }
 
 #[cfg(test)]
@@ -184,7 +136,7 @@ mod tests {
         let mut day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
         while day.year() <= 2027 {
             for (market, session) in [("US", SessionType::Us), ("KR", SessionType::Kr)] {
-                let shared = quant_core::market_clock::lookup(market, day).unwrap();
+                let shared = market_clock::lookup(market, day).unwrap();
                 assert_eq!(
                     closed_reason(session, day).is_none(),
                     shared.trading_day,
@@ -292,5 +244,39 @@ mod tests {
             14..21,
             "冬令时盘中 UTC 14..21"
         );
+    }
+
+    #[test]
+    fn half_days_close_early_and_regular_days_match_the_calendar() {
+        assert_eq!(us_trading_hours_utc(d(2026, 11, 27)), 14..18);
+        assert_eq!(us_trading_hours_utc(d(2026, 12, 24)), 14..18);
+        assert_eq!(us_trading_hours_utc(d(2027, 11, 26)), 14..18);
+        let mut day = d(2026, 1, 1);
+        while day.year() <= 2027 {
+            let row = market_clock::lookup("US", day).unwrap();
+            if let Some(close) = row.close_utc.as_deref() {
+                assert_eq!(
+                    us_trading_hours_utc(day).end.to_string(),
+                    close[11..13],
+                    "{day}"
+                );
+            }
+            day = day.succ_opt().unwrap();
+        }
+    }
+
+    #[test]
+    fn outside_coverage_blocks_entries_but_keeps_the_regular_session() {
+        let beyond = d(2028, 1, 4);
+        for session in [
+            SessionType::Us,
+            SessionType::Kr,
+            SessionType::Jp,
+            SessionType::Eu,
+        ] {
+            assert!(closed_reason(session, beyond).is_some(), "{session:?}");
+        }
+        assert!(closed_reason(SessionType::Crypto, beyond).is_none());
+        assert_eq!(us_trading_hours_utc(beyond), 14..21);
     }
 }
