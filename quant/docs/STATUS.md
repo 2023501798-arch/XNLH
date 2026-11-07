@@ -3,7 +3,11 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 最新发布（2026-11-07 11:56，每日 1m K 线）
+## 最新发布（2026-11-07 13:2x，1m 完成判定）
+
+来源d999f643已合main。sync_candles_1m.py 25e6d904；real 43ad33c6、ops cfedd3d6 未变未重启。[完整记录](DECISIONS.md#decision-dec-20261107-08-review-followup)
+
+## 上一次发布（2026-11-07 11:56，每日 1m K 线）
 
 来源c5bda515已合main。新增脚本 sync_candles_1m.py 5bf57b80 和一行 crontab；real 43ad33c6、ops cfedd3d6 未变未重启。[完整记录](DECISIONS.md#decision-dec-20261107-07-candles-1m)
 

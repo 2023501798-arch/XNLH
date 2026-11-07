@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-FIX-20261107-CANDLES-COMPLETE · claude · branch_pending_user_merge：Codex 复审 R1。1m 不再以文件存在判定完成，不足 1440 根或文件损坏都会在 3 天窗口内重抓，只有更多才覆盖；本机按文件大小同步；打包失败也清服务器临时文件。真实数据 11-04 有 14 只开头缺 2 至 51 分钟，交易所已不提供，补不回。
+- T-FIX-20261107-CANDLES-COMPLETE · claude · deployed_merged_main_d999f643（DEC-20261107-08）：Codex 复审 R1。1m 不再以文件存在判定完成，不足 1440 根或文件损坏都会在 3 天窗口内重抓，只有更多才覆盖；本机按文件大小同步；打包失败也清服务器临时文件。真实数据 11-04 有 14 只开头缺 2 至 51 分钟，交易所已不提供，补不回。
 - T-DATA-20261107-CANDLES-1M · claude · deployed_merged_main_c5bda515（DEC-20261107-07）：交易所 1m K 线只留约 3.5 天。每天 08:00 UTC（两个市场都收盘、引擎空仓）用 REST 保存 xyz 全部在线标的已收完的 1m，每 15 秒一个请求，遇限流当天停止，下一次补上。pull_backups 拉回本机并检查是否漏跑。WebSocket 不用：实测订阅不存在的标的会断掉整条连接，无成交的分钟也不推。
 - T-OPS-20261107-RESTORE-DRILL · claude · offline_done_new_machine_pending：本机隔离环境按手册恢复。文件、依赖、回填、面包度、面板、周二任务和引擎启动都跑通，手册已补目录、软链、回填和钱包核对。未验证 systemd、cron 和真实钱包。
 - T-FIX-20261107-EXTERNAL-CLOSE · claude · deployed_20261107（217c727e，DEC-20261107-06）：外部平仓通知显示实际成交时间和数量，晚补记时另列补记时间。xnlh-ops fills 改按 exit_time 匹配，晚补记的平仓不再误报漏记。
