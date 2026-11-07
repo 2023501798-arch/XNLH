@@ -87,5 +87,29 @@
       "next_bar_and_cash_deadline_valid": true
     }
   ],
-  "archival_note": "Only repository-root discovery, adjacent spec path and launch docstring changed after the first run. No strategy/statistical parameters changed; archival reproduction is checked separately."
+  "archival_note": "Only repository-root discovery, adjacent spec path and launch docstring changed after the first run. No strategy/statistical parameters changed; archival reproduction is checked separately.",
+  "archival_reproduction": {
+    "source_commit": "1f71c466b38cf513fd5bebeff4b581915c9ad1e2",
+    "source_status": "",
+    "command": [
+      "unshare",
+      "-Urn",
+      "bash",
+      "-c",
+      "ip link set lo up; exec /home/man_shan_ji/xnlh-venv/bin/python archive/research/mr01-20261107/mean_reversion_mr01.py --spec archive/research/mr01-20261107/MR01_FROZEN_20261107.json --out scratch/mr01-archival-reproduction-20261107"
+    ],
+    "proc_returncode": 0,
+    "elapsed_monotonic_seconds": 140.56188612899996,
+    "log_sha256": "936921cd0b992539dc6437bb8ccba01c8b35beae625fcc0d5ea22f08f5445509",
+    "all_cases_equal": true,
+    "input_identity_equal": true,
+    "frozen_spec_equal": true,
+    "engine_equal": true,
+    "script_sha256": "2fd35d27eb0340772ad105a2cbd9314d90cc1a3aed4d735dc62e9eb45a5adb23"
+  },
+  "archived_log": {
+    "path": "run.log.gz",
+    "raw_sha256": "936921cd0b992539dc6437bb8ccba01c8b35beae625fcc0d5ea22f08f5445509",
+    "compressed_sha256": "fb3d172d12c52701f542efa4770f4978f5264a501a17ed2052d33aa4f7a93611"
+  }
 }
