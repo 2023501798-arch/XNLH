@@ -90,10 +90,11 @@ def period_stats(experiments):
 
 def live_replay(args, ohlcv_frame):
     from quant.universe.rolling_backtest import backtest_window
+    from quant.scripts.compare_trades import match_trade_entries
     import pandas as pd
     ledger = sqlite3.connect(f'file:{args.ledger}?mode=ro&immutable=1', uri=True)
     ledger.row_factory = sqlite3.Row
-    live = [dict(r) for r in ledger.execute('select * from trades where exit_time < ? and pnl is not null order by julianday(entry_time)', (SEAL,))]
+    live = [dict(r) for r in ledger.execute('select * from trades where julianday(exit_time) < julianday(?) and pnl is not null order by julianday(entry_time)', (SEAL,))]
     for r in live:
         r['entry'], r['dir'] = pd.to_datetime(r['entry_time'], utc=True), direction(r['direction'])
         r['move'] = r['dir'] * (r['exit_price'] / r['entry_price'] - 1)
@@ -104,14 +105,11 @@ def live_replay(args, ohlcv_frame):
             d = dict(t) if isinstance(t, dict) else dict(t.__dict__)
             d['entry'], d['dir'], d['sym'] = pd.to_datetime(d['entry_time'], utc=True), direction(d.get('pos', d.get('direction'))), symbol
             d['move'] = d['dir'] * (d['exit_price'] / d['entry_price'] - 1)
+            d['symbol'] = symbol
             model.append(d)
-    used, pairs = set(), []
-    for r in live:
-        for i, d in enumerate(model):
-            if i not in used and d['sym'] == r['symbol'] and d['dir'] == r['dir'] and abs((d['entry'] - r['entry']).total_seconds()) <= 3600:
-                used.add(i)
-                pairs.append((r, d))
-                break
+    pairs, matching_failures = match_trade_entries(live, model, max_entry_delay_s=3600)
+    if matching_failures:
+        print('entry matching notes', matching_failures)
     print(f"\nlive {len(live)} trades moves {sum(r['move'] for r in live):+.2%} pnl {sum(r['pnl'] for r in live):+.2f}; same symbols and dates in backtest {len(model)} trades moves {sum(d['move'] for d in model):+.2%}")
     print(f"matched {len(pairs)}: live {sum(r['move'] for r, _ in pairs):+.2%} backtest {sum(d['move'] for _, d in pairs):+.2%}")
     gaps = sorted((r['move'] - d['move'], r['symbol'], str(r['entry'])[:16], r['exit_type']) for r, d in pairs)
