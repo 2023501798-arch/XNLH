@@ -9,8 +9,6 @@ members = [
     "crates/hl-client",
     "crates/telegram",
     "bins/backtest-cli",
-    "bins/portfolio-cli",
-    "bins/rolling-cli",
     "bins/xnlh-real",
     "bins/xnlh-ops",
 ]
