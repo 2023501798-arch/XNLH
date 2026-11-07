@@ -4,6 +4,21 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261107-04-one-telegram"></a>
+## [DEC-20261107-04] 统一 Telegram 发送，门禁加入 Rust 测试（claude）
+
+- **背景**：引擎、xnlh-ops、Python 各有一份发送代码，行为不一致，xnlh-ops 遇到错误 HTML 会丢消息。门禁不跑 cargo test，删除 rotate 时漏下的失败测试从 2199c7d8 起留在 main。
+- **批准人与时刻**：user 当次明确“先加入门禁 合入 并且部署吧”，约 05:34 UTC，宿主未提供用户消息精确时刻。用词是“部署”不是“执行”，批准时四要素尚未报告；已于 05:57 UTC 前在会话中报出，再启动切换。
+- **决策与影响**：main 从 a5017718 快进至 fd73a30b。新增 telegram 库，xnlh-real、xnlh-ops 链接，Python 走 `xnlh-ops notify`。消息内容不变。alert.py 删除币安错误码表和未使用的方法。门禁 12 道变 13 道，新增 RUST_TESTS，AGENTS、README 和发布脚本同步。不采纳 Codex 旧分支 f617c705 的通知数据库和跨进程去重。
+- **验证**：门禁 13/13 两次（合入前和发布时）。telegram 库 6 项，Rust 全工作区通过。
+- **部署**：05:52 UTC 用 `release_files.sh` 替换 `bin/xnlh-ops`→e06b3792、`trading/alert.py`→25ad9dd3、`scripts/check_breadth.py`→655531fd、`contracts/manifest.json`→b839f668，旧件 `/opt/xnlh/backup/release-fd73a30/`。之后发一条真实测试消息，SEND_RESULT True，user 确认收到。06:18:01 UTC 用 `release_real.sh` 切换引擎。前基线：峰值 805.651642、熔断 0、连亏 4、资金 752.686439、39 笔、quick_check ok、无未结案跟踪，门禁 OFF（数据至 11-06），空仓。
+- **回退**：`/opt/xnlh/backup/release-fd73a30/xnlh-real`（bc4709d0），需用户当次授权。
+- **结果（06:21 UTC）**：real PID 3189685，运行和磁盘都是 cabb5c1b8f1698dad4ef758cebd00878f7ad5f470e322470f02743d2fb919b78，NRestarts 0；三个服务 active；权益 752.69；doctor 0 问题；重启后日志无致命行、无 error/warn/fail 行。
+- **未决**：引擎自己发送告警还没有真实触发过；新引擎未经历真实开仓和止损。11-10 换池将第一次经 `xnlh-ops notify` 发 Python 告警。
+- **规则**：系统按将来承载更大资金来建，账户金额不作为放宽可靠性或删除保护的理由。此前提交信息里“750 美元不值得”的说法不再作为依据。
+
+---
+
 <a id="decision-dec-20261107-03-remove-go"></a>
 ## [DEC-20261107-03] 删除 Go 工具，部署只改告警文案的引擎（claude）
 

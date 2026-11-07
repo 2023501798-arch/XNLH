@@ -3,7 +3,11 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 最新发布（2026-11-07 03:16，删除 Go，引擎改告警文案）
+## 最新发布（2026-11-07 06:18，统一 Telegram，门禁 13 道）
+
+来源fd73a30b已合main。real运行/磁盘SHA cabb5c1b8f1698dad4ef758cebd00878f7ad5f470e322470f02743d2fb919b78，06:18:01 UTC启动PID3189685。ops e06b3792；alert 25ad9dd3、check_breadth 655531fd、manifest b839f668。成交39笔、连亏4、权益752.686439、空仓。[完整记录](DECISIONS.md#decision-dec-20261107-04-one-telegram)
+
+## 上一次发布（2026-11-07 03:16，删除 Go，引擎改告警文案）
 
 来源69760ef1已合main。real运行/磁盘SHA bc4709d09fd08d748056ffb190cf1ddfbf0d2b4752ff84836f2eac3363fba9ce，03:16:33 UTC启动PID3179611。ops fd8ac7b1未变。成交39笔、连亏4、权益752.686439、空仓。[完整记录](DECISIONS.md#decision-dec-20261107-03-remove-go)
 
