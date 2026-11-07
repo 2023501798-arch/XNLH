@@ -3,7 +3,11 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 最新发布（2026-11-07 13:2x，1m 完成判定）
+## 最新发布（2026-11-07 15:54，手账版面板）
+
+来源b0b3b047已合main。替换面板 4 个文件并新增 2 个字体，面板已重启；real 43ad33c6、ops cfedd3d6 未变未重启。[完整记录](DECISIONS.md#decision-dec-20261107-09-panel-notebook)
+
+## 上一次发布（2026-11-07 13:2x，1m 完成判定）
 
 来源d999f643已合main。sync_candles_1m.py 25e6d904；real 43ad33c6、ops cfedd3d6 未变未重启。[完整记录](DECISIONS.md#decision-dec-20261107-08-review-followup)
 
