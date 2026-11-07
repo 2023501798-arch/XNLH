@@ -3,7 +3,11 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 最新发布（2026-11-07 06:18，统一 Telegram，门禁 13 道）
+## 最新发布（2026-11-07 07:07，定时备份和 ops）
+
+来源9eb8f089已合main。ops 23893d17；real cabb5c1b 未变未重启。[完整记录](DECISIONS.md#decision-dec-20261107-05-backup-schedule)
+
+## 上一次发布（2026-11-07 06:18，统一 Telegram，门禁 13 道）
 
 来源fd73a30b已合main。real运行/磁盘SHA cabb5c1b8f1698dad4ef758cebd00878f7ad5f470e322470f02743d2fb919b78，06:18:01 UTC启动PID3189685。ops e06b3792；alert 25ad9dd3、check_breadth 655531fd、manifest b839f668。成交39笔、连亏4、权益752.686439、空仓。[完整记录](DECISIONS.md#decision-dec-20261107-04-one-telegram)
 

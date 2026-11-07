@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-OPS-20261107-BACKUP-SCHEDULE · claude · branch_pending_user_merge：Windows 任务 XNLH-PullBackups 已装（用户明确“定时备份”），每天 11:30 北京时间。失败经 xnlh-ops notify 告警，成功写 last_local_pull，盘前自检 3 天黄、6 天红。ops 需部署，不动引擎。
+- T-OPS-20261107-BACKUP-SCHEDULE · claude · deployed_merged_main_9eb8f089（[DEC-20261107-05](DECISIONS.md#decision-dec-20261107-05-backup-schedule)）：Windows 任务 XNLH-PullBackups 已装（用户明确“定时备份”），每天 11:30 北京时间。失败经 xnlh-ops notify 告警，成功写 last_local_pull，盘前自检 3 天黄、6 天红。ops 需部署，不动引擎。
 - T-OPS-20261107-KR-CALENDAR · claude · open：KRX 2026 表和 rules 比，rules 缺 05-01、06-03、07-17、08-17、10-05，多一个周六 09-26，都已过去。还没有 2027 官方表，日历编译进二进制。
 - T-AUD-20261107-CODEX-REVIEW · claude · merged_main_959268a4：整合 Codex 复审结果。R1 release_files 恢复失败现在退出 3；R3 pull_backups 按引擎规则校验风控值并拒绝未来时间的权益，真实备份 2026-11-06 仍通过。R2 breaker.rs 恢复审计丢失已确认未修，需用户单独确认。09-14 五笔来自已停用的 Sweep 模式（61d4f0e0）。韩国 2027 假期未能从 KRX 核对，仍待办。
 - T-OPS-20261107-ONE-TELEGRAM · claude · deployed_merged_main_fd73a30b（[DEC-20261107-04](DECISIONS.md#decision-dec-20261107-04-one-telegram)）：三份 Telegram 发送合成 telegram 库，Python 走 xnlh-ops notify。real cabb5c1b、ops e06b3792，06:18 UTC。门禁 13 道，新增 RUST_TESTS。

@@ -4,6 +4,18 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261107-05-backup-schedule"></a>
+## [DEC-20261107-05] 定时拉备份，失败告警，服务器检查多久没拉（claude）
+
+- **背景**：本机备份靠手动，电脑关机时本机也发不出通知。系统要承载更大资金，备份不能靠人记。
+- **批准人与时刻**：user 当次明确“定时备份”（计划任务、每日读服务器备份、写时间标记、先拉一次），约 06:50 UTC；“部署吧”，约 07:05 UTC，是对“合 9eb8f089 部署 ops”的回复，用词没有“合”，部署依赖合入，按同一批次执行。宿主未提供用户消息精确时刻。
+- **决策与影响**：Windows 任务 XNLH-PullBackups 每天 11:30（北京时间），跑 `D:/XNLH-backup/tools/` 的副本。失败经 `xnlh-ops notify` 告警，成功写 `/opt/xnlh/data/last_local_pull`。盘前自检 3 天黄、6 天红。检查放在盘前自检而不是 doctor，因为 doctor 每小时发一次会刷屏。
+- **部署**：main 从 959268a4 快进至 9eb8f089，门禁 13/13。07:07 UTC 用 `release_files.sh --ops` 替换 `bin/xnlh-ops`→23893d17，旧件 `/opt/xnlh/backup/release-9eb8f08/`。引擎未动。
+- **回退**：把备份放回 `bin/xnlh-ops`，需用户当次授权。
+- **未决**：失败告警路径没有真实触发过。备份只有这台电脑一份，`.env` 不在备份内，要用户另存。
+
+---
+
 <a id="decision-dec-20261107-04-one-telegram"></a>
 ## [DEC-20261107-04] 统一 Telegram 发送，门禁加入 Rust 测试（claude）
 
