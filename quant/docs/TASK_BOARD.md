@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-SUB-20261107-OLD-DEPLOY · claude · branch_pending_user_merge：删除 deploy.py、deploy_rust_binary.py、healthcheck.py，文件清单留成 release_manifest.py，手动回退写进 quant/scripts/README.md。门禁 12/12，两个二进制哈希不变。服务器 contracts/manifest.json 的 release_manifests 字段随下次文件发布更新，生产不读这个字段。
+- T-SUB-20261107-OLD-DEPLOY · claude · merged_main_ed26c980：删除 deploy.py、deploy_rust_binary.py、healthcheck.py，文件清单留成 release_manifest.py，手动回退写进 quant/scripts/README.md。门禁 12/12，两个二进制哈希不变。服务器 contracts/manifest.json 的 release_manifests 字段随下次文件发布更新，生产不读这个字段。
 - T-SUB-20261107-REMOVE-GO · claude · deployed_merged_main_69760ef1（[DEC-20261107-03](DECISIONS.md#decision-dec-20261107-03-remove-go)）：real bc4709d0，03:16 UTC。删除 quant-go 和面板静态文件同步，门禁 13 道变 12 道。
 - T-SUB-20261107-RUST-SELECTION · claude · deployed_merged_main_2199c7d8（[DEC-20261107-02](DECISIONS.md#decision-dec-20261107-02-subtraction)）：精简第 2、3 步。删 Rust universe-engine、xnlh-ops 的 rotate/universe-report/features/score/evaluate/signal-parity/sltp-parity、run_daily --data-only；删 quant/reference 退役引擎及只测它的用例，门禁去掉对它的参数审计和冒烟。xnlh-real 哈希不变，xnlh-ops 变为 fd8ac7b1。根 README 目录树待改。
 - T-FIX-20261107-ROTATION · claude · deployed_merged_main_c400db74（[DEC-20261107-01](DECISIONS.md#decision-dec-20261107-01-rotation-recovery)，11-10 首次真实运行）：周二流程。定时任务环境原本读不到 Telegram 配置，失败告警发不出；现在所有异常走同一入口告警，换池完成也发消息，少于 5 个标明。冻结的换池决定最先补完，注册表换池改单事务，别名不重复计根数，账本名单不可读时中止。C3-03 留到减法删除 Python 门禁判定，C3-05 未修。
