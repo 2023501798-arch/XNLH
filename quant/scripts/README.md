@@ -64,7 +64,7 @@
    - `XNLH_DATA_DIR=/opt/xnlh/data .venv/bin/python quant/scripts/backfill_hl_history.py --universe --hours 2400 --db /opt/xnlh/data/alpha_os.db`，约 7 分钟。已退市标的没有数据，所以退出码 2 是正常的，要看输出里的 PASS 数量，演练时是 PASS 104、FAIL 15。
    - `XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops breadth --refresh --write`。不回填直接跑只有约 200 根 K 线，门禁判不了，会报“面包度数据不足”并拒绝写库。
 6. 装 `quant/services/` 下的服务；日志轮转放 `/etc/logrotate.d/xnlh`；`xnlh-needrestart-exempt.conf` 放 `/etc/needrestart/conf.d/xnlh-exempt.conf`；`xnlh.crontab` 装进 crontab。这些文件不在第 2 步的包里，从 main 取。先只启动面板和行情采集器。
-7. **启动引擎前必须核对钱包。** 跑 `xnlh-ops doctor`，核对持仓，用 `xnlh-ops report` 确认权益和账本相近。**引擎连续读到 3 次可信的零权益就会重置风控基准：峰值、连亏和熔断全部清零，演练时启动 11 秒内就发生了。** 所以先备份一份 `data/trading_log.db`，地址填错时不要让引擎跑起来。确认后再启动 `xnlh-real`。回撤基准从备份恢复，不要手改。
+7. **启动引擎前必须核对钱包。** 跑 `xnlh-ops doctor`，核对持仓，用 `xnlh-ops report` 确认权益和账本相近。**引擎读到可信的零权益，连续 3 个周期且持续 90 秒，就会重置风控基准：峰值和连亏清零，自动熔断解除，只有 10% 复盘节点保留。主 DEX 有钱而现货为零时不算可信的零，但主 DEX 也为零时照样会重置。** 所以先备份一份 `data/trading_log.db`，地址填错时不要让引擎跑起来。确认后再启动 `xnlh-real`。回撤基准从备份恢复，不要手改。
 8. 收尾：本机改 `XNLH_SSH_HOST` 或 `server_link.py`、`release_lib.sh` 里的地址，手动跑一次 `pull_backups.py`，直到盘前自检的“本机备份”变绿。盘前自检在新机器上报告时钟、服务、引擎活性都要变绿才算完成。
 
 **手动回退引擎**（需用户当次授权，先确认空仓）
