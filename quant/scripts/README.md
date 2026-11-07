@@ -31,8 +31,8 @@
 | `init_trading_db.py` | 初始化空交易数据库表结构 | 部署流程 / 单测 |
 | `backfill_hl_history.py` | 历史 1H 行情补录工具 | 按需调用 |
 | `market_collector.py` | 行情轮询采集服务 | `xnlh-market-collector.service` |
-| `deploy_rust_binary.py` | Rust 二进制构建核验与发布 | 生产变更发布 |
 | `release_real.sh` | 门禁、快进 main、替换 `xnlh-real`，失败自动回退（调 `release_cutover.py`） | 需用户“执行” |
+| `release_manifest.py` | 服务器需要的仓库文件清单，换服务器时用它打包 | 被测试和恢复步骤使用 |
 | `release_files.sh` | 用 main 上的提交替换 `xnlh-ops` 和仓库文件，失败放回旧件，不碰引擎 | 需用户授权 |
 | `control.py` | 本机应急控制：`status`、`trip`、`untrip`、`resume-review`、`halt`，只依赖 SSH、sqlite3 和 systemctl | 写操作需 `--confirm` 和用户授权 |
 | `server_link.py` | 经本地代理连服务器，供上面的脚本共用 | 被调用 |
@@ -55,12 +55,25 @@
 **换服务器**（以下步骤未在新机器上演练过）
 
 1. Ubuntu 24.04，用户 `admin`，时区 UTC，sshd 开 2222。
-2. 从 main 放好 `/opt/xnlh/quant`、`contracts`，建 `.venv` 并装 `quant/requirements.txt`，在本地构建 `xnlh-real` 和 `xnlh-ops` 放到 `bin/`。
+2. 在 main 上运行 `python3 quant/scripts/release_manifest.py | tar -czf payload.tgz -T -`，解到 `/opt/xnlh`，建 `.venv` 并装 `quant/requirements.txt`，在本地构建 `xnlh-real` 和 `xnlh-ops` 放到 `bin/`。面板视频 `wallpaper.mp4` 不在清单里，要的话单独放。
 3. 手工放回 `.env` 和 `.env.dashboard`。它们不在任何备份里，要你另外保存。可借机换代理钱包和 Telegram Token。
 4. 解压备份：`trading_log.db.gz` 到 `data/trading_log.db`，`universe.db.gz` 到 `quant/universe/universe.db`。
 5. 行情库不备份，从交易所重新拉：`xnlh-ops breadth --refresh` 和 `run_daily` 的刷新步骤。先确认引擎需要的历史够用。
 6. 装 `quant/services/` 下的服务、日志轮转和 `xnlh.crontab`。
 7. 启动前跑 `xnlh-ops doctor`，核对持仓和账本。确认后再启动 `xnlh-real`。回撤基准从备份恢复，不要手改。
+
+**手动回退引擎**（需用户当次授权，先确认空仓）
+
+`release_real.sh` 只在切换过程中自动回退。上线后才发现问题时，从 `/opt/xnlh/backup/release-<短 SHA>/` 取上一版。先核对它的 sha256 和发布记录一致：
+
+```bash
+sudo systemctl stop xnlh-real
+sudo install -o root -g root -m 755 /opt/xnlh/backup/release-<短 SHA>/xnlh-real /opt/xnlh/bin/.xnlh-real.rollback
+sudo mv -T /opt/xnlh/bin/.xnlh-real.rollback /opt/xnlh/bin/xnlh-real
+sudo systemctl start xnlh-real
+```
+
+然后看心跳，跑 `xnlh-ops doctor`，核对 `peak_equity` 和 `kill_switch_stopped` 没有变。
 
 ---
 
@@ -82,10 +95,8 @@
 
 | 脚本 | 现状与痛点 | 替代 |
 | :--- | :--- | :--- |
-| `healthcheck.py` | 冷启动慢 (~60s) | `xnlh-ops doctor` |
 | `audit_hl_liquidity.py` | 缺乏滑点门禁 | 无，按需运行 |
 | `compare_trades.py` | 实盘和回测逐笔对账，只读本地账本副本 | 现役 |
-| `deploy.py` | 存量部署脚本 | `release_real.sh`、`release_files.sh` |
 | `sync_market_data.py` | 存量数据同步 | 受回归测试保护 |
 
 > 历史一次性及废弃脚本已归档至 `archive/scripts/`。
@@ -97,5 +108,5 @@
 ① `ln -sfn` 链接 `data/*.db` 与 `quant/universe/universe.db`；  
 ② `trading_log.db` 若是残留实体文件，改成软链；  
 ③ `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli`；  
-④ 复跑 `python quant/scripts/code_check.py --full` 必须 13/13 PASS。
+④ 复跑 `python quant/scripts/code_check.py --full` 必须 12/12 PASS。
 

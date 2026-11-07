@@ -134,10 +134,10 @@ assert REAL_PARAM_HASH=='bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca
 
 
 def test_python_release_includes_profile_data_and_generated_module():
-    entries = runpy.run_path(str(ROOT / 'quant/scripts/deploy.py'))['FILES']
-    for item in [('contracts/strategy-profiles.rules.json', 'contracts/'),
-                 ('contracts/strategy-profiles.cases.json', 'contracts/'),
-                 ('quant/backtest/strategy_profiles_generated.py', 'quant/backtest/')]:
+    entries = runpy.run_path(str(ROOT / 'quant/scripts/release_manifest.py'))['FILES']
+    for item in ['contracts/strategy-profiles.rules.json',
+                 'contracts/strategy-profiles.cases.json',
+                 'quant/backtest/strategy_profiles_generated.py']:
         assert entries.count(item) == 1
 
 

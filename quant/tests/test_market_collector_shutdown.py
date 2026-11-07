@@ -305,33 +305,6 @@ def test_shutdown_still_attempts_both_writers_after_one_failure(collector_factor
     assert attempted == ['l2', 'trades']
 
 
-def test_service_ssh_wait_exceeds_stop_start_and_readiness(monkeypatch):
-    from quant.scripts import deploy
-    calls = []
-    def run(args, **kwargs):
-        calls.append((args, kwargs))
-        return subprocess.CompletedProcess(args, 0, stdout='done', stderr='')
-    monkeypatch.setattr(deploy.subprocess, 'run', run)
-    assert deploy.service_action('restart', ['xnlh-market-collector'])
-    args, kwargs = calls[0]
-    assert args[0] == 'ssh'
-    assert args[-1] == 'sudo systemctl restart xnlh-market-collector'
-    assert kwargs['timeout'] > 90 + 90 + 30
-    assert kwargs.get('shell', False) is False
-
-
-def test_service_ssh_timeout_preserves_uncertainty_without_retry(monkeypatch, capsys):
-    from quant.scripts import deploy
-    calls = []
-    def run(args, **kwargs):
-        calls.append(args)
-        raise subprocess.TimeoutExpired(args, kwargs['timeout'], output='stopping collector')
-    monkeypatch.setattr(deploy.subprocess, 'run', run)
-    assert deploy.service_action('restart', ['xnlh-market-collector']) is False
-    assert len(calls) == 1
-    assert '核查' in capsys.readouterr().out
-
-
 def test_final_book_failure_does_not_skip_pending_trades(collector_factory, monkeypatch, tmp_path):
     collector = collector_factory()
     collector.trades_buf['NVDA'].append({'ts': 1793000000000, 'tid': 7})

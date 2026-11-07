@@ -66,8 +66,8 @@ def test_bad_rules_rejected():
     with pytest.raises(ValueError,match='duplicate'):module.generate(b'{"schema":1,"schema":1}')
 
 
-def test_both_release_manifests_include_calendar_files():
-    for path in ['quant/scripts/deploy.py']:
+def test_release_manifest_includes_calendar_files():
+    for path in ['quant/scripts/release_manifest.py']:
         text=(ROOT/path).read_text()
         for name in ['contracts/manifest.json','contracts/market-calendar.rules.json','contracts/market-calendar.sessions.json']:
             assert name in text

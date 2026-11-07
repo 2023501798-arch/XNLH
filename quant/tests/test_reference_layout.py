@@ -83,12 +83,12 @@ def _run_child(base, tmp_path, mode):
 
 
 def _manifest():
-    return runpy.run_path(str(ROOT / "quant/scripts/deploy.py"))["FILES"]
+    return runpy.run_path(str(ROOT / "quant/scripts/release_manifest.py"))["FILES"]
 
 
 def test_release_manifest_excludes_all_reference_modules():
     manifest = _manifest()
-    paths = {row[0] for row in manifest}
+    paths = set(manifest)
     assert all(not p.startswith(("quant/reference/", "archive/")) for p in paths)
     assert not paths.intersection("quant/trading/" + m + ".py" for m in FROZEN)
     assert {
@@ -104,7 +104,7 @@ def test_release_manifest_excludes_all_reference_modules():
 def test_actual_runtime_entries_import_from_release_payload_only(tmp_path):
     release = tmp_path / "release"
     release.mkdir()
-    for name, _ in _manifest():
+    for name in _manifest():
         source = ROOT / name
         target = release / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -117,7 +117,7 @@ def test_actual_runtime_entries_import_from_release_payload_only(tmp_path):
 
 def test_static_runtime_import_closure_stays_inside_release_manifest():
     """Follow local imports, including deferred function imports and parents."""
-    manifest = {p for p, _ in _manifest()}
+    manifest = set(_manifest())
     modules = {}
     for file in (ROOT / "quant").rglob("*.py"):
         relative = file.relative_to(ROOT).as_posix()

@@ -99,21 +99,14 @@ def test_r04_delayed_partial_and_failed_price_queries_never_become_fill_truth():
 
 def test_r05_manifest_is_cwd_independent_and_code_only(monkeypatch, tmp_path):
     import importlib
-    from quant.scripts import deploy, healthcheck
-    before = list(deploy.FILES)
+    from quant.scripts import release_manifest
+    before = list(release_manifest.FILES)
     monkeypatch.chdir(tmp_path)
-    importlib.reload(deploy)
-    assert deploy.FILES == before
-    paths = {p for p, _ in deploy.FILES}
+    importlib.reload(release_manifest)
+    assert release_manifest.FILES == before
+    paths = set(before)
     assert {'quant/hl/broker.py', 'quant/backtest/presets.py', 'quant/trading/signal_builder.py'} <= paths
     assert not any(p.endswith(('.db', '.env')) for p in paths)
-    assert set(healthcheck.PARITY_FILES) == paths
-    monkeypatch.setattr('sys.argv', ['deploy.py', '--full'])
-    monkeypatch.setattr(deploy, 'ssh', MagicMock(side_effect=AssertionError('must not contact cloud')))
-    with pytest.raises(SystemExit) as exc:
-        deploy.main()
-    assert exc.value.code != 0
-    deploy.ssh.assert_not_called()
 
 
 def test_r06_no_credentials_and_public_http_refused(monkeypatch):

@@ -41,7 +41,7 @@
       ],
       "release_directory": "contracts/",
       "release_manifests": [
-        "quant/scripts/deploy.py"
+        "quant/scripts/release_manifest.py"
       ]
     },
     "asset-identity": {
@@ -79,7 +79,7 @@
         "quant/tests/test_asset_identity_contract.py"
       ],
       "release_manifests": [
-        "quant/scripts/deploy.py"
+        "quant/scripts/release_manifest.py"
       ]
     },
     "strategy-profiles": {
@@ -121,7 +121,7 @@
         "quant-rs/bins/xnlh-real/src/config.rs"
       ],
       "release_manifests": [
-        "quant/scripts/deploy.py"
+        "quant/scripts/release_manifest.py"
       ]
     }
   }

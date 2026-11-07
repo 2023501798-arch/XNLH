@@ -88,5 +88,5 @@ wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH/quant-rs && cargo test --workspace"
 wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH/quant-rs && cargo build --release"
 ```
 
-> 部署：实盘二进制走 `python quant/scripts/deploy_rust_binary.py`（脏树拒绝 + 部署前强制重建）；
-> 运维工具单独替换可只 scp `xnlh-ops`（cron 调用、无常驻进程，引擎零重启）。
+> 部署：实盘二进制走 `quant/scripts/release_real.sh`（门禁、合入、替换、失败自动回退）；
+> `xnlh-ops` 走 `quant/scripts/release_files.sh --ops`，引擎不重启。

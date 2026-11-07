@@ -39,10 +39,10 @@ def test_alias_compatibility_and_release_payload():
     }
     manifest = json.loads((ROOT / 'contracts/manifest.json').read_text())
     entry = manifest['contracts']['asset-identity']
-    entries = runpy.run_path(str(ROOT / 'quant/scripts/deploy.py'))['FILES']
+    entries = runpy.run_path(str(ROOT / 'quant/scripts/release_manifest.py'))['FILES']
     for relative in entry['files'].values():
         assert (ROOT / relative).is_file()
-        assert entries.count((relative, 'contracts/')) == 1
+        assert entries.count(relative) == 1
     for relative in [entry['generator'], *entry['generated'], *entry['tests']]:
         assert (ROOT / relative).is_file()
     assert set(entry['readers']) == {'python', 'rust'}

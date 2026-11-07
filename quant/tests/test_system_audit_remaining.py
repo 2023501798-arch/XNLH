@@ -143,74 +143,6 @@ def test_rotation_pending_pool_changed_is_not_silently_bridged(tmp_path, monkeyp
         scope["step4_rotate"]()
 
 
-def deploy_module():
-    spec = importlib.util.spec_from_file_location("audit_deploy", ROOT / "quant/scripts/deploy_rust_binary.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.mark.parametrize("failure", ["upload", "packed_sha", "binary_sha", "sha_query", "decompress", "ops_sha", "service_upload", "service_sha", "none"])
-def test_deployment_verifies_staging_before_any_activation(tmp_path, monkeypatch, failure):
-    module = deploy_module()
-    main = tmp_path / "main"
-    ops = tmp_path / "ops"
-    main.write_bytes(b"main artifact")
-    ops.write_bytes(b"ops artifact")
-    monkeypatch.setattr(module, "LOCAL_BIN", str(main))
-    monkeypatch.setattr(module, "LOCAL_OPS_BIN", str(ops))
-    monkeypatch.setattr(module, "check_dirty_inputs", lambda **kw: None)
-    monkeypatch.setattr(module, "check_local_binary", lambda: module.compute_sha256(main))
-    monkeypatch.setattr(module, "test_connectivity", lambda **kw: True)
-    monkeypatch.setattr(module, "check_remote_safety", lambda **kw: None)
-    monkeypatch.setattr(module, "backup_remote_binaries", lambda **kw: None)
-    monkeypatch.setattr(module.time, "sleep", lambda *a: None)
-    remote = {}
-    calls = []
-
-    def upload(local, destination):
-        calls.append("upload " + destination)
-        if failure == "upload" or (failure == "service_upload" and destination.endswith(".service")):
-            return False, "", "upload failed"
-        remote[destination] = Path(local).read_bytes()
-        return True, "", ""
-
-    def ssh(command):
-        calls.append(command)
-        if command.startswith("sha256sum "):
-            path = shlex.split(command)[1]
-            if failure == "sha_query":
-                return False, "", "sha query failed"
-            digest = hashlib.sha256(remote[path]).hexdigest()
-            if ((failure == "packed_sha" and path.endswith(".gz"))
-                    or (failure == "binary_sha" and path.endswith(".tmp"))
-                    or (failure == "ops_sha" and path.endswith("xnlh-ops.tmp"))
-                    or (failure == "service_sha" and path.endswith(".service"))):
-                digest = "0" * 64
-            return True, digest + "  " + path, ""
-        if command.startswith("gzip -dc "):
-            if failure == "decompress":
-                return False, "", "gzip failed"
-            words = shlex.split(command)
-            remote[words[-1]] = gzip.decompress(remote[words[2]])
-        if command == "systemctl is-active xnlh-real":
-            return True, "active", ""
-        return True, "", ""
-
-    monkeypatch.setattr(module, "run_scp_upload", upload)
-    monkeypatch.setattr(module, "run_ssh", ssh)
-    if failure == "none":
-        module.execute_cutover(False)
-        first_activate = next(i for i, c in enumerate(calls) if "mv -f" in c)
-        last_verify = max(i for i, c in enumerate(calls) if c.startswith("sha256sum "))
-        assert last_verify < first_activate
-        assert any("restart xnlh-real" in c for c in calls)
-    else:
-        with pytest.raises(RuntimeError):
-            module.execute_cutover(False)
-        assert not any("mv -f" in c or "daemon-reload" in c or "restart" in c for c in calls)
-
-
 def test_report_generated_at_is_utc_across_host_timezones(monkeypatch):
     from backtest.engine import SLTPEngine
     original = os.environ.get("TZ")
@@ -281,32 +213,6 @@ vm.runInContext(SOURCE,context);
 """.replace("SOURCE", json.dumps(fetch+render))
     result = subprocess.run([node], input=script, text=True, capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr
-
-
-def test_local_smoke_sanitises_environment_and_uses_private_working_directory(tmp_path, monkeypatch):
-    import subprocess
-    module = deploy_module()
-    artifact = tmp_path / "binary"
-    artifact.write_bytes(b"fake artifact")
-    monkeypatch.setattr(module, "LOCAL_BIN", str(artifact))
-    monkeypatch.setenv("HL_AGENT_PRIVATE_KEY", "fake-key")
-    monkeypatch.setenv("BINANCE_API_SECRET", "fake-secret")
-    monkeypatch.setenv("XNLH_DATA_DIR", str(tmp_path / "live"))
-    calls = []
-
-    def run(args, **kwargs):
-        calls.append((args, kwargs))
-        if "--dry-run" in args:
-            env = kwargs["env"]
-            assert "HL_AGENT_PRIVATE_KEY" not in env and "BINANCE_API_SECRET" not in env
-            assert kwargs["cwd"] == env["XNLH_DATA_DIR"]
-            assert env["XNLH_ALPHA_DB"].startswith(env["XNLH_DATA_DIR"] + "/")
-            assert Path(kwargs["cwd"]).is_dir()
-        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
-    monkeypatch.setattr(module.subprocess, "run", run)
-    assert module.check_local_binary() == hashlib.sha256(artifact.read_bytes()).hexdigest()
-    assert len(calls) == 2
-    assert not Path(calls[1][1]["cwd"]).exists(), "smoke directory must be removed"
 
 
 @pytest.mark.parametrize("kind",["missing","stale","flat","held"])

@@ -60,10 +60,8 @@
 * **模板文件**：`/opt/xnlh/quant/dashboard/templates/terminal_v6.html`
 * **部署规范**：
   ```bash
-  # 本地修改后执行部署
-  python quant/scripts/deploy.py
-  # 重启服务
-  sudo systemctl restart xnlh-dashboard
+  # 合入 main 后替换面板文件，脚本会重启面板（需用户授权）
+  bash quant/scripts/release_files.sh <commit> quant/dashboard/app.py
   ```
 
 ---

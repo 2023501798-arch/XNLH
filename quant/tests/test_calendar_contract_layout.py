@@ -71,10 +71,10 @@ def test_manifest_is_a_single_discovery_index():
 
 
 def test_python_release_manifest_carries_the_whole_contract():
-    entries = runpy.run_path(str(ROOT / 'quant/scripts/deploy.py'))['FILES']
+    entries = runpy.run_path(str(ROOT / 'quant/scripts/release_manifest.py'))['FILES']
     for relative in ('contracts/manifest.json', *CONTRACT_FILES.values()):
-        assert entries.count((relative, 'contracts/')) == 1
-    assert not any(relative in LEGACY_FILES for relative, _ in entries)
+        assert entries.count(relative) == 1
+    assert not any(relative in LEGACY_FILES for relative in entries)
 
 
 def test_reader_uses_root_payload_independently_of_working_directory(tmp_path, monkeypatch):
