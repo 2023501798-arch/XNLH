@@ -5,6 +5,7 @@
 
 ## 当前工作
 
+- T-SUB-20261107-RUST-SELECTION · claude · branch_pending_user_merge：精简第 2、3 步。删 Rust universe-engine、xnlh-ops 的 rotate/universe-report/features/score/evaluate/signal-parity/sltp-parity、run_daily --data-only；删 quant/reference 退役引擎及只测它的用例，门禁去掉对它的参数审计和冒烟。xnlh-real 哈希不变，xnlh-ops 变为 fd8ac7b1，未部署。根 README 目录树待改。
 - T-FIX-20261107-ROTATION · claude · deployed_merged_main_c400db74（[DEC-20261107-01](DECISIONS.md#decision-dec-20261107-01-rotation-recovery)，11-10 首次真实运行）：周二流程。定时任务环境原本读不到 Telegram 配置，失败告警发不出；现在所有异常走同一入口告警，换池完成也发消息，少于 5 个标明。冻结的换池决定最先补完，注册表换池改单事务，别名不重复计根数，账本名单不可读时中止。C3-03 留到减法删除 Python 门禁判定，C3-05 未修。
 - T-FIX-20261107-RECOVERY · claude · merged_main_c400db74：`pull_backups.py` 把备份拉到本机并校验（已真实跑通一次，未排定时）；恢复手册在 scripts README，换服务器未演练；`release_files.sh` 发布 ops 和文件；门禁数据移到 D:\XNLH-gate-input；生产 crontab 收入仓库；修采集器偶发测试；删 hl-sync、audit_hl_account、export_to_parquet。精简清单待做：Go 工具、universe-engine、reference、旧发布脚本、行情采集器、费用证据链。
 - T-FIX-20261106-BACKEND-ALL · claude · deployed_verified_merged_main_8441365e（[DEC-20261106-03](DECISIONS.md#decision-dec-20261106-03-backend-all)，部署后待 user 轮换 Telegram Token）：全面扫描修复第 2、3、4 批。分支 claude/T-FIX-20261106-backend-all。止损和出场（挂单只查可交易和有仓的 DEX、main 和 xyz 分开判新鲜度、平仓失败退避告警）；统一日历；门禁只认当日 OFF；无法入账的平仓 12 小时后隔离并恢复开仓，用户决定隔离的平仓不计入连亏；无关 DEX 故障不拦全账户；10% 回撤改复盘节点，resume-review 带原因恢复；Token 不进日志；采集线程重启；钱包到期；假绿改未知；面板失败保留数据。上线顺序：引擎先于 resume-review 命令
