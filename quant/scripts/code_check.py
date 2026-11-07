@@ -137,13 +137,16 @@ def check_tests(full=False):
 
         if xdist_avail:
             workers = min(os.cpu_count() or 4, 8)
-            cmd = f'"{sys.executable}" -m pytest tests -n {workers} --dist=loadfile -q --tb=no'
+            cmd = f'"{sys.executable}" -m pytest tests -n {workers} --dist=loadfile -q --tb=short -rf'
         else:
-            cmd = f'"{sys.executable}" -m pytest tests -q --tb=no'
+            cmd = f'"{sys.executable}" -m pytest tests -q --tb=short -rf'
     ok, out = sh(cmd, cwd=QUANT)
     tail = [l for l in out.splitlines() if l.strip()][-1:] or ['?']
     prefix = "" if full else "[core] "
-    record('TESTS', ok, prefix + tail[0].strip(), elapsed=time.monotonic() - t0)
+    # A failure must say which test, or a flaky one cannot be told from a real one.
+    failing = [l.split(' - ')[0].removeprefix('FAILED ') for l in out.splitlines() if l.startswith('FAILED ')]
+    detail = prefix + tail[0].strip() + (f" | {', '.join(failing[:5])}" if failing else '')
+    record('TESTS', ok, detail, elapsed=time.monotonic() - t0)
 
 
 def check_parity_contract():
@@ -619,13 +622,15 @@ def run_checks(argv=None):
             lambda: check_integration(full=full_mode),
             lambda: check_rust_parity(full=full_mode),
             lambda: check_ops_parity(full=full_mode),
-            lambda: check_rust_tests(full=full_mode),
         ]
 
         with ThreadPoolExecutor(max_workers=len(heavy_tasks)) as executor:
             futures = [executor.submit(fn) for fn in heavy_tasks]
             for f in futures:
                 f.result()
+
+        # Alone: compiling beside the timing-sensitive Python tests makes them flaky.
+        check_rust_tests(full=full_mode)
 
     total_elapsed = time.monotonic() - t_start
     print('=' * 75)
