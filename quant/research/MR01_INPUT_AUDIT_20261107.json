@@ -1,0 +1,167 @@
+{
+  "purpose": "Input availability and seal audit only; no prices, returns, signal statistics or parameter selection",
+  "source_root": "/home/man_shan_ji/xnlh-sealed2",
+  "audited_at_utc": "2026-11-07T14:54:36.858341+00:00",
+  "ohlcv_1h": {
+    "source": "/home/man_shan_ji/xnlh-sealed2/alpha_os.db",
+    "columns": [
+      "ts",
+      "symbol",
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume"
+    ],
+    "timestamp_storage": [
+      "text"
+    ],
+    "seal_invalid_rows": 0,
+    "rows": 668908,
+    "symbols": 228,
+    "earliest": "2026-01-28 14:00:00",
+    "latest": "2026-09-29 11:00:00",
+    "tables": [
+      "ohlcv_1h",
+      "feed_sync_meta",
+      "symbol_universe"
+    ],
+    "aggregate_sql": "SELECT COUNT(*),COUNT(DISTINCT symbol),MIN(ts),MAX(ts) FROM ohlcv_1h WHERE julianday(ts) < julianday(?)",
+    "seal_validation_sql": "SELECT COUNT(*) FROM ohlcv_1h WHERE julianday(ts) IS NULL OR julianday(ts) >= julianday(?)",
+    "bound_parameter": "2026-09-29 12:00:00"
+  },
+  "universe_tables": [
+    "sqlite_sequence",
+    "symbols",
+    "rolling_eval",
+    "state_log",
+    "asset_scores",
+    "context_features",
+    "kv",
+    "daily_reports"
+  ],
+  "price_rows_read": false,
+  "experiments_db_opened": false,
+  "ledger_opened": false,
+  "post_seal_candles_opened": false,
+  "network_used": false,
+  "schema_only_funding_names": [],
+  "basket_metadata_sql": "SELECT symbol,COUNT(*),MIN(ts),MAX(ts) FROM ohlcv_1h WHERE symbol IN (?,?,?,?,?) AND julianday(ts)>=julianday(?) AND julianday(ts)<julianday(?) GROUP BY symbol ORDER BY symbol",
+  "basket_metadata": {
+    "ARM": [
+      {
+        "stored_symbol": "ARM",
+        "rows": 2700,
+        "first": "2026-06-09 00:00:00",
+        "last": "2026-09-29 11:00:00"
+      }
+    ],
+    "MRVL": [
+      {
+        "stored_symbol": "MRVL",
+        "rows": 2700,
+        "first": "2026-06-09 00:00:00",
+        "last": "2026-09-29 11:00:00"
+      }
+    ],
+    "NBIS": [
+      {
+        "stored_symbol": "NBIS",
+        "rows": 2700,
+        "first": "2026-06-09 00:00:00",
+        "last": "2026-09-29 11:00:00"
+      }
+    ],
+    "SNDK": [
+      {
+        "stored_symbol": "SNDK",
+        "rows": 2700,
+        "first": "2026-06-09 00:00:00",
+        "last": "2026-09-29 11:00:00"
+      }
+    ],
+    "CRWV": [
+      {
+        "stored_symbol": "CRWV",
+        "rows": 2700,
+        "first": "2026-06-09 00:00:00",
+        "last": "2026-09-29 11:00:00"
+      }
+    ]
+  },
+  "input_sha256": {
+    "alpha_os.db": "925751cc26f6607b57d5229a6cdb385a1d4719db930c0912f95a29e96a58c24c",
+    "universe.db": "cc18dd0acb1cf55aa53cbc7d4b15e1ff2aaef00faad6b5c812ecf719aa2f6b72"
+  },
+  "basket_start": "2026-06-09 00:00:00",
+  "basket_end_exclusive": "2026-09-29 12:00:00",
+  "basket_parameters": {
+    "ARM": [
+      "ARM",
+      "XYZ-ARM",
+      "ARMUSDT",
+      "XYZ-ARMUSDT",
+      "xyz:ARM",
+      "2026-06-09 00:00:00",
+      "2026-09-29 12:00:00"
+    ],
+    "MRVL": [
+      "MRVL",
+      "XYZ-MRVL",
+      "MRVLUSDT",
+      "XYZ-MRVLUSDT",
+      "xyz:MRVL",
+      "2026-06-09 00:00:00",
+      "2026-09-29 12:00:00"
+    ],
+    "NBIS": [
+      "NBIS",
+      "XYZ-NBIS",
+      "NBISUSDT",
+      "XYZ-NBISUSDT",
+      "xyz:NBIS",
+      "2026-06-09 00:00:00",
+      "2026-09-29 12:00:00"
+    ],
+    "SNDK": [
+      "SNDK",
+      "XYZ-SNDK",
+      "SNDKUSDT",
+      "XYZ-SNDKUSDT",
+      "xyz:SNDK",
+      "2026-06-09 00:00:00",
+      "2026-09-29 12:00:00"
+    ],
+    "CRWV": [
+      "CRWV",
+      "XYZ-CRWV",
+      "CRWVUSDT",
+      "XYZ-CRWVUSDT",
+      "xyz:CRWV",
+      "2026-06-09 00:00:00",
+      "2026-09-29 12:00:00"
+    ]
+  },
+  "sqlite_sidecars": {
+    "alpha_os.db": {
+      "-wal": {
+        "exists": false,
+        "size": 0
+      },
+      "-shm": {
+        "exists": false,
+        "size": 0
+      }
+    },
+    "universe.db": {
+      "-wal": {
+        "exists": true,
+        "size": 0
+      },
+      "-shm": {
+        "exists": true,
+        "size": 32768
+      }
+    }
+  }
+}

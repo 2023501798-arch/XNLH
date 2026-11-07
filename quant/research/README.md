@@ -16,6 +16,7 @@
 | `quick_check_20261107.py` | 封存前数据的只读快查：亏损期频率、利润集中度、实盘和回测逐笔对比 | 用法见文件头 |
 | [10-29定日回放](../../archive/research/breakout-replay-20261029/REPORT.md) | 实际池、独立门禁及三笔止损，未改模型 | [复现](../../archive/research/breakout-replay-20261029/replay.py) |
 | [历史止损核查](../../archive/research/backtest-stop-review-20261030/REPORT.md) | 既有回测连亏/同轮止损/门禁空仓描述性复核，已归档 | [只读复现脚本](../../archive/research/backtest-stop-review-20261030/analyze.py) |
+| [MR-01互补模型准备](MR01_PREPARATION_20261107.md) | 震荡均值回归候选规格草案；固定五标的，未冻结、未测，不改生产 | [输入元数据核查](MR01_INPUT_AUDIT_20261107.json) |
 | `REGISTRY.md` | 因子候选与淘汰登记册 | 只读台账 |
 | `ALPHA_CANDIDATES_SPEC.md` | 独立 Alpha 候选模型规格书 (H1~H4 冻结规格) | 规格文档 |
 
