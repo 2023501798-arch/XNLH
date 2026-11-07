@@ -3,7 +3,11 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 最新发布（2026-11-06 22:25，周二流程与备份）
+## 最新发布（2026-11-07 02:38，精简和新 xnlh-ops）
+
+来源2199c7d8已合main。real 2f9d0508 未变未重启；ops fd8ac7b1；run_daily 601cec49、trading/__init__ 74d5d21a、contracts/manifest dd5c0411。[完整记录](DECISIONS.md#decision-dec-20261107-02-subtraction)
+
+## 上一次发布（2026-11-06 22:25，周二流程与备份）
 
 来源c400db74已合main。只替换 run_daily/db/registry/hl client/面板 app 五个文件，real（2f9d0508）与 ops（08aa8df1）未变，面板 22:25:25 重启。本机备份在 D:\XNLH-backup，未排定时。[完整记录](DECISIONS.md#decision-dec-20261107-01-rotation-recovery)
 

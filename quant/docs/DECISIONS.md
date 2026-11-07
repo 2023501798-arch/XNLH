@@ -4,6 +4,22 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261107-02-subtraction"></a>
+
+## [DEC-20261107-02] 精简 Rust 选股和退役引擎，上线新 xnlh-ops（claude）
+
+- **背景**：生产选股只跑 Python；Rust `universe-engine`、`xnlh-ops rotate` 等命令和 `quant/reference` 退役引擎没有生产用途。应急控制不该依赖 Go 或服务器上的程序。
+- **批准人与时刻**：user 当次明确“合 部署”，约 02:33 UTC，宿主未提供用户消息精确时刻。
+- **决策与影响**：main 从 c400db74 快进至 2199c7d8，净减约 1.4 万行。门禁去掉对退役引擎的参数审计和冒烟，集成验证 6 项变 4 项。新增 `control.py`。`compare_trades.py` 必须传本地副本。xnlh-real 未替换，未重启。
+- **验证**：发布前门禁 13/13。control.py 变异 11/11；断网回环加真实引擎（C2 源码构建，早于 main）：trip、untrip 被采纳，halt 确认已停；resume_review 未在引擎上演练；生产未做真实 trip。
+- **部署**：02:38 UTC 用 `release_files.sh` 替换 `bin/xnlh-ops`→fd8ac7b1、`run_daily.py`→601cec49、`trading/__init__.py`→74d5d21a、`contracts/manifest.json`→dd5c0411。旧件 `/opt/xnlh/backup/release-2199c7d/`。
+- **回退**：把备份目录的文件放回原路径，需用户当次授权。
+- **结果（02:38 UTC）**：real 仍为 PID 3156574、2f9d0508、NRestarts 0；`xnlh-ops` 为 fd8ac7b1，手动跑 doctor 0 问题，heartbeat OK；干净环境导入选股模块正常；面板未认证 401。
+- **违规记录**：2026-11-07 02:29:15 UTC，claude 运行 `compare_trades.py` 时漏了 `--live-db`，工具经 SSH 直连生产主账本执行 SELECT，未事先取得同意（AGENTS Ask First 2）。无写入，只看了输出末 3 行，无成交内容，输出已删。已告知 user，工具已去掉这条路径。
+- **未决**：`compare_trades.py` 未在匹配的账本和行情上验证；Go 待一次删除。
+
+---
+
 <a id="decision-dec-20261107-01-rotation-recovery"></a>
 
 ## [DEC-20261107-01] 周二流程修复与备份落地（claude）
