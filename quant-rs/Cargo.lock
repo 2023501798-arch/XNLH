@@ -2740,6 +2740,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 
 [[package]]
+name = "telegram"
+version = "1.0.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "tempfile"
 version = "3.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3496,6 +3505,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "telegram",
  "tokio",
 ]
 
@@ -3516,6 +3526,7 @@ dependencies = [
  "sha2",
  "signal-builder",
  "sltp-engine",
+ "telegram",
  "thiserror 1.0.69",
  "tokio",
  "uuid 1.26.1",

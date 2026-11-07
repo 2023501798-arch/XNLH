@@ -140,6 +140,8 @@ enum Commands {
         #[arg(long)]
         db_trading: Option<PathBuf>,
     },
+    /// 从标准输入读一条消息发到 Telegram。Python 的告警都走这里
+    Notify,
     /// 拉取交易所成交回报, 与 DB trades 表对账 (找漏记的平仓)
     Fills {
         /// 回溯天数
@@ -1292,6 +1294,16 @@ async fn main() -> Result<()> {
         }
         Commands::CancelAll { execute } => {
             run_cancel_all(execute).await?;
+        }
+        Commands::Notify => {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+            anyhow::ensure!(!text.trim().is_empty(), "notify: empty message");
+            heartbeat::load_dotenv();
+            anyhow::ensure!(
+                heartbeat::send_telegram(&reqwest::Client::new(), &text).await,
+                "notify: not delivered"
+            );
         }
         Commands::Fills {
             since_days,

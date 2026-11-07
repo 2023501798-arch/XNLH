@@ -7,6 +7,7 @@ members = [
     "crates/portfolio-engine",
     "crates/quant-pyo3",
     "crates/hl-client",
+    "crates/telegram",
     "bins/backtest-cli",
     "bins/portfolio-cli",
     "bins/rolling-cli",

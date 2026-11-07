@@ -240,55 +240,15 @@ pub fn load_dotenv() {
 }
 
 pub async fn send_telegram(client: &reqwest::Client, text: &str) -> bool {
-    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default();
-    let chat = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default();
-    if token.is_empty() || chat.is_empty() {
+    let Some(target) = telegram::Target::from_env() else {
         println!("[WARN] telegram not configured, alert skipped");
         return false;
-    }
-    let url = format!("https://api.telegram.org/bot{}/sendMessage", token);
-    match send_telegram_request(client, &url, &chat, text).await {
+    };
+    match telegram::send(client, &target, text).await {
         Ok(()) => true,
         Err(message) => {
             println!("[WARN] {}", message);
             false
-        }
-    }
-}
-
-// Shared HTTP implementation; production URL stays fixed above, tests use loopback only.
-async fn send_telegram_request(
-    client: &reqwest::Client,
-    url: &str,
-    chat: &str,
-    text: &str,
-) -> std::result::Result<(), String> {
-    let body = serde_json::json!({
-        "chat_id": chat,
-        "text": text,
-        "parse_mode": "HTML"
-    });
-    match client
-        .post(url)
-        .json(&body)
-        .timeout(Duration::from_secs(10))
-        .send()
-        .await
-    {
-        Ok(resp) => {
-            let status = resp.status();
-            if status.is_success() {
-                if let Ok(val) = resp.json::<serde_json::Value>().await {
-                    if val.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
-                        return Ok(());
-                    }
-                }
-            }
-            Err(format!("telegram rejected: HTTP {}", status))
-        }
-        Err(e) => {
-            // Telegram embeds the bot token in the URL; never print that URL on failure.
-            Err(format!("telegram send failed: {}", e.without_url()))
         }
     }
 }
@@ -739,6 +699,15 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.dir);
         }
+    }
+
+    async fn send_telegram_request(
+        client: &reqwest::Client,
+        url: &str,
+        chat: &str,
+        text: &str,
+    ) -> std::result::Result<(), String> {
+        telegram::send(client, &telegram::Target::new(url, chat), text).await
     }
 
     // Exercise the production HTTP implementation without env mutation or public network access.
