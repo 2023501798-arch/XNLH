@@ -64,7 +64,7 @@ if [ "$MODE" != "--check" ]; then
   (cd "$GWT" && "$PY" quant/scripts/code_check.py --full --report-dir scratch/release-gate) > "$GATE_LOG" 2>&1
   gate_rc=$?
   grep -E "RESULT|FAIL|结果已保存" "$GATE_LOG" | cut -c1-200
-  [ "$gate_rc" = 0 ] && grep -q "RESULT: 12/12 PASS" "$GATE_LOG" || die "gate did not pass 12/12 (rc=$gate_rc); nothing merged"
+  [ "$gate_rc" = 0 ] && grep -q "RESULT: 13/13 PASS" "$GATE_LOG" || die "gate did not pass 13/13 (rc=$gate_rc); nothing merged"
   [ "$(git -C "$GWT" rev-parse HEAD)" = "$SHA" ] || die "gate worktree moved"
   merge_main
   [ "$MODE" = "--no-deploy" ] && exit 0

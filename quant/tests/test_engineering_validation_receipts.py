@@ -15,7 +15,7 @@ spec.loader.exec_module(validation)
 
 def test_engineering_receipt_preserves_real_exit_code_and_raw_output(tmp_path):
     receipt = validation.command(
-        [sys.executable, "-c", "print('12/12 PASS'); raise SystemExit(7)"],
+        [sys.executable, "-c", "print('13/13 PASS'); raise SystemExit(7)"],
         tmp_path,
         dict(os.environ),
         tmp_path / "failed.log",
@@ -23,7 +23,7 @@ def test_engineering_receipt_preserves_real_exit_code_and_raw_output(tmp_path):
     )
     assert receipt["proc_returncode"] == 7
     assert not receipt["timed_out"]
-    assert Path(receipt["log"]).read_text().strip() == "12/12 PASS"
+    assert Path(receipt["log"]).read_text().strip() == "13/13 PASS"
     assert validation.digest(Path(receipt["log"])) == receipt["log_sha256"]
 
 

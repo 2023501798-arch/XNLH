@@ -150,7 +150,7 @@ XNLH/
 # 1. 运行快速单测
 pytest quant/tests/test_shm_gate_cache.py
 
-# 2. 全量发布门禁 (12 道校验：语法/契约/对账/盲测/单元测试)
+# 2. 全量发布门禁 (13 道校验：语法/契约/对账/盲测/Python 和 Rust 测试)
 python quant/scripts/code_check.py --full
 
 # 3. 生产双端对账校验

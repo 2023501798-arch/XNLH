@@ -7,13 +7,14 @@ Code Check — 一键代码检验门禁 (分级加速版)
     - 契约与同源: PARAM_AUDIT + RUST_CONTRACT + PARITY_CONTRACT
     - 数据与环境: DATA + GO (vet + test)
     - 核心单测:   TESTS (定向运行关键回归套件)
-  全量发布模式 (--full, 12/12 PASS):
+  全量发布模式 (--full, 13/13 PASS):
     - 涵盖快速模式全部项
     - BLIND (14天滚动盲测冒烟)
     - TESTS (全量 pytest 套件)
     - INTEGRATION (选股交易全链 verify_integration.py)
     - RUST_PARITY (compare_rust_py.py 双引擎逐笔对账)
     - OPS_PARITY (verify_ops_parity.py Ops 双端长周期对账)
+    - RUST_TESTS (cargo test --workspace)
 """
 import argparse
 import ast
@@ -22,6 +23,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import re
 import sys
 import tempfile
 import threading
@@ -180,6 +182,28 @@ def check_rust_parity(full=False):
     if ok and '0 discrepancies' not in out:
         detail += ' | 提示: Rust 源码改动后需先 cargo build --release'
     record('RUST_PARITY', ok and '0 discrepancies' in out, detail, elapsed=time.monotonic() - t0)
+
+
+def check_rust_tests(full=False):
+    """Rust 单元和边界测试。没有这一道时，删除 rotate 命令留下的失败测试在 main 上躺了一轮。"""
+    t0 = time.monotonic()
+    if not full:
+        record('RUST_TESTS', 'SKIP', '跳过 Rust 测试 (快速模式; --full 启用)', elapsed=time.monotonic() - t0)
+        return
+    # 测试自己准备数据目录，不能读门禁的行情输入。
+    env = {k: v for k, v in os.environ.items() if k not in ('XNLH_DATA_DIR', 'BASELINE_DATA_DIR')}
+    try:
+        r = subprocess.run('cargo test --workspace --offline --no-fail-fast', shell=True, capture_output=True, text=True,
+                           encoding='utf-8', errors='replace', cwd=os.path.join(ROOT, 'quant-rs'), env=env)
+    except OSError as error:
+        record('RUST_TESTS', False, f'{type(error).__name__}', elapsed=time.monotonic() - t0)
+        return
+    out = (r.stdout or '') + (r.stderr or '')
+    passed = sum(int(n) for n in re.findall(r'^test result: \w+\. (\d+) passed', out, flags=re.M))
+    failed = re.findall(r'^test (\S+) \.\.\. FAILED', out, flags=re.M)
+    ok = r.returncode == 0 and passed > 0 and not failed
+    detail = f'{passed} passed' if ok else f'{passed} passed, 失败: {", ".join(failed[:5]) or out[-120:]}'
+    record('RUST_TESTS', ok, detail, elapsed=time.monotonic() - t0)
 
 
 def check_rust_contract():
@@ -563,7 +587,7 @@ def run_checks(argv=None):
     RESULTS.clear()
     full_mode = '--full' in argv
     skip_blind = '--skip-blind' in argv
-    mode_desc = "全量发布门禁 (12/12 完整验证)" if full_mode else "日常快速门禁 (≤25s 极速回归, --full 可切全量)"
+    mode_desc = "全量发布门禁 (13/13 完整验证)" if full_mode else "日常快速门禁 (≤25s 极速回归, --full 可切全量)"
 
     t_start = time.monotonic()
     print('=' * 75)
@@ -595,6 +619,7 @@ def run_checks(argv=None):
             lambda: check_integration(full=full_mode),
             lambda: check_rust_parity(full=full_mode),
             lambda: check_ops_parity(full=full_mode),
+            lambda: check_rust_tests(full=full_mode),
         ]
 
         with ThreadPoolExecutor(max_workers=len(heavy_tasks)) as executor:
@@ -632,7 +657,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='XNLH Code Check；自动保存本次日志和结果')
     parser.add_argument('--full', action='store_true', help='运行原十三项完整门禁')
     parser.add_argument('--fast', action='store_true', help='运行日常快速门禁（默认）')
-    parser.add_argument('--skip-blind', action='store_true', help='沿用原跳过盲测选项；不能视为完整12/12')
+    parser.add_argument('--skip-blind', action='store_true', help='沿用原跳过盲测选项；不能视为完整13/13')
     parser.add_argument('--report-dir', help='报告基目录，须在当前工作区 scratch 内')
     parser.add_argument('--_gate-events', help=argparse.SUPPRESS)
     requested_args = list(argv) if argv is not None else sys.argv[1:]

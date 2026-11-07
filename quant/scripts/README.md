@@ -108,5 +108,5 @@ sudo systemctl start xnlh-real
 ① `ln -sfn` 链接 `data/*.db` 与 `quant/universe/universe.db`；  
 ② `trading_log.db` 若是残留实体文件，改成软链；  
 ③ `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli`；  
-④ 复跑 `python quant/scripts/code_check.py --full` 必须 12/12 PASS。
+④ 复跑 `python quant/scripts/code_check.py --full` 必须 13/13 PASS。
 

@@ -154,8 +154,8 @@ def gates(args: argparse.Namespace) -> int:
             == source
         )
         receipt["expected_checks"] = (
-            len(receipt["passed_items"]) == (12 if args.full else 8)
-            and len(receipt["skipped_items"]) == (0 if args.full else 4)
+            len(receipt["passed_items"]) == (13 if args.full else 8)
+            and len(receipt["skipped_items"]) == (0 if args.full else 5)
             and not receipt["failed_items"]
         )
         receipt["under_25s"] = receipt["elapsed_s"] <= 25
