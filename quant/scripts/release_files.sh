@@ -3,7 +3,7 @@
 #   release_files.sh <commit> [--ops] [path ...]
 # Never touches xnlh-real (release_real.sh does) and never stops the engine. Restarts the dashboard
 # only when a dashboard file changes. Anything that fails puts the old files back.
-# Exit codes: 0 done and proven, 1 failed with the old files back, 3 outcome unknown.
+# Exit codes: 0 done and proven, 1 failed with the old files proven back, 3 outcome unknown: check by hand.
 set -uo pipefail
 COMMIT=${1:?usage: release_files.sh <commit> [--ops] [path ...]}
 shift
@@ -74,13 +74,18 @@ SWAPPED=()
 restore() {
   local f
   for f in ${SWAPPED[@]+"${SWAPPED[@]}"}; do
-    sudo cp -p "$BACKUP/$f" "$ROOT/$f.restore" && sudo mv -T "$ROOT/$f.restore" "$ROOT/$f" || echo "RESTORE_FAILED $f"
+    sudo cp -p "$BACKUP/$f" "$ROOT/$f.restore" && sudo mv -T "$ROOT/$f.restore" "$ROOT/$f" \
+      && sudo cmp -s "$BACKUP/$f" "$ROOT/$f" || echo "RESTORE_FAILED $f"
   done
+  if [ "$RESTART" = 1 ]; then
+    sudo systemctl restart xnlh-dashboard
+    sleep 8
+    [ "$(systemctl is-active xnlh-dashboard)" = active ] || echo "RESTORE_FAILED dashboard not active"
+  fi
 }
 fail() {
   echo "RELEASE_FILES_FAILED $*"
   restore
-  [ "$RESTART" = 0 ] || sudo systemctl restart xnlh-dashboard
   rm -rf "$WORK"
   exit 1
 }
@@ -123,6 +128,7 @@ rc=$?
 echo "$OUT" | cut -c1-200
 case "$OUT" in
   *RELEASE_FILES_OK*) exit 0 ;;
+  *RESTORE_FAILED*) echo "RELEASE_UNKNOWN the old files are not proven back; check $ROOT and $BACKUP on the server" >&2; exit 3 ;;
   *RELEASE_FILES_FAILED*) exit 1 ;;
 esac
 echo "RELEASE_UNKNOWN ssh rc=$rc and no result line; check $ROOT and $BACKUP on the server" >&2

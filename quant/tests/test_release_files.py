@@ -70,7 +70,10 @@ for a; do src=$dst; dst=$a; done
 exec cp "$src" "${dst#*:}"
 ''')
         tool(self.bin, 'sudo', f'''
-case "$1 $2" in "systemctl restart") echo "restart $3" >> {self.events}; exit 0;; esac
+case "$1 $2" in "systemctl restart")
+  echo "restart $3" >> {self.events}
+  [ -e {base}/heal_on_second_restart ] && [ "$(grep -c restart {self.events})" = 2 ] && echo active > {self.active}
+  exit 0;; esac
 exec "$@"
 ''')
         tool(self.bin, 'systemctl', f'cat {self.active}\n')
@@ -121,6 +124,7 @@ def test_a_dashboard_file_restarts_only_the_dashboard(box):
 
 def test_a_dead_dashboard_puts_the_old_files_back(box):
     box.active.write_text('failed', encoding='utf-8')
+    (box.base / 'heal_on_second_restart').touch()
     done = box.run(box.sha, 'quant/universe/db.py', 'quant/dashboard/app.py')
     assert done.returncode == 1
     assert 'dashboard not active' in done.stdout
@@ -184,3 +188,19 @@ def test_a_remote_script_that_never_ran_is_not_success(box):
     done = box.run(box.sha, 'quant/universe/db.py')
     assert done.returncode == 3
     assert 'RELEASE_UNKNOWN' in done.stderr
+
+
+def test_a_failed_restore_is_unknown_not_old_files_back(box):
+    (box.base / 'ops_exit').write_text('1', encoding='utf-8')
+    tool(box.bin, 'cmp', 'exit 1\n')
+    done = box.run(box.sha, '--ops')
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert 'RESTORE_FAILED bin/xnlh-ops' in done.stdout
+
+
+def test_a_dashboard_still_down_after_restore_is_unknown(box):
+    box.active.write_text('failed', encoding='utf-8')
+    done = box.run(box.sha, 'quant/dashboard/app.py')
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert 'RESTORE_FAILED dashboard not active' in done.stdout
+    assert box.text('quant/dashboard/app.py') == 'old app\n'

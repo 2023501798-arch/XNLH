@@ -10,6 +10,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 import shutil
 import sqlite3
@@ -26,6 +27,7 @@ REMOTE_DIR = '/opt/xnlh/data/backup'
 DEFAULT_DEST = '/mnt/d/XNLH-backup'
 MAX_BACKUP_AGE = timedelta(hours=36)
 MAX_LEDGER_LAG = timedelta(hours=24)
+MAX_CLOCK_SKEW = timedelta(minutes=5)
 REQUIRED_KEYS = ('peak_equity', 'kill_switch_stopped', 'consecutive_losses', 'capital')
 STALE_LOCAL = timedelta(days=3)
 
@@ -36,6 +38,39 @@ class BackupProblem(Exception):
 
 def open_readonly(path):
     return closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True))
+
+
+def _money(raw):
+    try:
+        return math.isfinite(float(raw)) and float(raw) >= 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _day(raw):
+    try:
+        return datetime.strptime(raw, '%Y-%m-%d').strftime('%Y-%m-%d') == raw
+    except (TypeError, ValueError):
+        return False
+
+
+def _instant(raw):
+    try:
+        return datetime.fromisoformat(raw).tzinfo is not None
+    except (TypeError, ValueError):
+        return False
+
+
+# Keep in step with validate_saved_state in xnlh-real breaker.rs, which refuses to start on any of these.
+RISK_RULES = {
+    'kill_switch_stopped': lambda raw: raw in ('0', '1'),
+    'consecutive_losses': lambda raw: isinstance(raw, str) and raw.isascii() and raw.isdigit() and int(raw) < 2**32,
+    'peak_equity': _money,
+    'day_start_equity': _money,
+    'capital': _money,
+    'daily_anchor_day': _day,
+    'stopped_at': _instant,
+}
 
 
 def check_ledger(path, taken_at):
@@ -53,13 +88,21 @@ def check_ledger(path, taken_at):
     missing = [key for key in REQUIRED_KEYS if key not in state]
     if missing:
         raise BackupProblem(f'ledger is missing risk state: {missing}')
+    invalid = sorted(key for key, valid in RISK_RULES.items() if key in state and not valid(state[key]))
+    if invalid:
+        raise BackupProblem(f'ledger has risk state the engine would refuse: {invalid}')
     if not pool:
         raise BackupProblem('ledger has an empty trading pool')
     if not last_equity:
         raise BackupProblem('ledger has no equity rows')
-    written = datetime.strptime(last_equity, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+    try:
+        written = datetime.strptime(last_equity, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+    except ValueError as error:
+        raise BackupProblem(f'ledger has an unreadable equity time {last_equity!r}') from error
     if taken_at - written > MAX_LEDGER_LAG:
         raise BackupProblem(f'ledger stopped recording at {last_equity}')
+    if written - taken_at > MAX_CLOCK_SKEW:
+        raise BackupProblem(f'ledger has equity after the backup was taken: {last_equity}')
     return {'trades': trades, 'last_equity': last_equity, 'pool': pool,
             'peak_equity': state['peak_equity'], 'kill_switch_stopped': state['kill_switch_stopped']}
 

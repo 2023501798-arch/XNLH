@@ -163,3 +163,51 @@ def test_status_reports_stale_missing_and_empty(server_dir, tmp_path):
     assert 'days old' in pb.status(dest, NOW + timedelta(days=5))[0]
     (dest / '2026-11-07' / 'universe.db.gz').unlink()
     assert any('is gone' in p for p in pb.status(dest, NOW))
+
+
+def ledger_with(path, **values):
+    make_ledger(path)
+    with sqlite3.connect(path) as db:
+        db.executemany('INSERT OR REPLACE INTO shadow_state VALUES (?, ?)', list(values.items()))
+
+
+@pytest.mark.parametrize('key,value', [
+    ('peak_equity', 'NaN'), ('peak_equity', 'inf'), ('peak_equity', '-1'), ('peak_equity', ''),
+    ('capital', 'NaN'), ('day_start_equity', 'x'),
+    ('kill_switch_stopped', 'banana'), ('kill_switch_stopped', '2'),
+    ('consecutive_losses', '-1'), ('consecutive_losses', '1.5'), ('consecutive_losses', '4294967296'),
+    ('daily_anchor_day', '2026-13-01'), ('daily_anchor_day', '2026-1-1'),
+    ('stopped_at', 'yesterday'), ('stopped_at', '2026-11-07 03:00:00'),
+])
+def test_risk_state_the_engine_would_refuse_is_refused(tmp_path, key, value):
+    path = tmp_path / 'ledger.db'
+    ledger_with(path, **{key: value})
+    with pytest.raises(pb.BackupProblem, match=key):
+        pb.check_ledger(path, TAKEN)
+
+
+def test_risk_state_the_engine_accepts_passes(tmp_path):
+    path = tmp_path / 'ledger.db'
+    ledger_with(path, peak_equity='805.651642', capital='752.686439', day_start_equity='752.686439',
+                kill_switch_stopped='0', consecutive_losses='4', daily_anchor_day='2026-11-07',
+                stopped_at='2026-11-07T03:00:00+00:00')
+    assert pb.check_ledger(path, TAKEN)['peak_equity'] == '805.651642'
+
+
+@pytest.mark.parametrize('last_equity,ok', [
+    ('2026-11-07 03:04:00', True), ('2026-11-07 03:06:00', False), ('2026-11-17 03:00:00', False)])
+def test_equity_after_the_backup_is_refused(tmp_path, last_equity, ok):
+    path = tmp_path / 'ledger.db'
+    make_ledger(path, last_equity=last_equity)
+    if ok:
+        pb.check_ledger(path, TAKEN)
+    else:
+        with pytest.raises(pb.BackupProblem, match='after the backup'):
+            pb.check_ledger(path, TAKEN)
+
+
+def test_an_unreadable_equity_time_is_a_problem_not_a_crash(tmp_path):
+    path = tmp_path / 'ledger.db'
+    make_ledger(path, last_equity='not a time')
+    with pytest.raises(pb.BackupProblem, match='unreadable'):
+        pb.check_ledger(path, TAKEN)
