@@ -5,6 +5,7 @@
 
 ## 当前工作
 
+- T-RES-20261107-LIVE-VS-BT · claude · done_readonly：封存前 20 笔实盘对同标的同期回放，14 笔对上，其中 12 笔价格差不超过 0.09%，执行不是主因。同标的同期回测同样亏（35 笔价格变动合计 -13.32%，实盘 20 笔 -4.53%）。09-14 五笔 -12.31 USD 回测没有，原因未查。小时线看不到同一根 K 线内的先后：保本锁的不确定性让回测 +35.88% 的区间下至 -11.33%（41 笔，上界偏悲观），要靠更细的数据才能收窄。脚本 quant/research/quick_check_20261107.py。
 - T-RES-20261107-QUICK-CHECK · claude · done_readonly：只用封存前数据。回测仅 109 天（06-09 至 09-26），收益几乎全在 8 月前；8 月起三种口径 +0.85%、-0.65%、+3.29%，每笔均值的区间跨零。实盘 09-12 起 -6.13%，比回测任何 39 笔窗口都差。前 10 笔占净利 84-94%。回测门禁 align_universe=False 造成 GATE_NO_DATA，已修：回放时标的连续 7 天无 bar 就退出合格范围（1160b73c，门禁 12/12，默认参数和生产面包度不变）。修后封存前回测 +35.94%、113 笔，8 月前 +31.55%，8 月起 +3.29%。
 - T-SUB-20261107-OLD-DEPLOY · claude · merged_main_ed26c980：删除 deploy.py、deploy_rust_binary.py、healthcheck.py，文件清单留成 release_manifest.py，手动回退写进 quant/scripts/README.md。门禁 12/12，两个二进制哈希不变。服务器 contracts/manifest.json 的 release_manifests 字段随下次文件发布更新，生产不读这个字段。
 - T-SUB-20261107-REMOVE-GO · claude · deployed_merged_main_69760ef1（[DEC-20261107-03](DECISIONS.md#decision-dec-20261107-03-remove-go)）：real bc4709d0，03:16 UTC。删除 quant-go 和面板静态文件同步，门禁 13 道变 12 道。
