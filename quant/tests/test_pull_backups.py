@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -211,3 +212,42 @@ def test_an_unreadable_equity_time_is_a_problem_not_a_crash(tmp_path):
     make_ledger(path, last_equity='not a time')
     with pytest.raises(pb.BackupProblem, match='unreadable'):
         pb.check_ledger(path, TAKEN)
+
+
+class Reporting:
+    def __init__(self, returncode=0, down=False):
+        self.calls, self.returncode, self.down = [], returncode, down
+
+    def run(self, command, timeout=90, stdin_text=None):
+        if self.down:
+            raise pb.LinkDown('gone')
+        self.calls.append((command, stdin_text))
+        return SimpleNamespace(returncode=self.returncode, stdout='', stderr='')
+
+
+def test_a_good_pull_marks_the_server_and_sends_nothing():
+    server = Reporting()
+    assert pb.report(server, []) is True
+    assert server.calls == [(f'touch {pb.PULL_MARKER}', None)]
+
+
+def test_a_bad_pull_alerts_and_leaves_the_mark_alone():
+    server = Reporting()
+    assert pb.report(server, ['trading_log: <bad> & late']) is True
+    (command, text), = server.calls
+    assert command == f'{pb.OPS} notify'
+    assert '&lt;bad&gt; &amp; late' in text and 'touch' not in command
+
+
+@pytest.mark.parametrize('server', [Reporting(returncode=1), Reporting(down=True)])
+def test_a_report_that_failed_is_not_hidden(server, capsys):
+    assert pb.report(server, []) is False
+    assert 'could not tell the server' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('problems,reported,code', [([], True, 0), (['x'], True, 1), ([], False, 1)])
+def test_exit_code_counts_the_pull_and_the_report(monkeypatch, tmp_path, problems, reported, code):
+    monkeypatch.setattr(pb, 'BackupServer', lambda: object())
+    monkeypatch.setattr(pb, 'pull', lambda *args: problems)
+    monkeypatch.setattr(pb, 'report', lambda *args: reported)
+    assert pb.main(['--dest', str(tmp_path)]) == code

@@ -4,11 +4,13 @@
     python3 quant/scripts/pull_backups.py            pull, verify, keep the last 30 days
     python3 quant/scripts/pull_backups.py --status   report what is held locally, no network
 
-Run from WSL. It only reads from the server. Exit code 1 means a problem was printed.
+Run from WSL. On the server it only reads backups, marks a good pull and sends failure alerts.
+Exit code 1 means a problem was printed.
 """
 import argparse
 import gzip
 import hashlib
+import html
 import json
 import math
 import os
@@ -26,6 +28,9 @@ from server_link import LinkDown, Server  # noqa: E402
 REMOTE_DIR = '/opt/xnlh/data/backup'
 DEFAULT_DEST = '/mnt/d/XNLH-backup'
 MAX_BACKUP_AGE = timedelta(hours=36)
+OPS = '/opt/xnlh/bin/xnlh-ops'
+# xnlh-ops preflight reads the age of this file.
+PULL_MARKER = '/opt/xnlh/data/last_local_pull'
 MAX_LEDGER_LAG = timedelta(hours=24)
 MAX_CLOCK_SKEW = timedelta(minutes=5)
 REQUIRED_KEYS = ('peak_equity', 'kill_switch_stopped', 'consecutive_losses', 'capital')
@@ -215,6 +220,22 @@ def pull(server, dest, now, keep):
     return problems
 
 
+def report(server, problems):
+    """Leave a mark the server can age-check, or alert. This machine being off is caught by xnlh-ops preflight."""
+    try:
+        if problems:
+            text = '💾 <b>本机备份失败</b>\n' + html.escape('\n'.join(problems))
+            result = server.run(f'{OPS} notify', stdin_text=text)
+        else:
+            result = server.run(f'touch {PULL_MARKER}')
+    except LinkDown as error:
+        print(f'PROBLEM could not tell the server: {error}')
+        return False
+    if result.returncode != 0:
+        print(f'PROBLEM could not tell the server: {result.stdout.strip()[-200:]}')
+    return result.returncode == 0
+
+
 def status(dest, now):
     latest = load_latest(dest)
     problems = []
@@ -249,7 +270,9 @@ def main(argv=None):
     except LinkDown as error:
         print(f'PROBLEM {error}')
         return 1
-    return 1 if pull(server, dest, now, args.keep) else 0
+    problems = pull(server, dest, now, args.keep)
+    reported = report(server, problems)
+    return 1 if problems or not reported else 0
 
 
 if __name__ == '__main__':

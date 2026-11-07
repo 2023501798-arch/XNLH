@@ -5,7 +5,9 @@
 
 ## 当前工作
 
-- T-AUD-20261107-CODEX-REVIEW · claude · branch_pending_user_merge：整合 Codex 复审结果。R1 release_files 恢复失败现在退出 3；R3 pull_backups 按引擎规则校验风控值并拒绝未来时间的权益，真实备份 2026-11-06 仍通过。R2 breaker.rs 恢复审计丢失已确认未修，需用户单独确认。09-14 五笔来自已停用的 Sweep 模式（61d4f0e0）。韩国 2027 假期未能从 KRX 核对，仍待办。
+- T-OPS-20261107-BACKUP-SCHEDULE · claude · branch_pending_user_merge：Windows 任务 XNLH-PullBackups 已装（用户明确“定时备份”），每天 11:30 北京时间。失败经 xnlh-ops notify 告警，成功写 last_local_pull，盘前自检 3 天黄、6 天红。ops 需部署，不动引擎。
+- T-OPS-20261107-KR-CALENDAR · claude · open：KRX 2026 表和 rules 比，rules 缺 05-01、06-03、07-17、08-17、10-05，多一个周六 09-26，都已过去。还没有 2027 官方表，日历编译进二进制。
+- T-AUD-20261107-CODEX-REVIEW · claude · merged_main_959268a4：整合 Codex 复审结果。R1 release_files 恢复失败现在退出 3；R3 pull_backups 按引擎规则校验风控值并拒绝未来时间的权益，真实备份 2026-11-06 仍通过。R2 breaker.rs 恢复审计丢失已确认未修，需用户单独确认。09-14 五笔来自已停用的 Sweep 模式（61d4f0e0）。韩国 2027 假期未能从 KRX 核对，仍待办。
 - T-OPS-20261107-ONE-TELEGRAM · claude · deployed_merged_main_fd73a30b（[DEC-20261107-04](DECISIONS.md#decision-dec-20261107-04-one-telegram)）：三份 Telegram 发送合成 telegram 库，Python 走 xnlh-ops notify。real cabb5c1b、ops e06b3792，06:18 UTC。门禁 13 道，新增 RUST_TESTS。
 - T-CLEAN-20261107-UNUSED-RUST · codex · gate_passed_pending_user_merge：固定 a5017718，删除 rolling-cli / portfolio-cli；portfolio-engine仍被quant-pyo3研究入口调用，保留。real bc4709d0 / ops fd8ac7b1哈希不变；独立ext4完整12/12，747通过/2跳过。未连生产、未合入，见archive/docs/UNUSED_RUST_CLI_CODEX_20261107.md。
 - T-FIX-20261107-HISTORICAL-COMPARISON · codex · gate_passed_pending_user_merge：固定a5017718；UTC历史区间/共用逐笔匹配，默认120s匹配13/20，显式研究3600s复现14/20；旧Sweep五笔与KORU未匹配如实报出。61定向通过，完整12/12、761通过/2跳过；未连生产、未改模型，见archive/docs/HISTORICAL_COMPARISON_CODEX_20261107.md。

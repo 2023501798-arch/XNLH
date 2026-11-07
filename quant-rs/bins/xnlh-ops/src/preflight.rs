@@ -46,6 +46,29 @@ fn mk(name: &'static str, level: Level, detail: impl Into<String>) -> Check {
     }
 }
 
+/// `pull_backups.py` touches this after each verified pull to the local machine.
+const LOCAL_PULL_MARKER: &str = "last_local_pull";
+const LOCAL_BACKUP_WARN_DAYS: i64 = 3;
+/// The server keeps seven daily backups, so this is the last warning before a day can be lost.
+const LOCAL_BACKUP_FAIL_DAYS: i64 = 6;
+
+/// The server cannot see the local machine. Age of the mark catches it being off or offline.
+fn local_backup_check(marker: &Path, now: DateTime<Utc>) -> Check {
+    let name = "本机备份";
+    let Some(modified) = std::fs::metadata(marker).and_then(|m| m.modified()).ok() else {
+        return mk(name, Level::Warn, "没有成功拉取的记录");
+    };
+    let days = (now - DateTime::<Utc>::from(modified)).num_days();
+    let level = if days >= LOCAL_BACKUP_FAIL_DAYS {
+        Level::Fail
+    } else if days >= LOCAL_BACKUP_WARN_DAYS {
+        Level::Warn
+    } else {
+        Level::Ok
+    };
+    mk(name, level, format!("{days} 天前成功拉取"))
+}
+
 /// Pool symbols with a completed signal in the same hour as `ts`.
 fn completed_signal_count(conn: &Connection, ts: &str, symbols: &[String]) -> Result<usize> {
     let mut stmt = conn.prepare(
@@ -99,7 +122,7 @@ pub fn static_checks(
     symbols: &[String],
     now: DateTime<Utc>,
 ) -> Vec<Check> {
-    let mut out: Vec<Check> = Vec::new();
+    let mut out: Vec<Check> = vec![local_backup_check(&data_dir.join(LOCAL_PULL_MARKER), now)];
 
     // 1. 时钟 (cron 与 K 线对齐的生命线)
     let offset = chrono::Local::now().offset().local_minus_utc();
@@ -765,6 +788,32 @@ mod tests {
     }
 
     // 2026-09-21: 全绿压缩为一行 (每日两次的盘前推送不刷屏), 有黄/红才展开明细
+    #[test]
+    fn local_backup_age_sets_the_level() {
+        let dir = std::env::temp_dir().join(format!("xnlh-pull-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join(LOCAL_PULL_MARKER);
+        assert_eq!(local_backup_check(&marker, Utc::now()).level, Level::Warn);
+        std::fs::write(&marker, "").unwrap();
+        let now = Utc::now();
+        for (days, level) in [
+            (0, Level::Ok),
+            (2, Level::Ok),
+            (3, Level::Warn),
+            (5, Level::Warn),
+            (6, Level::Fail),
+            (30, Level::Fail),
+        ] {
+            let later = now + chrono::Duration::days(days) + chrono::Duration::minutes(1);
+            assert_eq!(
+                local_backup_check(&marker, later).level,
+                level,
+                "{days} days"
+            );
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn test_render_all_green_is_compact() {
         let checks = vec![mk("a", Level::Ok, "d"), mk("b", Level::Ok, "d")];

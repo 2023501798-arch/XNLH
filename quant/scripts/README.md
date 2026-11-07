@@ -44,6 +44,8 @@
 
 **本机备份**：`python3 quant/scripts/pull_backups.py` 拉到 `D:\XNLH-backup\<日期>\`，只读服务器。校验摘要、解压、`quick_check`、风控键、交易池和记录新鲜度，成交数变少时保留旧份。服务器只留 7 天，所以本机至少每周要成功一次。
 
+**定时拉取**：Windows 任务 `XNLH-PullBackups` 每天 11:30（北京时间）运行，电脑没开就在下次开机时补跑。它跑的是 `D:\XNLH-backup\tools\` 里的副本，不受仓库当前分支影响，日志在 `D:\XNLH-backup\pull.log`。**`pull_backups.py` 或 `server_link.py` 合入后要重新复制到这里。** 失败时经服务器 `xnlh-ops notify` 告警。成功时写 `/opt/xnlh/data/last_local_pull`，盘前自检超过 3 天黄、超过 6 天红；服务器只留 7 天备份。
+
 **交易所比备份新**：账本备份最多差一天。恢复后先对账，再让引擎开仓。
 
 **服务器失联且有持仓**
