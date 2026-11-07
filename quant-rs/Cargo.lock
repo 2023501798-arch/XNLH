@@ -1746,21 +1746,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
-name = "portfolio-cli"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "chrono",
- "clap",
- "portfolio-engine",
- "quant-core",
- "rusqlite",
- "serde",
- "serde_json",
- "signal-builder",
-]
-
-[[package]]
 name = "portfolio-engine"
 version = "1.0.0"
 dependencies = [
@@ -2261,22 +2246,6 @@ checksum = "72f81bee8c8ef9b577d1681a70ebbc962c232461e397b22c208c43c04b67a155"
 dependencies = [
  "rmp",
  "serde",
-]
-
-[[package]]
-name = "rolling-cli"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "chrono",
- "clap",
- "portfolio-engine",
- "quant-core",
- "rusqlite",
- "serde",
- "serde_json",
- "signal-builder",
- "sltp-engine",
 ]
 
 [[package]]
