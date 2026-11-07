@@ -27,7 +27,6 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'quant')]
 SEAL = '2026-09-29 12:00:00'
 REGIME = '2026-08-01'
 SLOT = 0.20  # capital_return is on one slot; the account sees 0.2x.
-LEVERAGE = 2
 LIVE_START, LIVE_NOW, LIVE_PEAK, LIVE_TRADES = 801.81, 752.686439, 805.651642, 39
 LIVE_RETURN = LIVE_NOW / LIVE_START - 1
 ALIAS = {'SAMSUNG': 'XYZ-SMSN'}
@@ -89,34 +88,6 @@ def period_stats(experiments):
         print(f'  worst 39 trades {min(rolling):+.2%}; top 10 are {sum(ordered[:10]) / sum(rs):.0%} of net; without them {compound(sorted(rs)[:-10]):+.1%}')
 
 
-def hourly_order(trades, ohlcv):
-    """An hourly bar cannot show whether price touched +1.5%, then fell to the +0.2% stop."""
-    base, worst, sure = [], [], []
-    hits = certain = 0
-    for t in trades:
-        sign, entry, kept = direction(t['pos']), t['entry_price'], t['capital_return']
-        worst_r = sure_r = kept
-        if 'same_bar' not in t['exit_type']:
-            move = sign * (t['exit_price'] / entry - 1)
-            for _, high, low, close in ohlcv(t['symbol'].replace('XYZ-', ''), str(t['entry_time'])[:19], str(t['exit_time'])[:19]):
-                up = high / entry - 1 if sign > 0 else 1 - low / entry
-                if up < 0.015:
-                    continue
-                down = low / entry - 1 if sign > 0 else 1 - high / entry
-                final = close / entry - 1 if sign > 0 else 1 - close / entry
-                if down <= 0.002 and move > 0.002:
-                    worst_r = kept - (move - 0.002) * LEVERAGE
-                    hits += 1
-                if final <= 0.002:
-                    sure_r = kept - (move - 0.002) * LEVERAGE
-                    certain += 1
-                break
-        base.append(kept * SLOT)
-        worst.append(worst_r * SLOT)
-        sure.append(sure_r * SLOT)
-    print(f'\nhourly order: as run {compound(base):+.2%}; certain cases only ({certain}) {compound(sure):+.2%}; worst order ({hits}) {compound(worst):+.2%}')
-
-
 def live_replay(args, ohlcv_frame):
     from quant.universe.rolling_backtest import backtest_window
     import pandas as pd
@@ -157,24 +128,15 @@ def report(args):
     runs.row_factory = sqlite3.Row
     bars = sqlite3.connect(f'file:{s}/alpha_os.db?mode=ro', uri=True)
     experiments = []
-    gated = None
     for e in runs.execute('select * from experiments order by created_at').fetchall():
         trades = [dict(r) for r in runs.execute('select * from experiment_trades where experiment_id=? order by exit_time', (e['id'],))]
         assert all(t['exit_time'] < SEAL for t in trades), 'trade past the seal'
         experiments.append((e['name'], e['total_ret_pct'], e['mdd_pct'], trades))
-        gated = trades if e['name'] == 'GATED' else gated
     print(f'live since 09-12: {LIVE_RETURN:+.2%}, from peak {LIVE_NOW / LIVE_PEAK - 1:+.2%}, {LIVE_TRADES} trades')
     period_stats(experiments)
 
     def names(symbol):
         return [n for n in (ALIAS.get(symbol), f'XYZ-{symbol}', symbol) if n]
-
-    def ohlcv(symbol, start, end):
-        for name in names(symbol):
-            rows = bars.execute('select ts, high, low, close from ohlcv_1h where symbol=? and ts>=? and ts<=? order by ts', (name, start, end)).fetchall()
-            if rows:
-                return rows
-        return []
 
     def frame(symbol):
         for name in names(symbol):
@@ -183,7 +145,6 @@ def report(args):
                 return found
         raise ValueError(f'no bars for {symbol}')
 
-    hourly_order(gated, ohlcv)
     live_replay(args, frame)
 
 
