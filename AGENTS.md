@@ -17,7 +17,7 @@
 ### 分级验证要求 (禁止无差别跑全量门禁)
 1. **纯文档 / 文本修改**：直接检查 Markdown 内容与排版，**严禁跑耗时的 `code_check.py` 全量门禁**。纯文档合入 `main` 同样需要用户批准（见 §3 Ask First 1）。
 2. **局部代码修改**：仅运行对应模块的定向单测（例如 `pytest quant/tests/test_xxx.py`）。
-3. **含代码改动的主干合入 / 提 PR 前**：必须跑通本地全量门禁：`python quant/scripts/code_check.py --full` (13/13 PASS)。
+3. **含代码改动的主干合入 / 提 PR 前**：必须跑通本地全量门禁：`python quant/scripts/code_check.py --full` (12/12 PASS)。
 
 ---
 

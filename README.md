@@ -29,10 +29,10 @@
 
 ## 系统概述
 
-XNLH 是一套面向去中心化永续合约市场的多资产量化交易系统。系统采用三语言强解耦分层架构：
+XNLH 是一套面向去中心化永续合约市场的多资产量化交易系统。系统采用 Rust 和 Python 两种语言分层：
 - **生产撮合与风控核心 (Rust)**：执行低延迟订单状态机、多级止损止盈调度、硬性风控熔断与确定性历史回放。
 - **离线投研与选股引擎 (Python)**：执行 Alpha 因子计算、长周期高保真事件驱动回测、双周轮换选股评分与只读监控服务。
-- **机动运维与管控工具 (Go)**：执行生产二进制与配置部署流、三端双向对账校验、运行时健康探测与应急管控。
+- **运维工具**：`xnlh-ops`（Rust，服务器）负责体检和对账，`quant/scripts/` 负责发布、备份和本机应急控制。
 
 系统各层通过单一事实源数据拓扑解耦，严格隔离外部未清洗变量，杜绝跨层隐式渗透与权限越界。
 
@@ -56,8 +56,8 @@ flowchart TB
         OPS_RS["xnlh-ops 定时状态同步"]
     end
 
-    subgraph Control["Go 运维管控层 (quant-go/)"]
-        CTL["xnlh-ctl 命令行管控工具箱"]
+    subgraph Control["本机运维脚本 (quant/scripts/)"]
+        CTL["control.py 应急控制 / release 发布 / pull_backups 备份"]
         RECON["verify_ops_parity 生产对账"]
         DEPLOY["原子部署与版本守护"]
     end
@@ -80,15 +80,14 @@ flowchart TB
 
 ---
 
-## 文档地图与资产台账 (全仓 20 篇权威事实源)
+## 文档地图与资产台账 (全仓权威事实源)
 
 | 序号 | 类别 | 文件路径 | 核心定位与单一事实 |
 |:---:|:---|:---|:---|
 | 1 | 顶层契约 | [`CLAUDE.md`](CLAUDE.md) | 全局架构宪法、任务→文件映射表、生产DB读写矩阵、风控参数硬限制 |
 | 2 | 顶层契约 | [`AGENTS.md`](AGENTS.md) | Agent 执行基线、分级验证规则、仓库整洁纪律、Always/Ask First/Never 护栏 |
 | 3 | 顶层契约 | [`GEMINI.md`](GEMINI.md) | 沟通规范、工程铁律（卫语句/强类型边界/有效错误） |
-| 4 | 仓库总览 | [`README.md`](README.md) | 项目定位、三线架构全景、全仓文档地图与资产台账、常用命令 |
-| 5 | 多语言系统 | [`quant-go/README.md`](quant-go/README.md) | Go 外测机动运维工具集 (`xnlh-ctl`) 16 子命令参考与只读红线 |
+| 4 | 仓库总览 | [`README.md`](README.md) | 项目定位、架构全景、全仓文档地图与资产台账、常用命令 |
 | 6 | 多语言系统 | [`quant-rs/README.md`](quant-rs/README.md) | Rust 生产核心：`xnlh-real` 撮合引擎、`xnlh-ops` 运维、核心 crate 拓扑 |
 | 7 | 全局事实源 | [`quant/docs/STATUS.md`](quant/docs/STATUS.md) | 实盘运行状态、账户资金概况、现役选股池标的与策略监控指标 |
 | 8 | 全局事实源 | [`quant/docs/TASK_BOARD.md`](quant/docs/TASK_BOARD.md) | 任务调度总看板、各工单状态（OPEN / ACTIVE / BLOCKED / DONE） |
@@ -117,13 +116,11 @@ XNLH/
 │   ├── backtest/       # SLTP 高保真事件驱动回测引擎与管线算子
 │   ├── universe/       # AssetScore v2 动态选股、评分与双周轮换
 │   ├── trading/        # 现役共享模块、信号构建与旧兼容层
-│   ├── reference/      # 冻结执行参考（仅用于本地审计与基准对照）
 │   ├── dashboard/      # Web 监控看盘服务（全局只读 mode=ro）
 │   └── docs/           # 业务事实源：STATUS、TASK_BOARD、DECISIONS
 ├── quant-rs/           # Rust 生产执行系统
 │   ├── bins/           # 生产二进制：xnlh-real（撮合执行）、xnlh-ops（数据同步与运维）
 │   └── crates/         # 基础库：hl-client（Hyperliquid 协议）、signal-builder 等
-├── quant-go/           # Go 运维管控与命令行工具集（xnlh-ctl）
 ├── contracts/          # 共用日历、资产身份与有效参数的单源规则和派生数据
 ├── archive/            # 阶段知识、设计与验收依据、研究材料及退役实现
 ├── AGENTS.md           # 自动化工具与 Agent 执行规程与操作护栏
@@ -153,7 +150,7 @@ XNLH/
 # 1. 运行快速单测
 pytest quant/tests/test_shm_gate_cache.py
 
-# 2. 全量发布门禁 (13 道校验：语法/契约/对账/盲测/单元测试)
+# 2. 全量发布门禁 (12 道校验：语法/契约/对账/盲测/单元测试)
 python quant/scripts/code_check.py --full
 
 # 3. 生产双端对账校验

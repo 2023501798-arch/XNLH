@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离线投研与周二选股、Go 运维工具。
+XNLH 多资产量化交易系统。两条线：Rust 负责生产撮合和运维（`xnlh-real`、`xnlh-ops`），Python 负责离线投研、周二选股、只读面板和本机运维脚本。
 行为边界遵循 `AGENTS.md`，编码与沟通风格遵循 `GEMINI.md`。
 
 > **必读指针**：动规则、做决策、接任务前，`quant/docs/DECISIONS.md` 与 `quant/docs/TASK_BOARD.md` 是必读，不是可查。
@@ -14,8 +14,8 @@ XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离
 | 查看/修改风控参数 | `quant-rs/bins/xnlh-real/src/config.rs` ↔ 本文 §3 | `cargo test -p xnlh-real` |
 | 调整突破策略信号 | `quant/trading/signal_builder.py` ↔ `quant-rs/crates/signal-builder/` | `python quant/scripts/compare_rust_py.py` |
 | 周二选股打分/换池 | `quant/universe/run_daily.py` ↔ `quant/universe/asset_score_v2.py` | `pytest quant/tests/test_rotation_freeze.py` |
-| 实盘对账与健康检查 | `quant-go/bin/xnlh-ctl` (`check` / `trades`) | `quant-go/bin/xnlh-ctl check` (30ms) |
-| 生产部署与备份 | `quant/scripts/deploy_rust_binary.py` (Rust) / `quant-go/bin/xnlh-ctl deploy` | 报备四要素等用户批准，禁止私自执行 |
+| 实盘对账与健康检查 | `xnlh-ops doctor`（服务器）/ `quant/scripts/control.py status`（本机）/ `compare_trades.py --live-db <副本>` | `control.py status` 只读 |
+| 生产部署与备份 | `quant/scripts/release_real.sh`（引擎）/ `release_files.sh`（ops 和文件）/ `pull_backups.py` | 报备四要素等用户批准，禁止私自执行 |
 | 全量代码合入门禁 | `quant/scripts/code_check.py` | `python quant/scripts/code_check.py --full`，提 PR 合入前必跑；纯文档见 AGENTS §1 |
 | 临时测试与排查脚本 | 唯一目录：`scratch/` | 随用随清，严禁入 git |
 | 文档地图与资产台账 | `README.md` §文档地图 | 上限与例外见 README.md「规则约束」 |

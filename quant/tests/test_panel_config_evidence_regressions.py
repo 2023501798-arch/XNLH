@@ -475,7 +475,7 @@ def _run_node_scenario(scenario: str, target_js: str = JS_PY):
     return json.loads(proc.stdout.strip())
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_codex_prereview_cases(target_js):
     """R1 & R2 反例验证: 覆盖 codex 预审与复核状态校验失败组合及正向可用/旧响应兼容。"""
     res = _run_node_scenario("codex_cases", target_js=target_js)
@@ -539,7 +539,7 @@ def test_codex_prereview_cases(target_js):
     assert "纯 MODE B" in legacy["html"]
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_cache_invalidation_real_fetch(target_js):
     """R4: 通过真实 api() + fetch 响应注入验证合法配置加载与随后失败即时失效。"""
     res = _run_node_scenario("cache_invalidation_real_fetch", target_js=target_js)
@@ -558,7 +558,7 @@ def test_cache_invalidation_real_fetch(target_js):
     assert "未知" in stage2["exitRules"]
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_fetch_failures_invalidate_cache(target_js):
     """R4: 验证 JSON 解析异常与网络层抛出异常均能触发缓存置空与未知状态展示。"""
     res = _run_node_scenario("fetch_failures_invalidate", target_js=target_js)
@@ -568,7 +568,7 @@ def test_fetch_failures_invalidate_cache(target_js):
     assert res["netFailHash"] == "PARAM_HASH 未知 (无有效运行参数)"
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_positions_preservation_real_objects(target_js):
     """R3 & R4: 验证真实持仓对象格式下配置失效不影响真实持仓与资金数据。"""
     res = _run_node_scenario("positions_preservation_real_objects", target_js=target_js)
@@ -580,7 +580,7 @@ def test_positions_preservation_real_objects(target_js):
     assert "1 OPEN · recent 0 CLOSED" in res["tradesSub"]
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_valid_fixture_and_display_label(target_js):
     """R1: 验证合法完整配置正确呈现，且 Param Hash 明确标记为参数展示标签而非权威签名。"""
     res = _run_node_scenario("valid_fixture_and_display_label", target_js=target_js)
@@ -593,7 +593,7 @@ def test_valid_fixture_and_display_label(target_js):
     assert "2x 杠杆" in res["levRules"]
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_xss_escaping_in_valid_config(target_js):
     """R2: 验证即使在有效配置中，含 HTML 标签的版本号与模型名均经安全转义。"""
     res = _run_node_scenario("xss_escaping_in_valid_config", target_js=target_js)
@@ -603,7 +603,7 @@ def test_xss_escaping_in_valid_config(target_js):
     assert res["verSubTextContent"] == "<img src=x onerror=alert(1)> · <svg onload=alert(2)>"
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_zero_address_no_ws_subscription(target_js):
     """验证全零地址坚决拦截，不触发 WebSocket webData2 订阅。"""
     res = _run_node_scenario("zero_address_ws", target_js=target_js)
@@ -611,7 +611,7 @@ def test_zero_address_no_ws_subscription(target_js):
     assert len(subscribed) == 0
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_valid_address_ws_subscription(target_js):
     """验证合法地址与策略可用性解耦，未知状态下合法地址仍可订阅 webData2。"""
     res = _run_node_scenario("valid_address_ws", target_js=target_js)
@@ -620,7 +620,7 @@ def test_valid_address_ws_subscription(target_js):
     assert subscribed[0]["subscription"]["user"] == "0x1234567890abcdef1234567890abcdef12345678"
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_null_and_empty_config(target_js):
     """验证 null 与空对象均完整显示未知。"""
     res = _run_node_scenario("null_and_empty_config", target_js=target_js)
@@ -632,7 +632,7 @@ def test_null_and_empty_config(target_js):
         assert "未知" in r["trigRules"]
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_python_real_api_shared_panel_compatibility(target_js):
     """验证真实 Python Flask /api/engine_config 接口返回值能被共享前端脚本正常渲染；
     随后模拟读取失败，验证旧缓存失效且持仓/权益保持不受影响。
@@ -786,7 +786,7 @@ with tempfile.TemporaryDirectory(dir=root / 'scratch', prefix='compat-runner-') 
     assert "1 OPEN" in s_fail["tradesSub"]
 
 
-@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_entry_clock_spec_tracks_dst_and_explains_closed_bar_evaluation(target_js):
     result = _run_node_scenario("entry_clock_spec", target_js=target_js)
     assert "美股 14/15/16 → 15/16/17" in result["2026-10-30"]
