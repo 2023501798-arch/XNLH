@@ -43,6 +43,8 @@ FILES = sorted({
     'quant/dashboard/static/js/panel.js',
     'quant/dashboard/static/manifest.json',
     'quant/dashboard/static/img/wallpaper.jpg',
+    'quant/dashboard/static/fonts/fredoka.woff2',
+    'quant/dashboard/static/fonts/zcool-kuaile-sub.woff2',
     'quant/universe/config.py',
     'quant/universe/asset_score_v2.py',
     'quant/universe/rolling_backtest.py',

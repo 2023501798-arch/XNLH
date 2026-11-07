@@ -3,259 +3,210 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>XNLH Quant Terminal</title>
+<title>XNLH 小账本</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23000'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
 <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23000'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#060b14">
+<meta name="theme-color" content="#C9D8EE">
 <link rel="manifest" href="/static/manifest.json">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="/static/css/panel.css?v=20260917_live_xyz">
+<link rel="stylesheet" href="/static/css/panel.css?v=20261107_notebook">
 </head>
 <body>
 
-<!-- 背景层: 高清壁纸 + 实时落雪粒子 (GPU 硬件加速) -->
+<!-- 背景: 壁纸视频 + 落雪 -->
 <video id="bg-video" autoplay muted loop playsinline poster="/static/img/wallpaper.jpg">
   <source src="/static/video/wallpaper.mp4" type="video/mp4">
 </video>
 <canvas id="snow-canvas"></canvas>
 
-<!-- TOAST CONTAINER -->
 <div id="toast-container"></div>
 
-<!-- TOP BAR (超透玻璃顶栏 · 满宽自适应) -->
-<div id="topbar">
+<!-- 顶部: 名字、灯笼状态、市场印章、时间 -->
+<header id="topbar">
   <div class="tb-left">
-    <div class="logo">
-      <span class="dot"></span>
-      <span class="txt">XNLH</span>
-      <span class="tag">REAL</span>
-    </div>
-  </div>
-  <div class="tb-mid">
-    <div class="svc">
-      <span class="svc-dot" id="svc-data"><span class="dot"></span> <span class="svc-txt">DATA</span></span>
-      <span class="svc-dot" id="svc-real"><span class="dot"></span> <span class="svc-txt">REAL</span></span>
-      <span class="svc-dot" id="svc-opt"><span class="dot"></span> <span class="svc-txt">MKT</span></span>
-      <span class="svc-dot" id="svc-dash"><span class="dot"></span> <span class="svc-txt">DASH</span></span>
-      <span class="svc-dot on" id="svc-ws"><span class="dot"></span> <span class="svc-txt">HL-WS</span></span>
-    </div>
-    <div class="sys-mini">
-      <div class="sys-mini-item">CPU <span id="sys-cpu">--</span></div>
-      <div class="sys-mini-item">MEM <span id="sys-mem">--</span></div>
-      <div class="sys-mini-item">DISK <span id="sys-disk">--</span></div>
+    <div class="logo"><span class="txt">XNLH 小账本</span></div>
+    <div class="svc" aria-label="服务状态">
+      <span class="svc-dot" id="svc-data"><span class="dot"></span><span class="svc-txt">行情</span></span>
+      <span class="svc-dot" id="svc-real"><span class="dot"></span><span class="svc-txt">引擎</span></span>
+      <span class="svc-dot" id="svc-opt"><span class="dot"></span><span class="svc-txt">采集</span></span>
+      <span class="svc-dot" id="svc-dash"><span class="dot"></span><span class="svc-txt">面板</span></span>
+      <span class="svc-dot on" id="svc-ws"><span class="dot"></span><span class="svc-txt">直连</span></span>
     </div>
   </div>
   <div class="tb-right">
-    <span class="updated-ago" id="updated-ago"><span class="updot"></span>--</span>
-    <span class="today-pnl" id="today-pnl">TODAY: --</span>
-    <span id="clock">--:--:-- UTC</span>
+    <span class="phase-pill dim" id="phase-pill">--</span>
+    <span class="today-pnl chip" id="today-pnl">今日 --</span>
+    <span class="updated-ago chip" id="updated-ago"><span class="updot"></span>--</span>
+    <span id="clock" class="chip">--:--:--</span>
   </div>
-</div>
+</header>
 
-<!-- PHASE BAR (时段与入场倒计时) -->
-<div class="countdown-bar">
-  <span class="phase-pill dim" id="phase-pill">--</span>
-  <span class="sess-badges">
-    <span class="sess-badge dim" id="sess-kr">KR: --</span>
-    <span class="sess-badge dim" id="sess-us">US: --</span>
-  </span>
-  <span class="countdown-label" id="countdown-label">NEXT WINDOW</span>
-  <span class="countdown-val" id="countdown">--:--:--</span>
-  <span class="countdown-sub" id="countdown-sub">--</span>
-  <span class="countdown-ny" id="phase-ny">NY --:--</span>
-</div>
+<!-- 连不上服务器时只在这里说一次 -->
+<div id="net-banner" role="status" hidden></div>
 
-<!-- STATS BAR (全局指标概览 · 满宽自适应) -->
-<div class="stats-bar-wrapper">
-  <div class="stats-bar">
-    <div class="stat-cell">
-      <span class="stat-cell-label">TRADES</span>
-      <span class="stat-cell-val neutral" id="stat-trades">--</span>
-      <span class="stat-cell-sub">closed</span>
-    </div>
-    <div class="stat-cell">
-      <span class="stat-cell-label">WIN RATE</span>
-      <span class="stat-cell-val neutral" id="stat-winrate">--</span>
-      <span class="stat-cell-sub">--</span>
-    </div>
-    <div class="stat-cell">
-      <span class="stat-cell-label">PROFIT FACTOR</span>
-      <span class="stat-cell-val neutral" id="stat-pf">--</span>
-      <span class="stat-cell-sub">w / l</span>
-    </div>
-    <div class="stat-cell">
-      <span class="stat-cell-label">AVG WIN</span>
-      <span class="stat-cell-val neutral" id="stat-avgwin">--</span>
-      <span class="stat-cell-sub">--</span>
-    </div>
-    <div class="stat-cell">
-      <span class="stat-cell-label">AVG LOSS</span>
-      <span class="stat-cell-val neutral" id="stat-avgloss">--</span>
-      <span class="stat-cell-sub">--</span>
-    </div>
-    <div class="stat-cell">
-      <span class="stat-cell-label">TOTAL FEES</span>
-      <span class="stat-cell-val neutral" id="stat-fees">--</span>
-      <span class="stat-cell-sub" id="stat-fees-coverage">尚未读取</span>
-    </div>
-  </div>
-</div>
+<!-- 第一屏: 便签贴在两侧，中间留给她 -->
+<main class="stage">
+  <div class="stage-col">
+    <section class="panel note tape-blue tilt-l" id="pnl-equity">
+      <h2 class="panel-title">账户权益</h2>
+      <div class="equity-main">
+        <span class="equity-val" id="eq-val">$ --</span>
+        <span class="equity-pct" id="eq-pct">--</span>
+      </div>
+      <div class="equity-base">
+        <span id="eq-base-val">基准 --</span>
+        <span class="pill" id="eq-base-pill">--</span>
+        <span id="eq-pos-count">持仓 未知</span>
+      </div>
+      <svg class="svg-chart" id="eq-chart" height="64"></svg>
+      <div id="eq-tooltip"></div>
+    </section>
 
-<!-- 1. 核心作战区 (EQUITY / POSITIONS / RISK) -->
-<div class="grid row1">
-  <!-- EQUITY -->
-  <div class="panel" id="pnl-equity" style="position:relative">
-    <div class="panel-title">EQUITY <span class="sub">当前权益估值</span></div>
-    <div class="equity-main">
-      <span class="equity-val" id="eq-val">$ --</span>
-      <span class="equity-pct" id="eq-pct">--</span>
-    </div>
-    <div class="equity-base">
-      <span id="eq-base-val">Base: --</span>
-      <span class="pill" id="eq-base-pill">--</span>
-      <span id="eq-pos-count">Pos: 未知</span>
-    </div>
-    <svg class="svg-chart" id="eq-chart" height="48" style="margin-top:4px"></svg>
-    <div id="eq-tooltip"></div>
+    <section class="panel note tape-blue tilt-r" id="pnl-position">
+      <h2 class="panel-title">现在持仓 <span class="sub" id="pos-lev-sub"></span></h2>
+      <div id="pos-body"></div>
+    </section>
+
+    <section class="panel note tape-blue tilt-l2 stats-note">
+      <h2 class="panel-title">这段时间战绩</h2>
+      <div class="stats-bar">
+        <div class="stat-cell"><span class="stat-cell-val neutral" id="stat-trades">--</span><span class="stat-cell-sub">笔交易</span></div>
+        <div class="stat-cell"><span class="stat-cell-val neutral" id="stat-winrate">--</span><span class="stat-cell-sub">胜率</span></div>
+        <div class="stat-cell"><span class="stat-cell-val neutral" id="stat-pf">--</span><span class="stat-cell-sub">盈亏比</span></div>
+        <div class="stat-cell"><span class="stat-cell-val neutral" id="stat-avgwin">--</span><span class="stat-cell-sub">平均赚</span></div>
+        <div class="stat-cell"><span class="stat-cell-val neutral" id="stat-avgloss">--</span><span class="stat-cell-sub">平均亏</span></div>
+        <div class="stat-cell"><span class="stat-cell-val neutral" id="stat-fees">--</span><span class="stat-cell-sub" id="stat-fees-coverage">尚未读取</span></div>
+      </div>
+    </section>
   </div>
 
-  <!-- POSITION -->
-  <div class="panel" id="pnl-position">
-    <div class="panel-title">POSITIONS <span class="sub" id="pos-lev-sub">--</span></div>
-    <div id="pos-body"></div>
-  </div>
+  <div class="stage-gap" aria-hidden="true"></div>
 
-  <!-- RISK & CIRCUIT BREAKER -->
-  <div class="panel" id="pnl-risk">
-    <div class="panel-title">RISK &amp; CIRCUIT BREAKER <span class="sub">风控与熔断</span></div>
-    <div id="risk-body"></div>
-  </div>
-</div>
+  <div class="stage-col">
+    <section class="panel note tape-red tilt-r2" id="pnl-risk">
+      <h2 class="panel-title">风控还剩多少</h2>
+      <div id="risk-body"></div>
+    </section>
 
-<!-- 2. 市场行情与开盘突破策略信号矩阵 (MARKETS & SIGNALS) -->
-<div class="grid row-full">
-  <div class="panel" id="pnl-market-signals">
-    <div class="panel-title">
-      <span>MARKETS &amp; SIGNALS</span>
-      <span class="sub">实时行情 · 24H 走势 · 1H 开盘真突破信号</span>
-    </div>
+    <section class="panel note tape-red tilt-l3 next-note">
+      <h2 class="panel-title">下一次入场</h2>
+      <div class="next-when"><span class="countdown-val" id="countdown">--:--:--</span></div>
+      <p class="next-line" id="countdown-label">评估时钟未同步</p>
+      <p class="next-sub" id="countdown-sub">--</p>
+      <div class="sess-badges">
+        <span class="sess-badge dim" id="sess-kr">韩股 --</span>
+        <span class="sess-badge dim" id="sess-us">美股 --</span>
+        <span class="countdown-ny" id="phase-ny">纽约 --:--</span>
+      </div>
+      <p class="next-pool" id="next-pool"></p>
+    </section>
+  </div>
+</main>
+
+<!-- 下半页: 整张便签，表格只留横线 -->
+<div class="sheet-wrap">
+  <section class="panel note tape-blue" id="pnl-market-signals">
+    <h2 class="panel-title">行情与信号 <span class="sub">本周池子，每小时开盘后看突破</span></h2>
     <div id="markets-signals-body"></div>
     <div id="factor-bars" style="display:none"></div>
     <div id="markets-body" style="display:none"></div>
-  </div>
-</div>
+  </section>
 
-<!-- 3. 最近成交记录 (TRADE HISTORY) -->
-<div class="grid row-full">
-  <div class="panel">
-    <div class="panel-title">TRADE HISTORY <span class="sub" id="trades-sub">--</span></div>
+  <section class="panel note tape-blue">
+    <h2 class="panel-title">最近成交 <span class="sub" id="trades-sub">--</span></h2>
     <div class="table-wrap desktop-only">
       <table class="trades-table">
-        <thead><tr><th>TIME</th><th>SYM</th><th>SIDE</th><th>IN</th><th>OUT</th><th>PNL%</th><th>NET PNL</th><th>FEE</th><th>EXIT</th></tr></thead>
+        <thead><tr><th>时间</th><th>标的</th><th>方向</th><th>开仓</th><th>平仓</th><th>涨跌</th><th>盈亏</th><th>手续费</th><th>怎么走的</th></tr></thead>
         <tbody id="trades-body"></tbody>
       </table>
     </div>
     <div class="trades-cards mobile-only" id="trades-cards"></div>
-  </div>
-</div>
+  </section>
 
-<!-- 4. 审计与规范中心 (电脑端保留 Tab 抽屉 · 手机端直接全展开平铺) -->
-<div class="grid row-full" id="sec-audit-center">
-  <div class="panel" id="pnl-audit-center">
-    <!-- 电脑端专用 Tab 切换头 (手机端自动隐藏) -->
-    <div class="audit-tabs-header desktop-only">
-      <div class="audit-tabs">
-        <button class="audit-tab-btn active" data-audit-tab="specs">策略执行规范</button>
-        <button class="audit-tab-btn" data-audit-tab="system">系统与存储监控</button>
-        <button class="audit-tab-btn" data-audit-tab="pool">14D 轮换池 (<span id="audit-pool-count">--</span>)</button>
-        <button class="audit-tab-btn" data-audit-tab="siglog">信号与执行 (<span id="siglog-count">0</span>)</button>
+  <section class="panel note tape-red" id="sec-audit-center">
+    <div id="pnl-audit-center">
+      <div class="audit-tabs-header desktop-only">
+        <div class="audit-tabs">
+          <button class="audit-tab-btn active" data-audit-tab="specs">策略规则</button>
+          <button class="audit-tab-btn" data-audit-tab="system">系统和存储</button>
+          <button class="audit-tab-btn" data-audit-tab="pool">本周池子 (<span id="audit-pool-count">--</span>)</button>
+          <button class="audit-tab-btn" data-audit-tab="siglog">信号记录 (<span id="siglog-count">0</span>)</button>
+        </div>
+        <span class="audit-meta" id="params-ver-sub">运行配置未同步 (待加载)</span>
       </div>
-      <span class="audit-meta" id="params-ver-sub">运行配置未同步 (待加载)</span>
-    </div>
 
-    <!-- 1. 策略执行规范 -->
-    <div class="audit-tab-content active" id="audit-tab-specs">
-      <div class="panel-section-title mobile-only">策略执行规范</div>
-      <div class="specs-grid">
-        <div class="spec-card" hidden>
-          <div class="spec-label">核心策略模型</div>
-          <div class="spec-val highlight" id="spec-factor">momentum_breakout (1H 开盘动量突破系统)</div>
-          <div class="spec-desc" id="spec-factor-desc">持仓捕捉窗口待从运行配置同步</div>
+      <div class="audit-tab-content active" id="audit-tab-specs">
+        <h3 class="panel-section-title mobile-only">策略规则</h3>
+        <div class="specs-grid">
+          <div class="spec-card" hidden>
+            <div class="spec-label">核心策略模型</div>
+            <div class="spec-val highlight" id="spec-factor">momentum_breakout (1H 开盘动量突破系统)</div>
+            <div class="spec-desc" id="spec-factor-desc">持仓捕捉窗口待从运行配置同步</div>
+          </div>
+          <div class="spec-card" hidden>
+            <div class="spec-label">开盘入场窗口</div>
+            <div class="spec-val" id="spec-entry-windows">开仓时窗待同步</div>
+            <div class="spec-desc" id="session-detail">计算首根形成 Bar，次小时 00 分确认入场</div>
+          </div>
+          <div class="spec-card" hidden>
+            <div class="spec-label">突破触发规则</div>
+            <div class="spec-val" id="spec-trigger-rules">顺势动量真突破 (运行阈值待同步)</div>
+            <div class="spec-desc" id="spec-trigger-desc">停用插针扫荡，严格放量真突破，假突破回踩过滤 (静态规范)</div>
+          </div>
+          <div class="spec-card" hidden>
+            <div class="spec-label">出场与止盈止损</div>
+            <div class="spec-val" id="spec-exit-rules">动态SL与风控退出规则 (运行阈值待同步)</div>
+            <div class="spec-desc" id="spec-exit-desc">保本损与移动止损阈值待从运行配置同步</div>
+          </div>
+          <div class="spec-card" hidden>
+            <div class="spec-label">资金管理与杠杆</div>
+            <div class="spec-val highlight" id="spec-leverage-rules">保证金模式未知 (运行杠杆与标的上限待同步)</div>
+            <div class="spec-desc" id="spec-leverage-desc">持仓上限与动态熔断阈值待从运行配置同步</div>
+          </div>
         </div>
-        <div class="spec-card" hidden>
-          <div class="spec-label">开盘入场窗口</div>
-          <div class="spec-val" id="spec-entry-windows">开仓时窗待同步</div>
-          <div class="spec-desc" id="session-detail">计算首根形成 Bar，次小时 00 分确认入场</div>
-        </div>
-        <div class="spec-card" hidden>
-          <div class="spec-label">突破触发规则</div>
-          <div class="spec-val" id="spec-trigger-rules">顺势动量真突破 (运行阈值待同步)</div>
-          <div class="spec-desc" id="spec-trigger-desc">停用插针扫荡，严格放量真突破，假突破回踩过滤 (静态规范)</div>
-        </div>
-        <div class="spec-card" hidden>
-          <div class="spec-label">出场与止盈止损</div>
-          <div class="spec-val" id="spec-exit-rules">动态SL与风控退出规则 (运行阈值待同步)</div>
-          <div class="spec-desc" id="spec-exit-desc">保本损与移动止损阈值待从运行配置同步</div>
-        </div>
-        <div class="spec-card" hidden>
-          <div class="spec-label">资金管理与杠杆</div>
-          <div class="spec-val highlight" id="spec-leverage-rules">保证金模式未知 (运行杠杆与标的上限待同步)</div>
-          <div class="spec-desc" id="spec-leverage-desc">持仓上限与动态熔断阈值待从运行配置同步</div>
-        </div>
-      </div>
-      <div class="params-box" style="display:none">
-        <div id="param-hash-line" hidden></div>
-        <div id="params-text"></div>
-      </div>
-    </div>
-
-    <!-- 2. 系统与存储监控 -->
-    <div class="audit-tab-content" id="audit-tab-system">
-      <div class="panel-section-title mobile-only">系统与存储监控</div>
-      <div class="sys-dashboard-grid">
-        <div class="sys-sub-panel">
-          <div class="sys-sub-title">服务进程与宿主机 (SERVICES &amp; HOST)</div>
-          <div id="sysinfo-body"></div>
-        </div>
-        <div class="sys-sub-panel">
-          <div class="sys-sub-title">K线数据新鲜度 (DATA FRESHNESS · alpha_os.db)</div>
-          <div id="fresh-body"></div>
-        </div>
-        <div class="sys-sub-panel">
-          <div class="sys-sub-title">SQLite 数据库资产 (STORAGE)</div>
-          <div id="dc-body"></div>
+        <div class="params-box" style="display:none">
+          <div id="param-hash-line" hidden></div>
+          <div id="params-text"></div>
         </div>
       </div>
-    </div>
 
-    <!-- 3. 14D 轮换池 -->
-    <div class="audit-tab-content" id="audit-tab-pool">
-      <div class="panel-section-title mobile-only">14D 轮换池</div>
-      <div class="table-wrap">
-        <table class="trades-table">
-          <thead><tr><th>SYM</th><th>WEIGHT</th><th>TICK</th><th>MINQTY</th><th>SRC</th><th>Q分</th><th>EXP30D</th><th>LC</th></tr></thead>
-          <tbody id="pool-body"><tr><td colspan="8">--</td></tr></tbody>
-        </table>
+      <div class="audit-tab-content" id="audit-tab-system">
+        <h3 class="panel-section-title mobile-only">系统和存储</h3>
+        <div class="sys-mini">
+          <div class="sys-mini-item">CPU <span id="sys-cpu">--</span></div>
+          <div class="sys-mini-item">内存 <span id="sys-mem">--</span></div>
+          <div class="sys-mini-item">磁盘 <span id="sys-disk">--</span></div>
+        </div>
+        <div class="sys-dashboard-grid">
+          <div class="sys-sub-panel"><div class="sys-sub-title">服务和机器</div><div id="sysinfo-body"></div></div>
+          <div class="sys-sub-panel"><div class="sys-sub-title">K 线有多新</div><div id="fresh-body"></div></div>
+          <div class="sys-sub-panel"><div class="sys-sub-title">数据库</div><div id="dc-body"></div></div>
+        </div>
       </div>
-      <div class="pool-grid-meta" id="pool-meta-grid"></div>
+
+      <div class="audit-tab-content" id="audit-tab-pool">
+        <h3 class="panel-section-title mobile-only">本周池子</h3>
+        <div class="table-wrap">
+          <table class="trades-table">
+            <thead><tr><th>标的</th><th>权重</th><th>最小跳动</th><th>最小数量</th><th>来源</th><th>Q 分</th><th>30 天收益</th><th>生命周期</th></tr></thead>
+            <tbody id="pool-body"><tr><td colspan="8">--</td></tr></tbody>
+          </table>
+        </div>
+        <div class="pool-grid-meta" id="pool-meta-grid"></div>
+      </div>
+
+      <div class="audit-tab-content" id="audit-tab-siglog">
+        <h3 class="panel-section-title mobile-only">信号记录</h3>
+        <div class="log-box" id="siglog"></div>
+        <button type="button" class="audit-tab-btn" id="signal-more" hidden>显示更多</button>
+      </div>
     </div>
-
-    <!-- 4. 信号流水 -->
-    <div class="audit-tab-content" id="audit-tab-siglog">
-      <div class="panel-section-title mobile-only">信号与执行</div>
-      <div class="log-box" id="siglog"></div>
-      <button type="button" class="audit-tab-btn" id="signal-more" hidden>显示更多</button>
-    </div>
-
-
-  </div>
+  </section>
 </div>
 
 <div class="preview-banner" style="display:none"></div>
 
-<script src="/static/js/panel.js?v=20261026_timeline"></script>
+<script src="/static/js/panel.js?v=20261107_notebook"></script>
 </body>
 </html>

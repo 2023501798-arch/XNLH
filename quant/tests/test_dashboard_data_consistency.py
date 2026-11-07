@@ -193,7 +193,7 @@ def test_real_init_navigation_and_open_state_failure_recovery(relative,client):
     const flat={valid:true,equity:1000,base_capital:1000,position_count:0,details:{},prices:{}};
     ctx.fetch=async url=>({ok:true,json:async()=>url==='/api/position_monitor'?open:url==='/api/positions'?[{symbol:'CRWV',side:'long',quantity:1,entry_price:100}]:[]});
     await ctx.evalInContext('fetchPositionMonitor()');await ctx.evalInContext('fetchTrades()');ctx.evalInContext('renderTrades()');
-    assert(ctx.getEl('trades-sub').textContent.includes('1 OPEN'));
+    assert(ctx.getEl('trades-sub').textContent.includes('持仓 1 笔'));
     ctx.fetch=async()=>({ok:true,json:async()=>({position_monitor:flat,signals:[],signals_valid:true,factors:[],market_radar:[]})});
     await ctx.evalInContext('pollFast()');
     assert(!ctx.getEl('trades-body').innerHTML.includes('tag-open'),'Fast flat proof clears OPEN before next medium poll');

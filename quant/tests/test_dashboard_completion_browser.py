@@ -25,7 +25,7 @@ def test_aggregate_failure_clears_only_unproven_state_and_preserves_sl(relative)
     ctx.fetch = async () => ({ok:true,json:async()=>pm});
     assert.equal(await ctx.evalInContext('fetchPositionMonitor()'),true);
     ctx.evalInContext('renderPositions(); renderEquity();');
-    assert(ctx.getEl('pos-body').innerHTML.includes('SL: 98'));
+    assert(ctx.getEl('pos-body').innerHTML.includes('止损 98'));
     assert(ctx.getEl('pos-body').innerHTML.includes('引擎规则'));
     const baseline = ctx.evalInContext('DATA.positions.CRWV.pnl');
     ctx.evalInContext('DATA.prices.CRWV={last:110}; renderPositions();');
@@ -54,7 +54,7 @@ def test_aggregate_failure_clears_only_unproven_state_and_preserves_sl(relative)
     await ctx.evalInContext('fetchPool();');
     ctx.evalInContext('renderStats(); updateTodayPnl(); renderPool();');
     assert.equal(ctx.getEl('stat-trades').textContent,'未知');
-    assert.equal(ctx.getEl('today-pnl').textContent,'TODAY: 未知');
+    assert.equal(ctx.getEl('today-pnl').textContent,'今日 未知');
     assert.equal(ctx.evalInContext('poolSyms().length'),0);
     console.log(JSON.stringify({aggregate_failure:'unknown',sl_without_tp:'visible',stale_lights:'off',baseline:'unchanged'}));
     return;

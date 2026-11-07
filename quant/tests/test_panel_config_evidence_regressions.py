@@ -298,12 +298,16 @@ async function runScenario() {
       throw new Error('fetch failed: Connection refused');
     });
     await ctx.evalInContext('fetchConfig()');
+    const heldThroughOutage = ctx.evalInContext('DATA.config') !== null;
+    ctx.evalInContext('_answeredAt.config = 1');
+    await ctx.evalInContext('fetchConfig()');
     const netFailConfig = ctx.evalInContext('DATA.config');
     const netFailHash = ctx.getEl('param-hash-line').textContent;
 
     console.log(JSON.stringify({
       jsonFailConfig,
       jsonFailHash,
+      heldThroughOutage,
       netFailConfig,
       netFailHash
     }));
@@ -547,23 +551,24 @@ def test_cache_invalidation_real_fetch(target_js):
     assert stage1["configNotNull"] is True
     assert "test_v1 · momentum" in stage1["verSub"]
     assert "参数展示标签 (非生产权威PARAM_HASH)" in stage1["hash"]
-    assert stage1["posSub"] == "2x leverage"
+    assert stage1["posSub"] == "杠杆 2x"
 
     stage2 = res["stage2"]
     assert stage2["configIsNull"] is True
     assert stage2["verSub"] == "运行配置未知 (无可信源)"
     assert stage2["hash"] == "PARAM_HASH 未知 (无有效运行参数)"
-    assert stage2["posSub"] == "-- leverage"
+    assert stage2["posSub"] == "杠杆 --"
     assert "未知" in stage2["trigRules"]
     assert "未知" in stage2["exitRules"]
 
 
 @pytest.mark.parametrize("target_js", TARGET_JS_LIST)
 def test_fetch_failures_invalidate_cache(target_js):
-    """R4: 验证 JSON 解析异常与网络层抛出异常均能触发缓存置空与未知状态展示。"""
+    """坏回复立刻置空；请求丢失先保留，超过保留时间才置空并显示未知。"""
     res = _run_node_scenario("fetch_failures_invalidate", target_js=target_js)
     assert res["jsonFailConfig"] is None
     assert res["jsonFailHash"] == "PARAM_HASH 未知 (无有效运行参数)"
+    assert res["heldThroughOutage"] is True
     assert res["netFailConfig"] is None
     assert res["netFailHash"] == "PARAM_HASH 未知 (无有效运行参数)"
 
@@ -577,7 +582,7 @@ def test_positions_preservation_real_objects(target_js):
     assert len(res["openPos"]) == 1
     assert res["openPos"][0]["side"] == "long"
     assert res["config"] is None
-    assert "1 OPEN · recent 0 CLOSED" in res["tradesSub"]
+    assert "持仓 1 笔，最近 0 笔平仓" in res["tradesSub"]
 
 
 @pytest.mark.parametrize("target_js", TARGET_JS_LIST)
@@ -586,7 +591,7 @@ def test_valid_fixture_and_display_label(target_js):
     res = _run_node_scenario("valid_fixture_and_display_label", target_js=target_js)
     assert res["hash"] == "参数展示标签 (非生产权威PARAM_HASH) · mb1h_h3_w38_b55_sl3_ts15_2x_rb1"
     assert "BREAKOUT_V20 · momentum_breakout" in res["verSub"]
-    assert res["posSub"] == "2x leverage"
+    assert res["posSub"] == "杠杆 2x"
     assert "55%" in res["trigRules"]
     assert "3%" in res["exitRules"]
     assert "8%" in res["exitRules"]
@@ -628,7 +633,7 @@ def test_null_and_empty_config(target_js):
         r = res[key]
         assert r["hash"] == "PARAM_HASH 未知 (无有效运行参数)"
         assert r["verSub"] == "运行配置未知 (无可信源)"
-        assert r["posSub"] == "-- leverage"
+        assert r["posSub"] == "杠杆 --"
         assert "未知" in r["trigRules"]
 
 
@@ -772,7 +777,7 @@ with tempfile.TemporaryDirectory(dir=root / 'scratch', prefix='compat-runner-') 
     s_succ = data["stageSuccess"]
     assert "参数展示标签 (非生产权威PARAM_HASH)" in s_succ["hash"]
     assert s_succ["version"] == "BREAKOUT_V20 · momentum_breakout"
-    assert s_succ["leverage"] == "2x leverage"
+    assert s_succ["leverage"] == "杠杆 2x"
     assert "55%" in s_succ["trigger"]
     assert "8%" in s_succ["exit"]
 
@@ -780,10 +785,10 @@ with tempfile.TemporaryDirectory(dir=root / 'scratch', prefix='compat-runner-') 
     assert s_fail["configIsNull"] is True
     assert s_fail["hash"] == "PARAM_HASH 未知 (无有效运行参数)"
     assert s_fail["version"] == "运行配置未知 (无可信源)"
-    assert s_fail["leverage"] == "-- leverage"
+    assert s_fail["leverage"] == "杠杆 --"
     assert s_fail["equity"] == 785.76
     assert s_fail["openPositionsLen"] == 1
-    assert "1 OPEN" in s_fail["tradesSub"]
+    assert "持仓 1 笔" in s_fail["tradesSub"]
 
 
 @pytest.mark.parametrize("target_js", TARGET_JS_LIST)

@@ -1,11 +1,11 @@
 {
-  "name": "XNLH Quant Terminal",
+  "name": "XNLH 小账本",
   "short_name": "XNLH",
   "description": "momentum_breakout trading monitor",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#050608",
-  "theme_color": "#050608",
+  "background_color": "#C9D8EE",
+  "theme_color": "#C9D8EE",
   "icons": [
     { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
