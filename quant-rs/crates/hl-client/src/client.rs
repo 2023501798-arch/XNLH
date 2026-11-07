@@ -2444,8 +2444,8 @@ pub fn is_rate_limited(err: &anyhow::Error) -> bool {
 /// | 响应形态 | account_value | usdc_data_ok |
 /// |---|---|---|
 /// | USDC 正数          | `total`         | `true` |
-/// | USDC = 0 (合法零)  | `0.0`           | `true` |
-/// | 空列表 / 无 USDC    | `0.0` (零余额)  | `true` |
+/// | USDC = 0 (合法零)  | `0.0`           | 主 DEX 无钱才 `true` |
+/// | 空列表 / 无 USDC    | `0.0` (零余额)  | 主 DEX 无钱才 `true` |
 /// | USDC total 非法    | `0.0` (占位)    | **`false`** |
 ///
 /// 「空列表 / 无 USDC 条目」判为合法零余额的依据: USD 计价账户只有 USDC 一个
@@ -2457,13 +2457,14 @@ pub fn resolve_spot_equity(
 ) -> (f64, bool) {
     let usdc = resp.balances.iter().find(|b| b.coin == "USDC");
     let Some(usdc) = usdc else {
-        // 空列表或无 USDC 条目 = 合法零余额
+        // 空列表或无 USDC 条目 = 合法零余额, 除非主 DEX 还有钱
         if main_dex_val > 0.0 {
             eprintln!(
                 "[HL Client] WARN: 现货响应无 USDC 余额但主 DEX account_value={:.4} — \
-                 按零余额处理 (采信现货)",
+                 证据矛盾, 权益不可信 (fail-closed)",
                 main_dex_val
             );
+            return (0.0, false);
         }
         return (0.0, true);
     };
@@ -2472,14 +2473,14 @@ pub fn resolve_spot_equity(
             if v > 0.0 {
                 (v, true)
             } else {
-                // 合法零余额: 现货口径确认为 0。若主 DEX 报正值说明两侧矛盾,
-                // 采信现货 (含全部 DEX 浮盈的权威口径) 并告警。
+                // 合法零余额: 现货口径确认为 0。主 DEX 报正值说明证据矛盾, 不能据此清风控基准。
                 if main_dex_val > 0.0 {
                     eprintln!(
                         "[HL Client] WARN: USDC total=0 但主 DEX account_value={:.4} — \
-                         口径矛盾, 采信现货 0",
+                         证据矛盾, 权益不可信 (fail-closed)",
                         main_dex_val
                     );
+                    return (0.0, false);
                 }
                 (0.0, true)
             }
@@ -3457,19 +3458,26 @@ mod tests {
         assert!(ok, "正数 USDC 是有效数据");
 
         // ② 合法零余额 → 0, 可信 (真实清仓必须能进确认窗口)
-        let (v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "0")]), 805.65);
+        let (v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "0")]), 0.0);
         assert_eq!(v, 0.0);
-        assert!(ok, "USDC=0 是合法零余额, 必须可信");
+        assert!(ok, "USDC=0 且主 DEX 也没钱才是合法零余额");
 
         // ③ 空列表 → 零余额, 可信
-        let (v, ok) = resolve_spot_equity(&resp(vec![]), 805.65);
+        let (v, ok) = resolve_spot_equity(&resp(vec![]), 0.0);
         assert_eq!(v, 0.0);
-        assert!(ok, "空 balances = 无 USDC = 零余额, 必须可信");
+        assert!(ok, "空 balances 且主 DEX 也没钱 = 零余额");
 
         // ④ 无 USDC 条目 (只有其他币) → 零余额, 可信
-        let (v, ok) = resolve_spot_equity(&resp(vec![bal("HYPE", "1000")]), 805.65);
+        let (v, ok) = resolve_spot_equity(&resp(vec![bal("HYPE", "1000")]), 0.0);
         assert_eq!(v, 0.0);
         assert!(ok, "USD 计价账户无 USDC 条目即零余额");
+
+        // 主 DEX 还有钱时, 三种“零”互相矛盾, 不能拿去清风控基准
+        for balances in [vec![bal("USDC", "0")], vec![], vec![bal("HYPE", "1000")]] {
+            let (v, ok) = resolve_spot_equity(&resp(balances), 805.65);
+            assert_eq!(v, 0.0);
+            assert!(!ok, "主 DEX 有钱而现货是零, 证据矛盾, 必须不可信");
+        }
 
         // ⑤ 坏 total (非数字) → 占位 0, **不可信** (fail-closed)
         let (v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "N/A")]), 805.65);

@@ -32,6 +32,8 @@ pub struct BreakerMonitor {
     /// 而重置会清掉 peak_equity/连亏/熔断闩锁 —— 一次抖动即可永久改写风控基准。
     /// 见 `ZERO_EQUITY_CONFIRM_CYCLES`。
     pub zero_equity_cycles: u32,
+    /// When the current run of trusted zeros began.
+    pub zero_equity_since: Option<DateTime<Utc>>,
     /// 熔断触发时的 Telegram 告警通道 (P0 修复: 静默停摆不可接受)
     pub alert: Option<TelegramAlert>,
     /// 有待持久化的风控状态 (T-DB-01)。
@@ -68,6 +70,8 @@ fn is_review_checkpoint(reason: &str) -> bool {
 /// HTTP 429 的三次退避重试 (200/600/1500ms) 加缓存失效窗口, 又不会让真实
 /// 清仓后的恢复等太久。
 pub const ZERO_EQUITY_CONFIRM_CYCLES: u32 = 3;
+/// A zero must also last this long. Cycles alone are not time: startup ran three in eleven seconds.
+pub const ZERO_EQUITY_CONFIRM_SECS: i64 = 90;
 
 /// T-DB-01: 风控状态持久化重试的最小间隔。
 ///
@@ -113,6 +117,7 @@ impl BreakerMonitor {
                     day_start_equity: 0.,
                     current_day: String::new(),
                     zero_equity_cycles: 0,
+                    zero_equity_since: None,
                     alert,
                     pending_persist: false,
                     last_persist_alert: None,
@@ -300,6 +305,7 @@ impl BreakerMonitor {
             // 不持久化: 重启即从 0 开始重新确认。真实清仓会持续多个周期,
             // 不会因重启丢失判定; 瞬时抖动则本就不该跨重启累计。
             zero_equity_cycles: 0,
+            zero_equity_since: None,
             // T-DB-01: 不持久化。重启即重新开始累积; 若上一周期落库失败,
             // 本轮会因内存状态与 DB 不一致而被 retry_pending_persist 捕获。
             pending_persist,
@@ -323,24 +329,34 @@ impl BreakerMonitor {
     /// `ZERO_EQUITY_CONFIRM_CYCLES` 个周期。直接对单个不可信的零值调用会把
     /// 一次取数抖动升级为永久性风控基准改写, 见 `check_and_update`。
     pub fn apply_fresh_start(&mut self, conn: &Connection, reason: &str) -> Result<bool> {
+        let keep_review = matches!(&self.state, BreakerState::Tripped { reason, .. } if is_review_checkpoint(reason));
         // 已是干净状态则不做无谓写 (对齐 Python 的提前返回)
         if self.peak_equity <= 0.0
             && self.consecutive_losses == 0
-            && self.state == BreakerState::Normal
+            && (self.state == BreakerState::Normal || keep_review)
             && self.day_start_equity <= 0.0
         {
             return Ok(false);
         }
 
         ts_eprintln!(
-            "[Breaker] FRESH-START reset ({}): peak {:.2}->0, consecutive_losses {}->0, kill_switch ->Normal",
-            reason, self.peak_equity, self.consecutive_losses
+            "[Breaker] FRESH-START reset ({}): peak {:.2}->0, consecutive_losses {}->0, review checkpoint kept: {}",
+            reason, self.peak_equity, self.consecutive_losses, keep_review
         );
+        self.spawn_alert(format!(
+            "⚠️ <b>风控基准已重置</b>\n权益连续读到零，判定账户已清空。\n峰值 {:.2} → 0，连亏 {} → 0。{}\n如果账户其实有钱，请先停引擎，再查钱包地址和账本备份。",
+            self.peak_equity,
+            self.consecutive_losses,
+            if keep_review { "\n复盘节点保留，仍需人工恢复。" } else { "" }
+        ));
 
         self.peak_equity = 0.0;
         self.consecutive_losses = 0;
-        self.state = BreakerState::Normal;
+        if !keep_review {
+            self.state = BreakerState::Normal;
+        }
         self.zero_equity_cycles = 0;
+        self.zero_equity_since = None;
         self.day_start_equity = 0.0;
         self.current_day.clear();
         self.pending_persist = true;
@@ -360,15 +376,21 @@ impl BreakerMonitor {
                 "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0')",
                 [],
             )?;
+            if !keep_review {
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
+                    [],
+                )?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
+                    [],
+                )?;
+                tx.execute("DELETE FROM shadow_state WHERE key = 'stopped_at'", [])?;
+            }
             tx.execute(
-                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
+                "DELETE FROM shadow_state WHERE key IN ('daily_anchor_day', 'day_start_equity')",
                 [],
             )?;
-            tx.execute(
-                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
-                [],
-            )?;
-            tx.execute("DELETE FROM shadow_state WHERE key IN ('stopped_at', 'daily_anchor_day', 'day_start_equity')", [])?;
             tx.commit()?;
             self.pending_persist = false;
         }
@@ -433,6 +455,7 @@ impl BreakerMonitor {
         // 建立在低估的权益上; 这类周期一律拦下开仓, 等取数恢复。
         if !equity_trusted {
             self.zero_equity_cycles = 0;
+            self.zero_equity_since = None;
             ts_eprintln!(
                 "[Breaker] Equity {:.2} not trusted (取数降级) — fail-closed: 禁止开仓, \
                  不做回撤/归零判定, 保持既有风控基准",
@@ -443,6 +466,7 @@ impl BreakerMonitor {
 
         if !current_equity.is_finite() {
             self.zero_equity_cycles = 0;
+            self.zero_equity_since = None;
             return Ok(false);
         }
         if current_equity <= 0.0 {
@@ -453,7 +477,10 @@ impl BreakerMonitor {
             // 取数异常即便偶发产出可信零值 (主 DEX 与现货都成功返回但内容为空),
             // 也很难连续命中; 真实清仓则是持久状态。
             self.zero_equity_cycles = self.zero_equity_cycles.saturating_add(1);
-            if self.zero_equity_cycles < ZERO_EQUITY_CONFIRM_CYCLES {
+            let since = *self.zero_equity_since.get_or_insert(now);
+            if self.zero_equity_cycles < ZERO_EQUITY_CONFIRM_CYCLES
+                || now - since < Duration::seconds(ZERO_EQUITY_CONFIRM_SECS)
+            {
                 ts_eprintln!(
                     "[Breaker] Trusted zero/negative equity {:.2} ({}/{}) — 待连续确认后再做时代重置",
                     current_equity,
@@ -468,6 +495,7 @@ impl BreakerMonitor {
 
         // 正常权益: 归零确认窗口复位
         self.zero_equity_cycles = 0;
+        self.zero_equity_since = None;
 
         let today = now.format("%Y-%m-%d").to_string();
         if today != self.current_day || self.day_start_equity <= 0.0 {
@@ -848,6 +876,7 @@ impl BreakerMonitor {
             return Ok(true);
         }
         let latched = matches!(&self.state, BreakerState::Tripped { reason, .. } if is_review_checkpoint(reason));
+        let before_resume = (self.peak_equity, self.state.clone());
         let mut review_resume = None;
         match request.action.as_str() {
             "resume_review" => {
@@ -915,7 +944,13 @@ impl BreakerMonitor {
         if let Err(e) =
             self.persist_state_and_ack(conn, Some(&request.id), review_resume.as_deref())
         {
-            self.pending_persist = true;
+            if review_resume.is_some() {
+                // A resume takes effect only with its audit record. Undo, and the unacknowledged
+                // request runs whole next cycle. A generic retry would resume with no record.
+                (self.peak_equity, self.state) = before_resume;
+            } else {
+                self.pending_persist = true;
+            }
             self.alert_persist_failure("control acknowledgement", &e);
             return Ok(false);
         }
@@ -991,6 +1026,15 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
 
+    /// Enough trusted zero reads, spread over enough time, to count as a real zero.
+    fn confirm_zero(m: &mut BreakerMonitor, conn: &Connection) {
+        let start = Utc::now();
+        for i in 0..i64::from(ZERO_EQUITY_CONFIRM_CYCLES) {
+            let now = start + Duration::seconds(i * (ZERO_EQUITY_CONFIRM_SECS + 1));
+            assert!(!m.check_and_update(conn, 0.0, now, true).unwrap());
+        }
+    }
+
     fn mkconn() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
@@ -1041,9 +1085,7 @@ mod tests {
     fn audit_fresh_start_redeposit_same_day() {
         let conn = mkconn();
         let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
-        for _ in 0..ZERO_EQUITY_CONFIRM_CYCLES {
-            assert!(!m.check_and_update(&conn, 0.0, Utc::now(), true).unwrap());
-        }
+        confirm_zero(&mut m, &conn);
         let mut restarted = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
         assert!(restarted
             .check_and_update(&conn, 500.0, Utc::now(), true)
@@ -1429,7 +1471,7 @@ mod tests {
         m.peak_equity = 790.0;
         m.consecutive_losses = 3;
         m.state = BreakerState::Tripped {
-            reason: "Max drawdown exceeded".to_string(),
+            reason: "Daily loss limit exceeded".to_string(),
             stopped_at: Utc::now(),
         };
 
@@ -1515,8 +1557,9 @@ mod tests {
             assert_eq!(m.peak_equity, 805.65, "确认窗口未满不得清 peak");
         }
 
-        // 第 N 个周期: 执行重置
-        let allowed = m.check_and_update(&conn, 0.0, Utc::now(), true).unwrap();
+        // 第 N 个周期且已持续足够久: 执行重置
+        let later = Utc::now() + Duration::seconds(ZERO_EQUITY_CONFIRM_SECS + 1);
+        let allowed = m.check_and_update(&conn, 0.0, later, true).unwrap();
         assert!(!allowed, "即便重置也仍应禁止开仓");
         assert_eq!(m.peak_equity, 0.0, "确认窗口满后应执行时代重置");
         assert_eq!(m.zero_equity_cycles, 0, "重置后确认窗口应复位");
@@ -1590,9 +1633,7 @@ mod tests {
         m.peak_equity = 805.65;
 
         // 合法零余额: 可信 → 连续 N 周期后必须完成时代重置
-        for _ in 0..ZERO_EQUITY_CONFIRM_CYCLES {
-            m.check_and_update(&conn, 0.0, Utc::now(), true).unwrap();
-        }
+        confirm_zero(&mut m, &conn);
         assert_eq!(
             m.peak_equity, 0.0,
             "可信零余额满窗口后必须重置 (否则真实清仓后无法恢复)"
@@ -1771,6 +1812,130 @@ mod tests {
                 .check_and_update(&conn, 890.0, later, true)
                 .unwrap(),
             "survives restart"
+        );
+    }
+
+    #[test]
+    fn quick_zero_reads_cannot_reset_the_baseline() {
+        // Startup ran three cycles in eleven seconds, against one cached exchange response.
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 805.65, true, None).unwrap();
+        let start = Utc::now();
+        for i in 0..10 {
+            let now = start + Duration::seconds(i * ZERO_EQUITY_CONFIRM_SECS / 10);
+            assert!(!m.check_and_update(&conn, 0.0, now, true).unwrap());
+        }
+        assert_eq!(m.peak_equity, 805.65, "not long enough");
+        let now = start + Duration::seconds(ZERO_EQUITY_CONFIRM_SECS);
+        assert!(!m.check_and_update(&conn, 0.0, now, true).unwrap());
+        assert_eq!(m.peak_equity, 0.0, "long enough");
+    }
+
+    #[test]
+    fn a_recovery_restarts_the_zero_equity_clock() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 805.65, true, None).unwrap();
+        let start = Utc::now();
+        for i in 0..3 {
+            m.check_and_update(&conn, 0.0, start + Duration::seconds(i), true)
+                .unwrap();
+        }
+        m.check_and_update(&conn, 805.65, start + Duration::seconds(10), true)
+            .unwrap();
+        for i in 0..3 {
+            let now = start + Duration::seconds(ZERO_EQUITY_CONFIRM_SECS + 20 + i);
+            m.check_and_update(&conn, 0.0, now, true).unwrap();
+        }
+        assert_eq!(m.peak_equity, 805.65);
+    }
+
+    #[test]
+    fn zero_equity_keeps_the_review_checkpoint() {
+        let conn = mkconn();
+        with_event_log(&conn);
+        let mut m = drawdown_tripped(&conn);
+        let before = m.state.clone();
+        confirm_zero(&mut m, &conn);
+        assert_eq!(m.state, before, "only a person resumes a review checkpoint");
+        assert_eq!(m.peak_equity, 0.0, "the old funds' baseline does go");
+
+        // New funds arrive after a restart: still stopped, and the 500 is not measured against 1000.
+        let later = Utc::now() + Duration::hours(COOLDOWN_HOURS * 10);
+        let mut restarted = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        assert_eq!(restarted.state, before);
+        assert!(!restarted
+            .check_and_update(&conn, 500.0, later, true)
+            .unwrap());
+        assert_eq!(restarted.state, before, "no new trip either");
+
+        resume_request(&conn, "r1", "复盘完成");
+        assert!(restarted
+            .check_and_update(&conn, 500.0, later, true)
+            .unwrap());
+        assert_eq!(restarted.state, BreakerState::Normal);
+    }
+
+    #[test]
+    fn a_clean_ledger_at_a_checkpoint_is_not_reset_twice() {
+        let conn = mkconn();
+        let mut m = drawdown_tripped(&conn);
+        assert!(m.apply_fresh_start(&conn, "first").unwrap());
+        assert!(!m.apply_fresh_start(&conn, "second").unwrap());
+    }
+
+    #[test]
+    fn zero_equity_clears_other_breakers() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        m.trip(
+            &conn,
+            "Consecutive loss limit reached (6 >= 6)".into(),
+            Utc::now(),
+        );
+        confirm_zero(&mut m, &conn);
+        assert_eq!(m.state, BreakerState::Normal);
+        let restarted = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        assert_eq!(restarted.state, BreakerState::Normal);
+    }
+
+    #[test]
+    fn a_failed_review_resume_changes_nothing_and_retries_whole() {
+        let conn = mkconn();
+        with_event_log(&conn);
+        let mut m = drawdown_tripped(&conn);
+        let before = m.state.clone();
+        m.day_start_equity = 890.0;
+        resume_request(&conn, "r1", "复盘完成");
+        conn.execute_batch(
+            "CREATE TRIGGER no_audit BEFORE INSERT ON event_log BEGIN SELECT RAISE(ABORT, 'disk'); END;",
+        )
+        .unwrap();
+
+        assert!(!m.check_and_update(&conn, 890.0, Utc::now(), true).unwrap());
+        assert_eq!(m.state, before, "still stopped");
+        assert_eq!(m.peak_equity, 1000.0, "memory matches the ledger");
+        assert!(!m.pending_persist, "nothing is waiting to be written");
+        let scalar = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            scalar("SELECT COUNT(*) FROM shadow_state WHERE key='breaker_control_ack'"),
+            0
+        );
+
+        conn.execute_batch("DROP TRIGGER no_audit;").unwrap();
+        assert!(m.check_and_update(&conn, 890.0, Utc::now(), true).unwrap());
+        assert_eq!(m.state, BreakerState::Normal);
+        assert_eq!(m.peak_equity, 890.0);
+        assert_eq!(
+            scalar("SELECT COUNT(*) FROM event_log WHERE event_type='review_resume'"),
+            1
+        );
+        assert_eq!(
+            scalar("SELECT COUNT(*) FROM shadow_state WHERE key='review_resume_last'"),
+            1
+        );
+        assert_eq!(
+            scalar("SELECT COUNT(*) FROM shadow_state WHERE key='breaker_control_ack'"),
+            1
         );
     }
 
