@@ -11,6 +11,10 @@ from quant.backtest.pipeline.base import BaseGateOperator, BacktestContext
 from quant.backtest.pipeline.types import UniverseAsset, GateDecision
 
 
+# Delisted symbols would otherwise stay in the coverage denominator and block the gate for good.
+DEAD_AFTER_DAYS = 7
+
+
 class BreadthGateOperator(BaseGateOperator):
     """按决策前已收盘行情重建的全市场面包度门禁。
 
@@ -52,7 +56,8 @@ class BreadthGateOperator(BaseGateOperator):
         if key not in cache:
             try:
                 # Reconstructed daily closes are available from the following UTC day.
-                b_seq, ref_seq, n_elig, data_end = load_breadth(alpha_db, asof=ed.normalize(), align_universe=False)
+                b_seq, ref_seq, n_elig, data_end = load_breadth(alpha_db, asof=ed.normalize(), align_universe=False,
+                                                                dead_after_days=DEAD_AFTER_DAYS)
                 expected_day = ed_naive - pd.Timedelta(days=1)
                 if b_seq.empty or b_seq.index[-1] != expected_day:
                     return GateDecision(False, 'GATE_NO_DATA', {'asof': ed.isoformat(), 'data_end': data_end})

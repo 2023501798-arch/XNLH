@@ -107,13 +107,16 @@ CRYPTO_EXCLUSIONS = {
 
 
 def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True,
-                 align_universe=True, asof=None):
+                 align_universe=True, asof=None, dead_after_days=None):
     """面包度序列 (美股/韩股同源口径 + 部署防护 + 低波过滤 + 纯股票雷达)。
 
     返回 (b, ref, n_elig, data_end):
       b     — 日频 B, 仅保留宇宙成熟且覆盖合格日, 触发判定/状态机用;
       ref   — 对齐到 b 索引的 7 天前参照;
       n_elig— 每日合格标的数 (上市满 30 交易日)。
+
+    dead_after_days: 历史回放用。align_universe 只有今天的名单，回放过去不能用它；
+    标的连续这么多天没有 bar 就不再算合格，只看当日及之前的数据。
     """
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
@@ -172,6 +175,8 @@ def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
     above = daily > ma20
     hist_days = daily.notna().cumsum()
     elig = hist_days >= MIN_HISTORY
+    if dead_after_days is not None:
+        elig &= daily.notna().astype(float).rolling(dead_after_days, min_periods=1).sum() > 0
     n_raw_elig = elig.sum(axis=1)
     cov = daily.notna().sum(axis=1) / n_raw_elig.clip(lower=1)
 

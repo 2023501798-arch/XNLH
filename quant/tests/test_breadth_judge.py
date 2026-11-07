@@ -150,3 +150,64 @@ def test_judge_channel1_recovery_timing():
     assert abs(min_b - 0.265) < 1e-4
 
 
+
+
+def _mk_dying_db(path, n_sym=60, n_days=80, dead=18, last_day=49):
+    """Everything rises; `dead` symbols stop updating after `last_day`, as delisted names do."""
+    conn = sqlite3.connect(path)
+    conn.execute(
+        'CREATE TABLE ohlcv_1h (ts TEXT, symbol TEXT, open REAL, high REAL, '
+        'low REAL, close REAL, volume REAL, PRIMARY KEY (ts, symbol))')
+    rows = []
+    for si in range(n_sym):
+        for d in range(last_day + 1 if si < dead else n_days):
+            price = 100.0 + d * (0.1 + si * 0.01)
+            for h in range(24):
+                ts = (BASE + timedelta(days=d, hours=h)).strftime('%Y-%m-%d %H:%M:%S')
+                rows.append((ts, f'SYM{si:03d}', price, price, price, price, 100.0))
+    conn.executemany('INSERT OR REPLACE INTO ohlcv_1h VALUES (?,?,?,?,?,?,?)', rows)
+    conn.commit()
+    conn.close()
+    return str(path)
+
+
+def _day(n):
+    return (BASE + timedelta(days=n)).replace(tzinfo=None)
+
+
+def test_dead_symbols_block_breadth_forever_by_default(tmp_path):
+    b, _, _, _ = cb.load_breadth(_mk_dying_db(tmp_path / 'd.db'), align_universe=False)
+    assert b.index[-1] == _day(49)
+
+
+def test_dead_symbols_leave_the_universe_after_the_grace_period(tmp_path):
+    db = _mk_dying_db(tmp_path / 'd.db')
+    b, _, n_elig, _ = cb.load_breadth(db, align_universe=False, exclude_low_vol_pct=0.0, dead_after_days=7)
+    # Within the grace period a mass stop still looks like a partial refresh and stays invalid.
+    assert b.index[-1] == _day(79)
+    assert all(_day(d) not in b.index for d in range(50, 56))
+    assert _day(56) in b.index
+    # Dead names are out of the denominator, so they do not read as "below the average".
+    assert int(n_elig[_day(79)]) == 42
+    assert b[_day(79)] == 1.0
+
+
+def test_dropping_dead_symbols_does_not_look_ahead(tmp_path):
+    import pandas as pd
+    db = _mk_dying_db(tmp_path / 'd.db')
+    full, _, _, _ = cb.load_breadth(db, align_universe=False, dead_after_days=7)
+    asof = pd.Timestamp(_day(45), tz='UTC')
+    earlier, _, _, _ = cb.load_breadth(db, align_universe=False, dead_after_days=7, asof=asof)
+    assert earlier.index[-1] < _day(45)
+    pd.testing.assert_series_equal(earlier, full.loc[earlier.index], check_freq=False)
+
+
+def test_backtest_gate_keeps_working_after_symbols_die(tmp_path):
+    import pandas as pd
+    from types import SimpleNamespace
+    from quant.backtest.pipeline.operators.gate import BreadthGateOperator
+    from quant.backtest.pipeline.types import UniverseAsset
+    db = _mk_dying_db(tmp_path / 'd.db')
+    context = SimpleNamespace(extra={}, db_path_alpha=db, data_dir=None)
+    decision = BreadthGateOperator(db).evaluate(pd.Timestamp(_day(79) + timedelta(days=1), tz='UTC'), [UniverseAsset('A')], context)
+    assert decision.reason == 'ACTIVE' and decision.passed
