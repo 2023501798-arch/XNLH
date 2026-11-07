@@ -121,6 +121,47 @@ def live_replay(args, ohlcv_frame):
     print('unmatched live', [(r['symbol'], str(r['entry'])[:13], round(r['pnl'], 2)) for r in live if id(r) not in matched])
 
 
+def market_shape(bars, runs):
+    """Was the market more volatile or more reversal-prone from August, and how far did trades get?"""
+    import numpy as np
+    import pandas as pd
+    frame = pd.read_sql_query('select ts, symbol, open, high, low, close from ohlcv_1h where ts >= ?', bars, params=('2026-06-01',), parse_dates=['ts'])
+    assert frame['ts'].max() < pd.Timestamp(SEAL)
+    frame['symbol'] = frame['symbol'].str.replace('XYZ-', '', regex=False)
+    frame = frame.drop_duplicates(['symbol', 'ts']).sort_values(['symbol', 'ts'])
+    frame = frame[frame['close'] > 0]
+    closes = frame.groupby('symbol')['close']
+    frame['ret'] = closes.pct_change()
+    frame['range'] = (frame['high'] - frame['low']) / frame['open']
+    frame['next3'] = closes.shift(-3) / frame['close'] - 1
+    frame['month'] = frame['ts'].dt.strftime('%Y-%m')
+    print('\nmarket by month, active hourly bars:')
+    for month, m in frame[(frame['range'] > 0) & frame['ret'].notna()].groupby('month'):
+        big = m[m['ret'].abs() >= 0.01]
+        follow = (np.sign(big['ret']) * big['next3']).dropna()
+        print(f"  {month}: range {m['range'].median():.2%} std {m['ret'].std():.2%}; after a 1% hour {len(follow)} cases, continued {(follow > 0).mean():.0%}")
+    lookup = {name: group.set_index('ts') for name, group in frame.groupby('symbol')}
+    for experiment, trades in runs:
+        groups = {'before Aug': [], 'Aug onward': []}
+        skipped = []
+        for t in trades:
+            sign = direction(t['pos'])
+            symbol = t['symbol'].replace('XYZ-', '')
+            window = lookup[symbol].loc[pd.Timestamp(str(t['entry_time'])[:19]):pd.Timestamp(str(t['exit_time'])[:19])] if symbol in lookup else []
+            if len(window) == 0:
+                skipped.append(symbol)
+                continue
+            best = window['high'].max() / t['entry_price'] - 1 if sign > 0 else 1 - window['low'].min() / t['entry_price']
+            worst = window['low'].min() / t['entry_price'] - 1 if sign > 0 else 1 - window['high'].max() / t['entry_price']
+            groups['before Aug' if t['exit_time'] < REGIME else 'Aug onward'].append((best, worst, sign * (t['exit_price'] / t['entry_price'] - 1)))
+        print(f'{experiment} trades, {len(skipped)} without bars {sorted(set(skipped))}:')
+        for label, rows in groups.items():
+            x = np.array(rows)
+            reached = x[x[:, 0] >= 0.015]
+            print(f'  {label}: {len(x)} trades, best {x[:, 0].mean():+.2%}, worst {x[:, 1].mean():+.2%}, final {x[:, 2].mean():+.2%}, '
+                  f'reached +1.5% {len(reached) / len(x):.0%}, of those under +0.2% {(reached[:, 2] < 0.002).mean():.0%}')
+
+
 def report(args):
     from quant.universe.rolling_backtest import load_ohlcv
     s = args.sealed
@@ -134,6 +175,7 @@ def report(args):
         experiments.append((e['name'], e['total_ret_pct'], e['mdd_pct'], trades))
     print(f'live since 09-12: {LIVE_RETURN:+.2%}, from peak {LIVE_NOW / LIVE_PEAK - 1:+.2%}, {LIVE_TRADES} trades')
     period_stats(experiments)
+    market_shape(bars, [(name, trades) for name, _, _, trades in experiments])
 
     def names(symbol):
         return [n for n in (ALIAS.get(symbol), f'XYZ-{symbol}', symbol) if n]
