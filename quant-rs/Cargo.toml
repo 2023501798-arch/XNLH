@@ -4,7 +4,6 @@ members = [
     "crates/quant-core",
     "crates/sltp-engine",
     "crates/signal-builder",
-    "crates/universe-engine",
     "crates/portfolio-engine",
     "crates/quant-pyo3",
     "crates/hl-client",

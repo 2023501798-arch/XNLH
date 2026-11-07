@@ -549,22 +549,8 @@ fn fixture_files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 #[test]
 fn all_default_path_consumers_reject_invalid_directory_before_side_effects() {
     // These are invalid-input short-circuit tests, not execution/validation of
-    // rotation, refresh, parity algorithms or real exchange/notification calls.
-    for command in [
-        "breadth",
-        "features",
-        "evaluate",
-        "score",
-        "rotate",
-        "refresh",
-        "universe-report",
-        "doctor",
-        "fills",
-        "preflight",
-        "signals",
-        "signal-parity",
-        "sltp-parity",
-    ] {
+    // refresh algorithms or real exchange/notification calls.
+    for command in ["breadth", "refresh", "doctor", "fills", "preflight", "signals"] {
         for invalid_kind in ["file", "spaces"] {
             let f = Fixture::new();
             f.legacy();
@@ -575,33 +561,7 @@ fn all_default_path_consumers_reject_invalid_directory_before_side_effects() {
             } else {
                 "   ".to_string()
             };
-            let universe = f.path("uncreated-target/universe.db");
-            let output = f.path("uncreated-output/parity.json");
-            let mut args = vec![command.to_string()];
-            match command {
-                "features" | "evaluate" | "score" => {
-                    args.extend([
-                        "--db-universe".to_string(),
-                        universe.to_string_lossy().into_owned(),
-                    ]);
-                }
-                "rotate" => {
-                    args.extend([
-                        "--full".to_string(),
-                        "--db-universe".to_string(),
-                        universe.to_string_lossy().into_owned(),
-                    ]);
-                }
-                "signal-parity" | "sltp-parity" => {
-                    args.extend([
-                        "--symbols".to_string(),
-                        "XYZ-CRWV".to_string(),
-                        "--out".to_string(),
-                        output.to_string_lossy().into_owned(),
-                    ]);
-                }
-                _ => {}
-            }
+            let args = vec![command.to_string()];
             let original = fixture_files(&f.root);
             let out = f.run(Some(&selected), &args);
             let body = text(&out);
@@ -618,8 +578,6 @@ fn all_default_path_consumers_reject_invalid_directory_before_side_effects() {
                 original,
                 "{command}/{invalid_kind} created/modified a file before rejecting the directory"
             );
-            assert!(!universe.exists(), "{command} created universe DB");
-            assert!(!output.exists(), "{command} created parity output");
             assert!(
                 !f.path("data/real_heartbeat_state.json").exists(),
                 "{command} created a heartbeat state"

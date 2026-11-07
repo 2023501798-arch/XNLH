@@ -56,7 +56,6 @@
 |:---|---:|:---|
 | `hl-client` | 1,678 | HL REST+WS 客户端：下单/撤单/触发单/杠杆/元数据/成交回报、多 DEX 聚合、429 节流、符号归一+别名、builder-dex Asset ID 公式 |
 | `portfolio-engine` | 1,820 | 组合层共享保证金、日桶去重、滚动窗口切分 |
-| `universe-engine` | 1,861 | AssetScore v2 三层打分 + 七态状态机 + 写池（Python 生产配置的孪生）|
 | `sltp-engine` | 1,007 | 出场状态机：`run()` 逐 bar（回测）/ `evaluate_exit()` 逐 tick（实盘）两入口，7 种出场类型 |
 | `quant-core` | 464 | 校验型领域类型（`Price` / `Quantity` / `Symbol` / `ClientOrderId` / `Timestamp`）|
 | `signal-builder` | 403 | 开盘突破信号 + session 分类（含成交量指纹兜底）+ 符号候选 |

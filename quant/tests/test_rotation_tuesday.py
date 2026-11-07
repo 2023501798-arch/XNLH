@@ -229,14 +229,6 @@ def test_changed_registry_is_refused_before_the_scan(pipeline, universe_db, monk
     assert calls == []
 
 
-def test_data_only_leaves_a_pending_decision_alone(pipeline, universe_db, monkeypatch):
-    calls, _ = pipeline
-    monkeypatch.setattr(sys, 'argv', ['run_daily', '--skip-refresh', '--data-only'])
-    run_daily.main()
-    assert 'bridge' not in calls
-    assert kv(universe_db, 'rotation_bridge_pending') is not None
-
-
 def refresh_with_failure(monkeypatch):
     import universe.data_refresh as refresh
     monkeypatch.setattr(refresh, '_fetch_listed_symbols', lambda: [])

@@ -519,11 +519,6 @@ def main():
     eval_only = '--eval-only' in args
     force_rotate = '--force-rotate' in args
     skip_refresh = '--skip-refresh' in args  # 离线复盘/测试用: 跳过数据拉新
-    # 2026-09-19: 只跑选股数据管线 (step1~step35), 轮换决策与写池交给 xnlh-ops rotate。
-    # 背景: Rust 侧只移植了决策层 (三层打分 + 状态机 + 写池), 数据层
-    # (rolling_eval / asset_scores / context_features 三张表) 仍由 Python 计算。
-    # 没有它, Rust rotate 读到的三张表会一直停在最后一次 Python 运行日。
-    data_only = '--data-only' in args
 
     print("=" * 70)
     print(f"  Universe Engine — {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
@@ -534,8 +529,7 @@ def main():
         step1_scan()
         return
 
-    if not data_only:
-        _resume_pending_rotation()
+    _resume_pending_rotation()
 
     if not eval_only:
         step1_scan()
@@ -549,13 +543,6 @@ def main():
     step2_evaluate()
     step3_score()
     step35_v2_pipeline()
-
-    if data_only:
-        print("\n" + "=" * 70)
-        print("  [DataOnly] 选股数据管线完成 (rolling_eval / asset_scores / context_features)")
-        print("  轮换决策与写池交给 xnlh-ops rotate (本进程不碰生产池)")
-        print("=" * 70)
-        return
 
     due_rotate = step4_rotate(force=force_rotate)
     if due_rotate:
