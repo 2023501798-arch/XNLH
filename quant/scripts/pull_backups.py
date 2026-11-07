@@ -169,18 +169,19 @@ class BackupServer(Server):
             raise BackupProblem(f'no {name} backup on the server')
         return parts[0], parts[1], datetime.fromtimestamp(int(parts[2]), timezone.utc)
 
-    def candle_names(self):
-        result = self.run(f'cd {CANDLES_REMOTE} && find . -name "*.csv.gz" -printf "%P\\n"')
+    def candle_sizes(self):
+        result = self.run(f'cd {CANDLES_REMOTE} && find . -name "*.csv.gz" -printf "%P %s\\n"')
         if result.returncode != 0:
             raise BackupProblem('1m candles: folder not readable on the server')
-        return result.stdout.split()
+        pairs = (line.split() for line in result.stdout.splitlines())
+        return {pair[0]: int(pair[1]) for pair in pairs if len(pair) == 2 and pair[1].isdigit()}
 
     def fetch_candles(self, names, local):
         bundle = '/tmp/xnlh-candles-pull.tar'
-        result = self.run(f'cd {CANDLES_REMOTE} && tar -cf {bundle} -T -', stdin_text='\n'.join(names) + '\n')
-        if result.returncode != 0:
-            raise BackupProblem('1m candles: could not bundle on the server')
         try:
+            result = self.run(f'cd {CANDLES_REMOTE} && tar -cf {bundle} -T -', stdin_text='\n'.join(names) + '\n')
+            if result.returncode != 0:
+                raise BackupProblem('1m candles: could not bundle on the server')
             self.fetch(bundle, local)
         finally:
             self.run(f'rm -f {bundle}')
@@ -228,8 +229,9 @@ def check_candles(data):
 
 
 def pull_candles(server, dest, now):
-    """Copy day files not held yet. They never change once written, so names are enough."""
-    names = [name for name in server.candle_names() if CANDLE_NAME.fullmatch(name)]
+    """Copy day files not held yet, or whose size differs because the server filled in a short day."""
+    sizes = {name: size for name, size in server.candle_sizes().items() if CANDLE_NAME.fullmatch(name)}
+    names = list(sizes)
     if not names:
         return ['1m candles: none on the server']
     problems = []
@@ -237,7 +239,8 @@ def pull_candles(server, dest, now):
     age = (now.date() - newest).days
     if age > CANDLES_MAX_AGE_DAYS:
         problems.append(f'1m candles: newest day is {newest}, {age} days old')
-    missing = sorted(name for name in names if not (dest / name).exists())
+    missing = sorted(name for name in names
+                     if not (dest / name).exists() or (dest / name).stat().st_size != sizes[name])
     if not missing:
         return problems
     dest.mkdir(parents=True, exist_ok=True)

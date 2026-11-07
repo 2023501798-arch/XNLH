@@ -17,6 +17,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -29,6 +30,7 @@ HEADER = ('t', 'o', 'h', 'l', 'c', 'v', 'n')
 SYMBOL = re.compile(r'[A-Za-z0-9_-]+')
 DAY_MS = 86_400_000
 MINUTE_MS = 60_000
+MINUTES_PER_DAY = 1440
 
 
 class RateLimited(Exception):
@@ -65,6 +67,14 @@ def day_path(base, symbol, day):
     return base / symbol / f'{day:%Y%m%d}.csv.gz'
 
 
+def held_rows(path):
+    """Minutes in a day file. Missing or unreadable counts as none, so it gets fetched again."""
+    try:
+        return gzip.decompress(path.read_bytes()).count(b'\n') - 1
+    except (OSError, EOFError, zlib.error):
+        return 0
+
+
 def closed_days(now):
     today = now.date()
     return [today - timedelta(days=n) for n in range(LOOKBACK_DAYS, 0, -1)]
@@ -96,7 +106,7 @@ def write_day(path, rows):
 
 
 def sync_coin(coin, symbol, days, base, ask):
-    """Return the number of day files written."""
+    """Return (day files written, bars the exchange returned)."""
     start = day_start_ms(days[0])
     bars = ask({'type': 'candleSnapshot',
                 'req': {'coin': coin, 'interval': '1m', 'startTime': start,
@@ -105,10 +115,12 @@ def sync_coin(coin, symbol, days, base, ask):
     for day in days:
         begin = day_start_ms(day)
         rows = clean_rows([b for b in bars if begin <= int(b['t']) < begin + DAY_MS], begin)
-        if rows:
-            write_day(day_path(base, symbol, day), rows)
+        path = day_path(base, symbol, day)
+        # A retry can return less, once the exchange has dropped the oldest minutes.
+        if len(rows) > held_rows(path):
+            write_day(path, rows)
             written += 1
-    return written
+    return written, len(bars)
 
 
 def run(base, now, ask=post, pause=time.sleep):
@@ -119,13 +131,14 @@ def run(base, now, ask=post, pause=time.sleep):
     except (OSError, ValueError, KeyError, TypeError, RateLimited) as error:
         return [f'cannot list coins: {type(error).__name__}']
 
-    problems, wanted, written, first = [], 0, 0, True
+    problems, wanted, written, returned, short, first = [], 0, 0, 0, 0, True
     for coin in coins:
         symbol = coin.split(':', 1)[-1]
         if not SYMBOL.fullmatch(symbol):
             problems.append(f'{coin}: unusable name')
             continue
-        missing = [day for day in days if not day_path(base, symbol, day).exists()]
+        # Not "file exists": a short day is retried until it leaves the exchange's window.
+        missing = [day for day in days if held_rows(day_path(base, symbol, day)) < MINUTES_PER_DAY]
         if not missing:
             continue
         wanted += 1
@@ -133,16 +146,19 @@ def run(base, now, ask=post, pause=time.sleep):
             pause(REQUEST_GAP_S)
         first = False
         try:
-            written += sync_coin(coin, symbol, missing, base, ask)
+            files, bars = sync_coin(coin, symbol, missing, base, ask)
+            written += files
+            returned += bars
+            short += sum(held_rows(day_path(base, symbol, day)) < MINUTES_PER_DAY for day in missing)
         except RateLimited:
             # The engine shares this limit. Back off for the day; the next run makes it up.
             problems.append(f'rate limited at {coin}, stopped')
             break
         except (OSError, ValueError, KeyError, TypeError) as error:
             problems.append(f'{coin}: {type(error).__name__}')
-    if wanted and not written and not problems:
+    if wanted and not returned and not problems:
         problems.append(f'{wanted} coins wanted data and none came back')
-    print(f'{now:%Y-%m-%d %H:%M} coins {len(coins)}, fetched {wanted}, day files {written}, problems {len(problems)}')
+    print(f'{now:%Y-%m-%d %H:%M} coins {len(coins)}, fetched {wanted}, day files {written}, still short {short}, problems {len(problems)}')
     return problems
 
 

@@ -65,8 +65,8 @@ class FakeServer:
             raise pb.BackupProblem(f'no {name} backup on the server')
         return str(path), hashlib.sha256(path.read_bytes()).hexdigest(), self.taken_at
 
-    def candle_names(self):
-        return sorted(self.candles)
+    def candle_sizes(self):
+        return {name: len(data) for name, data in self.candles.items()}
 
     def fetch_candles(self, names, local):
         with tarfile.open(local, 'w') as tar:
@@ -315,3 +315,26 @@ def test_a_candle_problem_does_not_undo_the_backup(server_dir, tmp_path):
 def test_both_sides_agree_on_the_candle_format():
     from quant.scripts import sync_candles_1m as sync
     assert ','.join(sync.HEADER) == pb.CANDLE_HEADER
+
+
+def test_a_day_the_server_filled_in_is_copied_again(tmp_path):
+    server = FakeServer(tmp_path)
+    assert pb.pull_candles(server, tmp_path / 'c', NOW) == []
+    fuller = gzip.compress(b't,o,h,l,c,v,n\n1794000000000,1,1,1,1,1,1\n1794000060000,1,1,1,1,1,1\n')
+    server.candles = {'NVDA/20261106.csv.gz': fuller}
+    assert pb.pull_candles(server, tmp_path / 'c', NOW) == []
+    assert (tmp_path / 'c' / 'NVDA' / '20261106.csv.gz').read_bytes() == fuller
+
+
+def test_a_failed_bundle_still_clears_the_server_temp_file():
+    commands = []
+    server = pb.BackupServer.__new__(pb.BackupServer)
+
+    def run(command, **_kwargs):
+        commands.append(command)
+        return SimpleNamespace(returncode=1, stdout='')
+
+    server.run = run
+    with pytest.raises(pb.BackupProblem):
+        server.fetch_candles(['NVDA/20261106.csv.gz'], 'unused')
+    assert commands[-1].startswith('rm -f ')

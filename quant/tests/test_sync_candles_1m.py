@@ -20,8 +20,8 @@ def bar(at, close='188.04'):
 
 
 class Exchange:
-    def __init__(self, coins=('xyz:NVDA',), fail=None):
-        self.coins, self.fail, self.asked = coins, fail or {}, []
+    def __init__(self, coins=('xyz:NVDA',), fail=None, minutes=range(sync.MINUTES_PER_DAY)):
+        self.coins, self.fail, self.asked, self.minutes = coins, fail or {}, [], minutes
 
     def __call__(self, payload):
         if payload['type'] == 'meta':
@@ -33,7 +33,7 @@ class Exchange:
             raise self.fail[coin]
         start = payload['req']['startTime']
         days = (payload['req']['endTime'] + 1 - start) // sync.DAY_MS
-        return [bar(start + i * sync.DAY_MS + m * 60_000) for i in range(days) for m in (0, 1)]
+        return [bar(start + i * sync.DAY_MS + m * 60_000) for i in range(days) for m in self.minutes]
 
 
 def rows_of(path):
@@ -49,7 +49,7 @@ def test_closed_days_are_kept_exactly_as_the_exchange_sent_them(tmp_path):
     rows = rows_of(tmp_path / 'NVDA' / '20261106.csv.gz')
     assert tuple(rows[0]) == sync.HEADER
     assert rows[1] == [str(DAY_START), '188.00', '188.10', '187.90', '188.04', '0.49', '3']
-    assert len(rows) == 3
+    assert len(rows) == sync.MINUTES_PER_DAY + 1
     assert sorted(p.name for p in (tmp_path / 'NVDA').iterdir()) == ['20261104.csv.gz', '20261105.csv.gz', '20261106.csv.gz']
 
 
@@ -144,3 +144,38 @@ def test_listing_failure_is_reported(tmp_path):
         raise OSError('down')
 
     assert run(tmp_path, down) == ['cannot list coins: OSError']
+
+
+def test_a_partial_day_is_fetched_again_and_replaced(tmp_path):
+    assert run(tmp_path, Exchange(minutes=[1439])) == []
+    assert len(rows_of(tmp_path / 'NVDA' / '20261106.csv.gz')) == 2
+    exchange = Exchange()
+    assert run(tmp_path, exchange) == []
+    assert exchange.asked
+    assert len(rows_of(tmp_path / 'NVDA' / '20261106.csv.gz')) == sync.MINUTES_PER_DAY + 1
+
+
+def test_a_damaged_day_file_is_fetched_again(tmp_path):
+    run(tmp_path, Exchange())
+    path = tmp_path / 'NVDA' / '20261106.csv.gz'
+    path.write_bytes(b'half')
+    exchange = Exchange()
+    assert run(tmp_path, exchange) == []
+    assert exchange.asked
+    assert len(rows_of(path)) == sync.MINUTES_PER_DAY + 1
+
+
+def test_a_retry_never_replaces_more_minutes_with_fewer(tmp_path):
+    run(tmp_path, Exchange(minutes=range(100)))
+    path = tmp_path / 'NVDA' / '20261106.csv.gz'
+    before = path.read_bytes()
+    assert run(tmp_path, Exchange(minutes=range(10))) == []
+    assert path.read_bytes() == before
+
+
+def test_a_day_that_stays_short_is_logged_but_is_not_an_alert(tmp_path, capsys):
+    # A coin listed mid-day never reaches 1440 minutes, and that is not a fault.
+    run(tmp_path, Exchange(minutes=range(100)))
+    capsys.readouterr()
+    assert run(tmp_path, Exchange(minutes=range(100))) == []
+    assert 'day files 0, still short 3, problems 0' in capsys.readouterr().out
