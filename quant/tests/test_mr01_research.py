@@ -9,14 +9,19 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from quant.research import mean_reversion_mr01 as mr
+import importlib.util
+
+_SCRIPT = Path(__file__).resolve().parents[2] / "archive/research/mr01-20261107/mean_reversion_mr01.py"
+_MODULE_SPEC = importlib.util.spec_from_file_location("xnlh_mr01_study", _SCRIPT)
+mr = importlib.util.module_from_spec(_MODULE_SPEC)
+_MODULE_SPEC.loader.exec_module(mr)
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
 def spec():
-    return mr.load_spec(ROOT / 'quant/research/MR01_FROZEN_20261107.json')
+    return mr.load_spec()
 
 
 def bars(index, closes=None):

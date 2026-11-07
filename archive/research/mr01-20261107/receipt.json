@@ -1,0 +1,91 @@
+{
+  "source_commit": "98820fd525696e202f90b8f174649dbfe31b3ea3",
+  "source_status": "",
+  "command": [
+    "unshare",
+    "-Urn",
+    "bash",
+    "-c",
+    "ip link set lo up; exec /home/man_shan_ji/xnlh-venv/bin/python quant/research/mean_reversion_mr01.py --spec quant/research/MR01_FROZEN_20261107.json --out scratch/mr01-first-20261107"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic_seconds": 13.601704556999948,
+  "log_sha256": "936921cd0b992539dc6437bb8ccba01c8b35beae625fcc0d5ea22f08f5445509",
+  "original_results_sha256": "d30a50f95b1789fe43e293c2be5dc82ae1d32acfa090858dcfb6813a7eb9057f",
+  "compressed_results_sha256": "f2fd0b9a7b5555cd5610465a5d781bba5512140bf3a9d7bc430fdd948c2648c7",
+  "independent_invariants": [
+    {
+      "case": "research_default:funding=0",
+      "model": "mr01",
+      "trades": 133,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "research_default:funding=0",
+      "model": "breakout_reference",
+      "trades": 159,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "research_default:funding=0.0001",
+      "model": "mr01",
+      "trades": 133,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "research_default:funding=0.0001",
+      "model": "breakout_reference",
+      "trades": 159,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "selection_hl:funding=0",
+      "model": "mr01",
+      "trades": 133,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "selection_hl:funding=0",
+      "model": "breakout_reference",
+      "trades": 159,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "selection_hl:funding=0.0001",
+      "model": "mr01",
+      "trades": 133,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "selection_hl:funding=0.0001",
+      "model": "breakout_reference",
+      "trades": 159,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    }
+  ],
+  "archival_note": "Only repository-root discovery, adjacent spec path and launch docstring changed after the first run. No strategy/statistical parameters changed; archival reproduction is checked separately."
+}

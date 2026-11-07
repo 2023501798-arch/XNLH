@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-RES-20261107-MR01-PREP · codex · implementation_synthetic_checks_passed_history_not_run：用户选择震荡/均值回归互补模型；独立分支 codex/T-RES-20261107-mean-reversion-prep 基于 f8d5f7b5。MR-01 v1单候选规则、撮合时序与成本/验收已在看收益前冻结；研究信号和共享撮合适配已实现，25项合成/真实入口单测和F/E9检查通过；实现提交前尚未跑历史收益，不动现役突破，不读封存后行情。先绑定五标的来源/别名与费用，再冻结；真正向前验证从冻结后开始。[研究规格](../research/MR01_PREPARATION_20261107.md)。
+- T-RES-20261107-MR01 · codex · historical_exploration_failed_candidate_stopped_pending_archival_reproduction：用户选择震荡均值回归；MR-01 v1规则29bfc737先冻结、实现98820fd5后开跑。固定五标的133笔/61入场会话；主成本+资金费压力−5.13%，低成本压力−2.39%，不满足预设条件，停止本候选不扫参数。25项定向和F/E9通过；未用封存后行情、未改生产。程序/规格/结果已归档，正在核对归档入口复现。[研究结题](../../archive/research/mr01-20261107/REPORT.md)。
 
 - T-FIX-20261107-CANDLES-COMPLETE · claude · deployed_merged_main_d999f643（DEC-20261107-08）：Codex 复审 R1。1m 不再以文件存在判定完成，不足 1440 根或文件损坏都会在 3 天窗口内重抓，只有更多才覆盖；本机按文件大小同步；打包失败也清服务器临时文件。真实数据 11-04 有 14 只开头缺 2 至 51 分钟，交易所已不提供，补不回。
 - T-DATA-20261107-CANDLES-1M · claude · deployed_merged_main_c5bda515（DEC-20261107-07）：交易所 1m K 线只留约 3.5 天。每天 08:00 UTC（两个市场都收盘、引擎空仓）用 REST 保存 xyz 全部在线标的已收完的 1m，每 15 秒一个请求，遇限流当天停止，下一次补上。pull_backups 拉回本机并检查是否漏跑。WebSocket 不用：实测订阅不存在的标的会断掉整条连接，无成交的分钟也不推。

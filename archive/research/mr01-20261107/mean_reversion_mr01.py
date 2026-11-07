@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Frozen MR-01 exploratory study. No live APIs, credentials, orders or parameter search.
 
-Run with --spec quant/research/MR01_FROZEN_20261107.json --out scratch/mr01-run.
+Run with --out scratch/mr01-run. The frozen specification lives beside this script.
 Inputs must match the frozen file digest and contain no data at/after the research seal.
 """
 import argparse
@@ -18,7 +18,8 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = next(parent for parent in Path(__file__).resolve().parents
+            if (parent / 'AGENTS.md').is_file() and (parent / 'quant/backtest/engine.py').is_file())
 for directory in (ROOT, ROOT / 'quant'):
     if str(directory) not in sys.path:
         sys.path.insert(0, str(directory))
@@ -28,7 +29,7 @@ from quant.backtest.strategy_profiles_generated import get_profile
 from quant.config.market_calendar import session_schedule
 
 HOUR = pd.Timedelta(hours=1)
-DEFAULT_SPEC = ROOT / 'quant/research/MR01_FROZEN_20261107.json'
+DEFAULT_SPEC = Path(__file__).with_name('MR01_FROZEN_20261107.json')
 PRICE_COLS = ['open', 'high', 'low', 'close', 'volume']
 
 
