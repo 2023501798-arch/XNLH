@@ -219,7 +219,7 @@ def capture_gate(script, args, root, report_base=None, stdout=None, stderr=None,
     receipt['child_elapsed_s'] = elapsed
     receipt['elapsed_s'] = time.monotonic() - collector_started
     receipt['elapsed_scope'] = 'collector start through metadata finalization; excludes final receipt serialization'
-    receipt['full_gate_passed'] = started['mode'] == 'full' and status == 'passed' and not missing and not skips and len(checks) == 13
+    receipt['full_gate_passed'] = started['mode'] == 'full' and status == 'passed' and not missing and not skips and len(checks) == len(EXPECTED_CHECKS)
     try:
         write_json(directory / 'receipt.json', receipt)
     except (OSError, ValueError) as exc:

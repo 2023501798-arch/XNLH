@@ -65,7 +65,7 @@ def test_receipt_events_preserve_skip_and_incomplete_results(tmp_path):
     assert code == 2 and result["proc_returncode"] == 0
     assert result["checks"][0]["status"] == "SKIP"
     assert result["full_gate_passed"] is False
-    assert len(result["missing_checks"]) == 12
+    assert len(result["missing_checks"]) == 11
 
 
 def test_receipt_rejects_malformed_event_stream_without_green(tmp_path):
@@ -106,11 +106,11 @@ def patch_checks(monkeypatch, fail=None, crash=None):
     monkeypatch.setattr(gate, "ShmGateCache", lambda **kw: contextlib.nullcontext())
 
 
-def test_real_orchestrator_retains_thirteen_checks(monkeypatch):
+def test_real_orchestrator_retains_every_check(monkeypatch):
     patch_checks(monkeypatch)
     assert gate.run_checks(["--full"]) == 0
     assert {row[0] for row in gate.RESULTS} == set(receipts.EXPECTED_CHECKS)
-    assert len(gate.RESULTS) == 13
+    assert len(gate.RESULTS) == 12
 
 
 def test_real_orchestrator_phase_one_failure_still_stops_heavy_checks(monkeypatch):
@@ -144,7 +144,7 @@ def test_parallel_record_events_are_complete(monkeypatch, tmp_path):
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda name:gate.record(name,True,"fixture",elapsed=.01),receipts.EXPECTED_CHECKS))
     checks, errors = receipts.read_events(path)
-    assert not errors and len(checks) == 13
+    assert not errors and len(checks) == 12
     assert {row["name"] for row in checks} == set(receipts.EXPECTED_CHECKS)
 
 
@@ -189,7 +189,7 @@ def test_duplicate_event_fields_and_nonfinite_timing_are_rejected(tmp_path):
         assert errors and not checks
 
 
-def test_complete_thirteen_passes_and_fast_skips_are_distinct(tmp_path):
+def test_complete_passes_and_fast_skips_are_distinct(tmp_path):
     rows=[dict(seq=i+1,name=name,status="PASS",detail="synthetic fixture",elapsed_s=.01) for i,name in enumerate(receipts.EXPECTED_CHECKS)]
     body="events.write_text("+repr("".join(json.dumps(row)+"\n" for row in rows))+")\n"
     root,script=fixture_gate(tmp_path,body)

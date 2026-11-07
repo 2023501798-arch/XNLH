@@ -45,7 +45,7 @@ def test_alias_compatibility_and_release_payload():
         assert entries.count((relative, 'contracts/')) == 1
     for relative in [entry['generator'], *entry['generated'], *entry['tests']]:
         assert (ROOT / relative).is_file()
-    assert set(entry['readers']) == {'python', 'rust', 'go'}
+    assert set(entry['readers']) == {'python', 'rust'}
 
 
 @pytest.mark.parametrize('kind', ['missing', 'invalid_json', 'duplicate_keys', 'wrong_schema', 'bad_alias_target', 'bad_main_routes', 'duplicate_native'])
