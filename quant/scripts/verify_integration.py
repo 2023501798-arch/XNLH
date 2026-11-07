@@ -174,76 +174,6 @@ def c_signal_layer():
     return f'检查 {checked} 标的, {signaled} 个近 8 天有信号 (0 也合法, 不判失败)'
 
 
-# ===== [D] 执行层 =====
-def d_execution_layer():
-    from trading.risk import RiskController
-    from trading.order_manager import OrderManager
-    from trading.models import PortfolioTarget, Direction
-    from trading.strategy_config import register_symbol, SYMBOL_CONFIG
-
-    rc = RiskController()
-    om = OrderManager()
-    results = []
-    # 用池外已知可交易标的 + 池内首标的各走一遍风控→订单
-    test_syms = ['SNDK']
-    try:
-        from quant.universe.asset_score_v2 import select_pool
-        import sqlite3
-        from quant.universe.config import _DB_PATH
-        conn = sqlite3.connect(_DB_PATH)
-        latest = conn.execute("SELECT MAX(eval_date) FROM asset_scores").fetchone()[0]
-        conn.close()
-        pool = select_pool(latest)
-        if pool:
-            test_syms.append(pool[0]['symbol'])
-    except Exception:
-        pass
-
-    for sym in test_syms:
-        # 若动态选股池标的未在静态 SYMBOL_CONFIG 中，从 symbols 注册表载入其真实精度并动态注册
-        if sym not in SYMBOL_CONFIG:
-            try:
-                import sqlite3
-                from quant.universe.config import _DB_PATH
-                conn = sqlite3.connect(_DB_PATH)
-                row = conn.execute(
-                    "SELECT step_size, min_qty, min_cost, price_precision FROM symbols WHERE symbol=?",
-                    (sym,)).fetchone()
-                conn.close()
-                if row:
-                    register_symbol(sym, {
-                        'weight': 0.2,
-                        'step_size': float(row[0]) if row[0] is not None else 0.01,
-                        'min_qty': float(row[1]) if row[1] is not None else 0.01,
-                        'min_cost': float(row[2]) if row[2] is not None else 5.0,
-                        'price_precision': int(row[3]) if row[3] is not None else 2,
-                    })
-                else:
-                    register_symbol(sym, {
-                        'weight': 0.2,
-                        'step_size': 0.01,
-                        'min_qty': 0.01,
-                        'min_cost': 5.0,
-                        'price_precision': 2,
-                    })
-            except Exception:
-                pass
-
-        target = PortfolioTarget(symbol=sym, direction=Direction.LONG, weight=0.25,
-                                 score=1.0, confidence=0.8, alpha_name='integration_test')
-        intents = rc.approve([target], current_positions={}, daily_pnl_pct=0,
-                             total_capital=1000.0, available_margin=900.0)
-        if not intents:
-            raise RuntimeError(f'{sym} 被风控拒绝')
-        intent = intents[0]
-        order = om.process_intent(intent, current_price=100.0, capital=1000.0,
-                                  positions={}, available_free_margin=900.0)
-        if order is None:
-            raise RuntimeError(f'{sym} 订单生成失败')
-        results.append(f"{sym}: {order.direction.name} qty={order.quantity:.4f}")
-    return '; '.join(results)
-
-
 # ===== [E] 状态层 =====
 def e_state_layer():
     from trading import state as st
@@ -261,14 +191,6 @@ def e_state_layer():
     return 'peak/stop/last_signal 写读删 roundtrip ✓'
 
 
-# ===== [F] 引擎可实例化 (smoke: 全模块 import 链) =====
-def f_engine_import():
-    from trading.engine import TradingEngine  # noqa: F401
-    from trading.alpha_engine import AlphaEngine
-    ae = AlphaEngine()
-    return f'TradingEngine import ✓, AlphaEngine(db={os.path.basename(ae.db_path)})'
-
-
 if __name__ == '__main__':
     print('=' * 70)
     print('  XNLH 集成验证 - 选股<->交易结合 + 数据库链路 (本地零网络)')
@@ -276,9 +198,7 @@ if __name__ == '__main__':
     check('[A] 选股层 select_pool', a_select_pool)
     check('[B] 数据层 K线+market_store roundtrip', b_data_layer)
     check('[C] 信号层 物理同源出信号', c_signal_layer)
-    check('[D] 执行层 风控→订单', d_execution_layer)
     check('[E] 状态层 state.py roundtrip', e_state_layer)
-    check('[F] 引擎 import 链 smoke', f_engine_import)
     print('=' * 70)
     print(f'  RESULT: {len(PASS)} PASS / {len(FAIL)} FAIL')
     sys.exit(1 if FAIL else 0)

@@ -16,7 +16,6 @@ from datetime import datetime, timezone, timedelta
 from trading.models import AlphaSignal, Direction
 from trading.factor_base import BaseFactor, FactorRegistry
 from trading.factors.breakout import BreakoutFactor
-from trading.alpha_engine import AlphaEngine
 
 
 class DummyTrendFactor(BaseFactor):
@@ -105,68 +104,3 @@ def test_breakout_factor_min_bars_guard():
     sig = dual.compute_signal('NVDA', short_df)
     assert sig is None
 
-
-def test_alpha_engine_delegates_to_registered_factor(tmp_path):
-    """验证 AlphaEngine 优先委托 FactorRegistry 并且支持自定义因子"""
-    import sqlite3
-    db_file = tmp_path / "test_alpha.db"
-    conn = sqlite3.connect(str(db_file))
-    conn.execute('''
-        CREATE TABLE ohlcv_1h (
-            ts TIMESTAMP, symbol TEXT, open REAL, high REAL, low REAL, close REAL
-        )
-    ''')
-    df = _make_mock_ohlcv('AAPL', num_bars=50, base_price=220.0)
-    df.to_sql('ohlcv_1h', conn, if_exists='append', index=False)
-    conn.close()
-
-    # 注册自定义测试因子
-    FactorRegistry.register(DummyTrendFactor())
-
-    engine = AlphaEngine(db_path=str(db_file), factor_name='dummy_trend_test')
-    assert engine.factor_name == 'dummy_trend_test'
-    signals = engine.generate_signals(['AAPL'])
-    assert len(signals) == 1
-    assert signals[0].alpha_name == 'dummy_trend_test'
-    assert signals[0].symbol == 'AAPL'
-    assert signals[0].direction == Direction.LONG
-
-
-def test_breakout_factor_identical_to_legacy(tmp_path):
-    """验证 BreakoutFactor 计算结果与原始 AlphaEngine 逐字段 100% 物理同源"""
-    import sqlite3
-    db_file = tmp_path / "parity.db"
-    conn = sqlite3.connect(str(db_file))
-    conn.execute('''
-        CREATE TABLE ohlcv_1h (
-            ts TIMESTAMP, symbol TEXT, open REAL, high REAL, low REAL, close REAL
-        )
-    ''')
-    df = _make_mock_ohlcv('NVDA', num_bars=150, base_price=120.0)
-    df.to_sql('ohlcv_1h', conn, if_exists='append', index=False)
-    conn.close()
-
-    # 1. 强制走注册表 BreakoutFactor
-    engine_factor = AlphaEngine(db_path=str(db_file), factor_name='dual_mode_1h')
-    sig_factor = engine_factor.generate_signals(['NVDA'])
-
-    # 2. 移除注册表走 legacy fallback
-    old_factor = FactorRegistry._registry.pop('dual_mode_1h', None)
-    try:
-        engine_legacy = AlphaEngine(db_path=str(db_file), factor_name='dual_mode_1h')
-        sig_legacy = engine_legacy.generate_signals(['NVDA'])
-    finally:
-        if old_factor:
-            FactorRegistry.register(old_factor)
-
-    if not sig_factor:
-        assert not sig_legacy
-    else:
-        assert sig_legacy
-        sf = sig_factor[0]
-        sl = sig_legacy[0]
-        assert sf.direction == sl.direction
-        assert sf.score == sl.score
-        assert sf.confidence == sl.confidence
-        assert sf.sl_price == sl.sl_price
-        assert sf.timestamp == sl.timestamp

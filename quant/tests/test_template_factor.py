@@ -16,7 +16,6 @@ import trading.factors
 from trading.factor_base import FactorRegistry
 from trading.factors.template_factor import TemplateMomentumFactor
 from trading.models import Direction
-from trading.alpha_engine import AlphaEngine
 
 
 def _make_dummy_ohlcv(n_bars: int = 60, trend: str = "flat") -> pd.DataFrame:
@@ -84,30 +83,3 @@ def test_template_factor_signal_generation():
     assert sig_bear.sl_price is not None
     assert sig_bear.sl_price > df_bear["close"].iloc[-1]
 
-
-def test_alpha_engine_swapping_factor():
-    """测试 AlphaEngine 通过 factor_name 直接装配样板因子"""
-    # 创建内存 SQLite 模拟 alpha_os.db
-    conn = sqlite3.connect(":memory:")
-    conn.execute("""
-        CREATE TABLE ohlcv_1h (
-            ts TEXT, symbol TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL
-        )
-    """)
-    df_bull = _make_dummy_ohlcv(60, trend="bull")
-    df_bull.to_sql("ohlcv_1h", conn, if_exists="append", index=False)
-
-    # 实例化 AlphaEngine 并指定 factor_name 为 template_momentum
-    engine = AlphaEngine(
-        db_path=":memory:",
-        factor_name="template_momentum",
-        factor_params={"lookback": 15, "atr_multiplier": 1.5},
-    )
-
-    signal = engine._compute_signal(conn, "TEST")
-    conn.close()
-
-    assert signal is not None
-    assert signal.direction == Direction.LONG
-    assert signal.alpha_name == "template_momentum"
-    assert "Breakout Above HH" in signal.reason

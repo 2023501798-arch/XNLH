@@ -48,22 +48,6 @@ def test_regular_trading_day():
         assert is_hol is False, f"{sym} should NOT be holiday on {target}"
 
 
-def test_engine_holiday_guard_wiring():
-    """断言: Holiday Guard 守卫代码已正确编织到 engine.py 的信号处理管线中"""
-    import importlib.util
-    spec = importlib.util.find_spec('trading.engine')
-    assert spec is not None and spec.origin is not None
-    engine_path = spec.origin
-    with open(engine_path, 'r', encoding='utf-8') as f:
-        src = f.read()
-
-    assert 'is_market_holiday' in src
-    assert 'BLOCKED_HOLIDAY' in src
-    assert 'signal BLOCKED by holiday guard' in src
-    # 守卫必须在 allocate (资产组合分配) 之前拦截
-    assert src.index('is_market_holiday') < src.index('Portfolio Manager...')
-
-
 def test_holidays_2027():
     """T-DOC-06: 验证 2027 年法定节假日拦截"""
     # 2027-01-18 美股 MLK Day (周一)

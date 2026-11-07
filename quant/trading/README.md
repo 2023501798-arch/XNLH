@@ -2,8 +2,6 @@
 
 > **目录职责（2026-10-26）**：本目录保留面板、选股、采集、研究共用的信号、模型、数据库门面、状态、桥接、告警与因子框架。
 >
-> 冻结执行参考已集中到 [`../reference/trading/`](../reference/trading/)；
-> **严禁作为生产进程运行**。Python 实盘旧入口 `quant/run_real.py` 保持退役，生产执行仍由 Rust `xnlh-real` 承担。
 >
 > 旧 `trading.*` 导入接口保留：包内唯一兼容搜索路径指向参考目录，不再指向历史归档。
 > `alpha_engine.py` / `engine.py` / `risk.py` / `health.py` 的实现文件位于参考目录；
@@ -26,18 +24,7 @@
 
 ## 二、冻结执行参考与历史材料
 
-[`../reference/trading/`](../reference/trading/) 存放十六个仍供本地验证的实现：
-
-- 原本混放在本目录的四个模块：`alpha_engine`、`engine`、`risk`、`health`。
-- 原 `archive/legacy/trading/` 挂载的十二个模块：`bar_watch`、`daily_report`、`drawdown_monitor`、`event_log`、`exchange`、`exit_rules`、`monitor`、`order_manager`、`portfolio`、`portfolio_manager`、`shadow_exchange`、`snapshot`。
-
-四个冻结引擎模块用于参数审计、集成验证和回归测试；其中 health 只由冻结引擎引用，不是现役面板健康接口。
-这些文件原样迁移，不修改交易计算；调用仍使用 `trading.*`，不增加 `quant.reference.*` 公共接口。
-历史归档位置只保留迁移说明，不保留第二份实现。其他历史入口与证据继续留在归档区。
-
-默认生产清单排除参考目录；只有本目录的现役共享模块随原有清单发布。
-打包后的真实入口导入测试验证面板、选股和采集链不依赖参考目录或历史归档。
-迁移清单与验证见[整理记录](../../archive/docs/DIRECTORY_CLARITY_CODEX_20261026.md)。
+退役的 Python 引擎已删除，历史在 git 中。
 
 ## 三、纪律
 

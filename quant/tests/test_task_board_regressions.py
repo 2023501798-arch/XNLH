@@ -14,7 +14,6 @@ import pytest
 
 from trading import db, state
 from trading.models import Direction, ExitType, OrderStatus, TradeIntent, TradeRecord
-from trading.monitor import Monitor
 
 
 @pytest.fixture
@@ -22,72 +21,7 @@ def ledger(tmp_path, monkeypatch):
     resolve = lambda name='trading_log.db': str(tmp_path / name)
     monkeypatch.setattr(db, 'get_db_path', resolve)
     monkeypatch.setattr(state, 'get_db_path', resolve)
-    from trading.event_log import event_log
-    event_log._init_db()
-    monitor = Monitor(resolve())
-    return monitor
-
-
-def record(trade_id='roundtrip'):
-    now = datetime.now(timezone.utc)
-    trade = TradeRecord(
-        id=trade_id, symbol='SNDK', direction=Direction.LONG,
-        alpha_name='dual_mode_1h', entry_price=100, exit_price=101,
-        quantity=1, entry_time=now - timedelta(hours=1), exit_time=now,
-        exit_type=ExitType.SIGNAL, pnl=0.9, pnl_pct=0.009,
-        fee_total=0.1, score=0, confidence=0, reason='signal')
-    trade.trade_id = trade_id
-    return trade
-
-
-@pytest.fixture
-def engine(ledger, monkeypatch):
-    import trading.engine as module
-    from trading.event_log import event_log
-    eng = module.TradingEngine.__new__(module.TradingEngine)
-    eng.mode = 'real'
-    eng.exchange = MagicMock()
-    eng.exchange.fee_taker = 0.0005
-    eng.exchange.fee_maker = 0.0002
-    eng.exchange.get_price.return_value = 101.0
-    eng.exchange.fetch_funding_rate_history.return_value = []
-    eng.alpha = SimpleNamespace(factor_name='dual_mode_1h')
-    eng.risk = SimpleNamespace(default_sl=0.03, default_be_threshold=0.015,
-                               default_be_buffer=0.002, default_trailing=0.015)
-    eng.monitor = ledger
-    eng.order_mgr = MagicMock()
-    eng.alert = MagicMock()
-    eng.drawdown_monitor = MagicMock()
-    eng.peak_prices = {'SNDK': 102.0}
-    monkeypatch.setattr(module, 'snapshot', MagicMock())
-    entry = datetime.now(timezone.utc) - timedelta(hours=1)
-    with db.get_connection() as conn:
-        conn.execute(
-            'INSERT INTO event_log (timestamp,event_type,trade_id,symbol,data,created_at) '
-            'VALUES (?, ?, ?, ?, ?, ?)',
-            (entry.isoformat(), 'position_opened', 'roundtrip', 'SNDK',
-             json.dumps({'direction': 'LONG', 'entry_price': 100, 'quantity': 1}), entry.isoformat()))
-    event_log.order_filled('roundtrip', 'SNDK', 'entry', 100, 1, 0.02)
-
-    def fill(order):
-        order.status = OrderStatus.FILLED
-        order.filled_price = 101.0
-        order.filled_quantity = 1.0
-        order.fee = 0.03
-        order.exchange_order_id = '900'
-        return None
-
-    eng.exchange.submit_order.side_effect = fill
-    eng.exchange.fetch_my_trades.return_value = [{
-        'id': 'fill-900', 'order': '900', 'side': 'sell', 'price': 101,
-        'amount': 1, 'timestamp': int(datetime.now(timezone.utc).timestamp() * 1000),
-        'fee': {'cost': 0.03}}]
-    return eng
-
-
-def positions():
-    return {'SNDK': {'side': 'long', 'entry_price': 100.0, 'quantity': 1.0,
-                     'entry_time': datetime.now(timezone.utc) - timedelta(hours=1)}}
+    return resolve
 
 
 def test_t39_broker_uses_actual_cashflow_and_exact_coin():
@@ -108,110 +42,6 @@ def test_t39_broker_uses_actual_cashflow_and_exact_coin():
     assert [r['timestamp'] for r in rows] == [20, 30]
     assert sum(r['fundingPaid'] for r in rows) == pytest.approx(0.08)
     broker.info.user_funding_history.assert_called_once_with('test-account', 10, 40)
-
-
-def test_t39_exit_net_pnl_includes_actual_funding_and_entry_fee(engine):
-    engine.exchange.fetch_funding_rate_history.return_value = [{'fundingPaid': 0.12, 'fundingRate': 0.8}]
-    assert engine._execute_exit('SNDK', 'signal', positions())
-    with db.get_connection() as conn:
-        row = conn.execute('SELECT pnl, pnl_pct, fee_total, funding_paid FROM trades').fetchone()
-    assert row == pytest.approx((0.83, 0.0083, 0.05, 0.12))
-
-
-def test_t40_monitor_is_idempotent_without_event_log(ledger):
-    assert ledger.log_trade(record()) is True
-    assert ledger.log_trade(record()) is False
-    with db.get_connection() as conn:
-        assert conn.execute('SELECT count(*) FROM trades').fetchone()[0] == 1
-
-
-def test_t40_exit_tail_failure_cannot_skip_cleanup(engine, monkeypatch):
-    import trading.engine as module
-    monkeypatch.setattr(module.event_log, 'position_closed', MagicMock(side_effect=RuntimeError('locked')))
-    engine.alert.trade_close.side_effect = RuntimeError('notification down')
-    pos = positions()
-    assert engine._execute_exit('SNDK', 'signal', pos)
-    assert 'SNDK' not in pos
-    assert 'SNDK' not in engine.peak_prices
-    engine._reconcile_external_exit('SNDK')
-    with db.get_connection() as conn:
-        assert conn.execute('SELECT count(*) FROM trades').fetchone()[0] == 1
-    assert engine.drawdown_monitor.record_trade_result.call_count == 1
-
-
-def test_t41_positive_stop_fill_is_not_take_profit(engine):
-    engine._save_active_stop_order('SNDK', 'sl', '900', 100.2)
-    engine._reconcile_external_exit('SNDK')
-    with db.get_connection() as conn:
-        row = conn.execute('SELECT exit_type, fee_total FROM trades').fetchone()
-    assert row[0] == 'breakeven_sl'
-    assert row[1] == pytest.approx(0.05)
-
-
-def test_t41_unidentified_external_fill_is_not_guessed_from_pnl(engine):
-    engine._reconcile_external_exit('SNDK')
-    with db.get_connection() as conn:
-        assert conn.execute('SELECT exit_type FROM trades').fetchone()[0] == 'external'
-
-
-def test_t44_persistence_failure_keeps_tight_stop_and_alerts(engine, monkeypatch):
-    state.set_stop('SNDK', 97.0)
-    engine.exchange.submit_stop_loss.return_value = '900'
-    monkeypatch.setattr(state, 'set_stop', MagicMock(side_effect=sqlite3.OperationalError('locked')))
-    engine._arm_exchange_breakeven_stops({'SNDK': {
-        'side': 'long', 'entry_price': 100, 'quantity': 1, 'peak_price': 102}})
-    assert engine._get_dynamic_sl_price('SNDK', 100, 'long') >= 100.2
-    assert any('CRITICAL' in str(c) for c in engine.alert.error.call_args_list)
-
-
-@pytest.mark.parametrize('raw, expected', [(1.13, 1.13), (1.139, 1.13), (0.3, 0.3)])
-def test_t43_order_size_preserves_exact_step(raw, expected):
-    from trading.order_manager import OrderManager
-    intent = TradeIntent(symbol='SNDK', direction=Direction.LONG, weight=1,
-                         score=1, confidence=1, alpha_name='dual_mode_1h', stop_loss=0.03,
-                         take_profit=0.08, trailing_sl=0.015, timeout_hours=3, reason='test')
-    order = OrderManager().process_intent(intent, 100, raw * 100 / 2, {})
-    assert order.quantity == pytest.approx(expected)
-
-
-def test_t43_zero_free_margin_must_not_fall_back_to_full_budget():
-    from trading.order_manager import OrderManager
-    intent = TradeIntent(symbol='SNDK', direction=Direction.LONG, weight=1,
-                         score=1, confidence=1, alpha_name='dual_mode_1h', stop_loss=0.03,
-                         take_profit=0.08, trailing_sl=0.015, timeout_hours=3, reason='test')
-    assert OrderManager().process_intent(intent, 100, 500, {}, available_free_margin=0) is None
-
-
-def test_t45_report_uses_requested_day_not_latest_equity(ledger):
-    from trading.daily_report import DailyReportGenerator
-    with db.get_connection() as conn:
-        conn.executemany('INSERT INTO equity VALUES (?, ?, ?, ?)', [
-            ('2026-09-09T23:59:00+00:00', 100, 100, 0),
-            ('2026-09-10T00:00:00+00:00', 100, 100, 0),
-            ('2026-09-10T12:00:00+00:00', 80, 80, 0),
-            ('2026-09-11T12:00:00+00:00', 200, 200, 0)])
-    metrics = DailyReportGenerator().generate_report('2026-09-10')
-    assert metrics.equity == 80
-    assert metrics.max_drawdown == pytest.approx(0.2)
-    assert metrics.exposure_pct is None  # no historical notional snapshot
-
-
-def test_t45_trade_not_counted_again_on_late_ingestion_day(ledger):
-    from trading.daily_report import DailyReportGenerator
-    trade = record()
-    trade.entry_time = datetime(2026, 9, 10, tzinfo=timezone.utc)
-    trade.exit_time = datetime(2026, 9, 10, 2, tzinfo=timezone.utc)
-    ledger.log_trade(trade)
-    with db.get_connection() as conn:
-        conn.execute("UPDATE trades SET ts='2026-09-11T01:00:00+00:00'")
-    assert DailyReportGenerator().generate_report('2026-09-11').trades == 0
-
-
-def test_t47_barwatch_preserves_callback():
-    from trading.bar_watch import BarWatch
-    callback = MagicMock()
-    watch = BarWatch('SNDK', exchange_type='binance', on_new_bar=callback)
-    assert watch.on_new_bar is callback
 
 
 def test_t49_auditor_excludes_forming_bar(tmp_path):
@@ -269,53 +99,6 @@ def test_t16_load_peaks_never_deletes_peak_bar_state(ledger):
     assert state.get_peak_bar('SNDK') == '2026-09-10 14:00:00'
 
 
-@pytest.mark.parametrize('side,rate,expected', [('long', 0.001, 0.1), ('short', 0.001, -0.1),
-                                               ('long', -0.001, -0.1), ('short', -0.001, 0.1)])
-def test_t39_legacy_rate_direction(engine, side, rate, expected):
-    engine.exchange.fetch_funding_rate_history.return_value = [{'fundingRate': rate}]
-    now = datetime.now(timezone.utc)
-    assert engine._calculate_funding_paid('SNDK', now - timedelta(hours=2), now, 100, side) == pytest.approx(expected)
-
-
-def test_t39_funding_query_failure_is_not_zero(engine):
-    engine.exchange.fetch_funding_rate_history.side_effect = RuntimeError('unavailable')
-    now = datetime.now(timezone.utc)
-    assert engine._calculate_funding_paid('SNDK', now - timedelta(hours=2), now, 100, 'long') is None
-    engine.alert.error.assert_called_once()
-
-
-def test_t40_fallback_repeated_close_does_not_double_count(engine):
-    engine._reconcile_fallback_exit('SNDK')
-    engine._reconcile_fallback_exit('SNDK')
-    with db.get_connection() as conn:
-        assert conn.execute('SELECT count(*) FROM trades').fetchone()[0] == 1
-    assert engine.drawdown_monitor.record_trade_result.call_count == 1
-
-
-def test_r04_pending_fill_blocks_duplicate_after_restart(engine):
-    state.set_value('trading_log.db', 'pending_fill_SNDK', '{"status":"fill_pending"}')
-    assert engine._is_dedup_blocked('SNDK', '2026-09-10-d')
-
-
-def test_t44_desired_stop_survives_post_acceptance_write_failure(engine, monkeypatch):
-    state.set_stop('SNDK', 97)
-    engine.exchange.submit_stop_loss.return_value = 'accepted-900'
-    monkeypatch.setattr(state, 'set_stop', MagicMock(side_effect=sqlite3.OperationalError('locked')))
-    engine._save_active_stop_order = MagicMock(side_effect=sqlite3.OperationalError('locked'))
-    engine._arm_exchange_breakeven_stops({'SNDK': {
-        'side': 'long', 'entry_price': 100, 'quantity': 1, 'peak_price': 102}})
-    engine._armed_stop_prices = {}  # simulate loss of process memory
-    assert engine._get_dynamic_sl_price('SNDK', 100, 'long') == pytest.approx(100.2)
-
-
-def test_t44_no_remote_replacement_if_recovery_intent_cannot_commit(engine, monkeypatch):
-    monkeypatch.setattr(state, 'set_float', MagicMock(side_effect=sqlite3.OperationalError('disk full')))
-    engine._arm_exchange_breakeven_stops({'SNDK': {
-        'side': 'short', 'entry_price': 100, 'quantity': 1, 'peak_price': 98}})
-    engine.exchange.submit_stop_loss.assert_not_called()
-    engine.alert.error.assert_called()
-
-
 def test_t39_funding_pagination_and_overlap():
     from quant.hl.broker import HyperliquidBroker
     broker = HyperliquidBroker.__new__(HyperliquidBroker)
@@ -338,7 +121,3 @@ def test_t44_lifecycle_cleanup_clears_stop_intent(ledger):
     assert state.get_stop('SNDK') is None
     assert state.get_float('desired_stop_SNDK') is None
 
-
-def test_r04_pending_read_failure_blocks_entry_instead_of_crashing(engine, monkeypatch):
-    monkeypatch.setattr(state, 'get_value', MagicMock(side_effect=sqlite3.OperationalError('locked')))
-    assert engine._is_dedup_blocked('SNDK', '2026-09-10-d') is True

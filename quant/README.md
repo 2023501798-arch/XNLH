@@ -25,7 +25,7 @@
                    │                               │
    ┌───────────────▼───────────────┐ ┌─────────────▼─────────────┐
    │ [冻结基准 — Python 对照镜像]   │ │ [研究 / 回测]              │
-   │  reference/trading/ (禁生产)   │ │  quant/research/ (沙盒)    │
+   │  (已删除退役引擎)         │ │  quant/research/ (沙盒)    │
    │  - 对账蓝本 + 243 项单测目标   │ │  quant/backtest/ (SLTPEngine)│
    │                               │ │  quant-rs 回测内核 (50x+)  │
    └───────────────────────────────┘ └───────────────────────────┘
@@ -44,7 +44,6 @@
 |:---|:---|:---|
 | **`quant-rs/`** | **生产核心**：Rust 实盘引擎 (`xnlh-real`) 与运维工具链 (`xnlh-ops`)、回测内核 | [../quant-rs/README.md](../quant-rs/README.md) |
 | **`quant/trading/`** | **现役共享模块**：选股/面板/采集使用的桥接、告警、信号、模型与状态；旧导入兼容入口 | [trading/README.md](trading/README.md) |
-| **`quant/reference/trading/`** | **冻结执行参考，禁生产运行**：十六个原样实现，供参数审计、集成验证与历史测试；导入沿用 `trading.*` | [trading/README.md](trading/README.md) |
 | **`quant/trading/factors/`** | 可插拔 Alpha 因子框架 (`BaseFactor` / `FactorRegistry`) | [trading/factors/README.md](trading/factors/README.md) |
 | **`quant/universe/`** | 选股生产链路：`AssetScore v2`、七态状态机、14D 轮换、面包度门禁 | [universe/README.md](universe/README.md) |
 | **`quant/backtest/`** | 永续合约高保真仿真回测 (`SLTPEngine` Python 蓝本)、冻结预设与同源对账 | [backtest/README.md](backtest/README.md) |

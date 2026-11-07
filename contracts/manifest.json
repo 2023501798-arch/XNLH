@@ -34,9 +34,6 @@
           "quant/scripts/market_collector.py",
           "quant/scripts/sync_market_data.py"
         ],
-        "compatibility": [
-          "quant/reference/trading/engine.py"
-        ],
         "tools": [
           "quant/scripts/check_market_calendar.py",
           "quant-go/cmd/xnlh-ctl/calendar.go"

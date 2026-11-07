@@ -389,7 +389,7 @@ def main():
             print('!! 远端解包失败 — 中止 (fail-closed)')
             return 1
         # 导入冒烟: 引擎/选股/回测全链在新树上必须可导入 (python 3.11, cwd=quant)
-        _smoke_src = ('import trading.engine, universe.run_daily, '
+        _smoke_src = ('import universe.run_daily, '
                       'universe.data_refresh, backtest.engine; '
                       "print('SMOKE OK')")
         _smoke_b64 = base64.b64encode(_smoke_src.encode()).decode()

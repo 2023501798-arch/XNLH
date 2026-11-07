@@ -9,7 +9,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-REFERENCE = ROOT / "quant/reference/trading"
 FROZEN = ("alpha_engine", "engine", "risk", "health")
 FORMER_ARCHIVE = (
     "bar_watch", "daily_report", "drawdown_monitor", "event_log",
@@ -44,45 +43,21 @@ def connect(path, *args, **kwargs):
         assert Path(path).resolve().is_relative_to(sandbox), str(path)
     return original_connect(path, *args, **kwargs)
 sqlite3.connect = connect
-if mode == "reference":
-    names = json.loads(sys.argv[3])
-    import trading
-    reference = base / "quant/reference/trading"
-    assert reference in [Path(p).resolve() for p in trading.__path__]
-    assert not any("archive" in Path(p).parts for p in trading.__path__)
-    loaded = {}
-    for name in names:
-        module = importlib.import_module("trading." + name)
-        assert Path(module.__file__).resolve() == reference / (name + ".py")
-        assert module is importlib.import_module("trading." + name)
-        loaded[name] = module
-    models = importlib.import_module("trading.models")
-    assert loaded["engine"].Direction is models.Direction
-    assert loaded["engine"].event_log is loaded["event_log"].event_log
-    assert loaded["engine"].snapshot is loaded["snapshot"].snapshot
-    original = loaded["engine"].get_connection
-    marker = object()
-    loaded["engine"].get_connection = marker
-    assert importlib.import_module("trading.engine").get_connection is marker
-    loaded["engine"].get_connection = original
-    assert not any(n.startswith("quant.reference.") for n in sys.modules)
-    print(json.dumps({"loaded": sorted(loaded), "shared_identity": True}))
-else:
-    import dashboard.app as dashboard
-    import universe.run_daily
-    import quant.scripts.market_collector
-    import trading
-    assert [Path(p).resolve() for p in trading.__path__] == [base / "quant/trading"]
-    assert dashboard.create_production_app().test_client().get("/api/fast_poll").status_code == 401
-    names = ("trading", "config", "data", "hl", "universe", "backtest", "dashboard", "quant")
-    for name, module in list(sys.modules.items()):
-        if any(name == n or name.startswith(n + ".") for n in names):
-            file = getattr(module, "__file__", None)
-            if file:
-                assert Path(file).resolve().is_relative_to(base), (name, file)
-    assert not any(n.startswith("quant.reference.") for n in sys.modules)
-    assert not any(n == "trading." + m for n in sys.modules for m in json.loads(sys.argv[3]))
-    print(json.dumps({"runtime_imports": True, "unauth_http": 401, "reference_required": False}))
+import dashboard.app as dashboard
+import universe.run_daily
+import quant.scripts.market_collector
+import trading
+assert [Path(p).resolve() for p in trading.__path__] == [base / "quant/trading"]
+assert dashboard.create_production_app().test_client().get("/api/fast_poll").status_code == 401
+names = ("trading", "config", "data", "hl", "universe", "backtest", "dashboard", "quant")
+for name, module in list(sys.modules.items()):
+    if any(name == n or name.startswith(n + ".") for n in names):
+        file = getattr(module, "__file__", None)
+        if file:
+            assert Path(file).resolve().is_relative_to(base), (name, file)
+assert not any(n.startswith("quant.reference.") for n in sys.modules)
+assert not any(n == "trading." + m for n in sys.modules for m in json.loads(sys.argv[3]))
+print(json.dumps({"runtime_imports": True, "unauth_http": 401, "reference_required": False}))
 """
 
 
@@ -105,18 +80,6 @@ def _run_child(base, tmp_path, mode):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     return json.loads(result.stdout.splitlines()[-1])
-
-
-def test_frozen_reference_tree_is_complete():
-    assert {p.stem for p in REFERENCE.glob("*.py")} == set(MODULES)
-    assert not any((ROOT / "quant/trading" / (m + ".py")).exists() for m in FROZEN)
-    assert not list((ROOT / "archive/legacy/trading").glob("*.py"))
-
-
-def test_old_imports_keep_module_and_singleton_identity(tmp_path):
-    result = _run_child(ROOT, tmp_path, "reference")
-    assert result["loaded"] == sorted(MODULES)
-    assert result["shared_identity"] is True
 
 
 def _manifest():
@@ -164,9 +127,6 @@ def test_static_runtime_import_closure_stays_inside_release_manifest():
         modules[name] = relative
         if name.startswith("quant."):
             modules[name[6:]] = relative
-    for name in MODULES:
-        modules["trading." + name] = "quant/reference/trading/" + name + ".py"
-        modules["quant.trading." + name] = modules["trading." + name]
     pending = [
         "quant/dashboard/app.py", "quant/universe/run_daily.py",
         "quant/scripts/market_collector.py",

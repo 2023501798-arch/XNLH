@@ -46,20 +46,3 @@ def test_bg_corrupt(tmp_path, monkeypatch):
     _write_bg_local(str(tmp_path / 'trading_log.db'), 'not json at all')
     assert st.get_breadth_gate() is None
 
-
-def test_engine_guard_wiring():
-    """静态断言: 守卫块存在于 run_cycle 内、fail-open 告警齐全。"""
-    import importlib.util
-    spec = importlib.util.find_spec('trading.engine')
-    assert spec is not None and spec.origin is not None
-    with open(spec.origin, encoding='utf-8') as source:
-        src = source.read()
-    assert 'get_breadth_gate' in src
-    assert "breadth gate ON" in src
-    assert "breadth gate read failed" in src
-    # 守卫必须在信号生成之前 (alpha engine 调用)
-    assert src.index('breadth gate ON') < src.index("Alpha Engine...")
-    # 只拦 real/paper, shadow 观察不受门禁影响
-    guard = src[src.index('Breadth Gate (BREADTH_GATE'):src.index('0.1 Update capital')]
-    assert "['real', 'paper']" in guard
-

@@ -122,20 +122,3 @@ def test_session_start_parity():
     assert start['US'] == 13
     assert start['KR'] == 0
 
-
-def test_engine_behavior_helper():
-    """Test engine._behavior() reading priority and fallback mechanism."""
-    from trading.engine import TradingEngine
-
-    engine = TradingEngine(mode='shadow')
-    
-    # 1. Default fallback
-    assert engine._behavior('dedup_bucket') == 'day'
-    assert engine._behavior('reversal_mode') == 'close_only'
-    assert engine._behavior('non_existent_key', 'fallback_val') == 'fallback_val'
-
-    # 2. Custom override
-    engine.behavior_params = {'dedup_bucket': 'hour', 'reversal_mode': 'full_reverse'}
-    assert engine._behavior('dedup_bucket') == 'hour'
-    assert engine._behavior('reversal_mode') == 'full_reverse'
-    assert engine._behavior('late_entry_max_min') == 65  # falls back to DEFAULT_BEHAVIOR_PARAMS
