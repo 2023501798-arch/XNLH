@@ -2,9 +2,11 @@
 import gzip
 import hashlib
 import importlib.util
+import io
 import json
 import shutil
 import sqlite3
+import tarfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -47,17 +49,31 @@ def squeeze(plain, target):
         shutil.copyfileobj(source, out)
 
 
+GOOD_CANDLES = gzip.compress(b't,o,h,l,c,v,n\n1794000000000,1,1,1,1,1,1\n')
+
+
 class FakeServer:
     """Serves real gzip files. Only the transport is replaced."""
 
-    def __init__(self, folder, taken_at=TAKEN, corrupt_copy=False):
+    def __init__(self, folder, taken_at=TAKEN, corrupt_copy=False, candles=None):
         self.folder, self.taken_at, self.corrupt_copy = Path(folder), taken_at, corrupt_copy
+        self.candles = {'NVDA/20261106.csv.gz': GOOD_CANDLES} if candles is None else candles
 
     def newest(self, name):
         path = self.folder / f'{name}.db.gz'
         if not path.exists():
             raise pb.BackupProblem(f'no {name} backup on the server')
         return str(path), hashlib.sha256(path.read_bytes()).hexdigest(), self.taken_at
+
+    def candle_names(self):
+        return sorted(self.candles)
+
+    def fetch_candles(self, names, local):
+        with tarfile.open(local, 'w') as tar:
+            for name in names:
+                info = tarfile.TarInfo(name)
+                info.size = len(self.candles[name])
+                tar.addfile(info, io.BytesIO(self.candles[name]))
 
     def fetch(self, remote, local):
         shutil.copy(remote, local)
@@ -94,7 +110,7 @@ def test_an_old_server_backup_is_reported(server_dir, tmp_path):
 
 def test_a_damaged_copy_is_not_kept(server_dir, tmp_path):
     dest = tmp_path / 'local'
-    problems = pb.pull(FakeServer(server_dir, corrupt_copy=True), dest, NOW, 30)
+    problems = pb.pull(FakeServer(server_dir, corrupt_copy=True, candles={}), dest, NOW, 30)
     assert 'digest' in problems[0]
     assert not list(dest.rglob('*.gz')) and not list(dest.rglob('*.part'))
 
@@ -251,3 +267,51 @@ def test_exit_code_counts_the_pull_and_the_report(monkeypatch, tmp_path, problem
     monkeypatch.setattr(pb, 'pull', lambda *args: problems)
     monkeypatch.setattr(pb, 'report', lambda *args: reported)
     assert pb.main(['--dest', str(tmp_path)]) == code
+
+
+def test_new_candle_days_are_copied_and_held_ones_are_not_asked_for(tmp_path):
+    server = FakeServer(tmp_path)
+    assert pb.pull_candles(server, tmp_path / 'c', NOW) == []
+    assert (tmp_path / 'c' / 'NVDA' / '20261106.csv.gz').read_bytes() == GOOD_CANDLES
+    assert not (tmp_path / 'c' / 'incoming.tar').exists()
+
+    def nothing_to_fetch(_names, _local):
+        raise AssertionError('already held')
+
+    server.fetch_candles = nothing_to_fetch
+    assert pb.pull_candles(server, tmp_path / 'c', NOW) == []
+
+
+def test_a_missed_candle_run_is_reported_before_the_exchange_forgets(tmp_path):
+    server = FakeServer(tmp_path, candles={'NVDA/20261104.csv.gz': GOOD_CANDLES})
+    problems = pb.pull_candles(server, tmp_path / 'c', NOW)
+    assert problems == ['1m candles: newest day is 2026-11-04, 3 days old']
+    assert (tmp_path / 'c' / 'NVDA' / '20261104.csv.gz').exists()
+
+
+def test_no_candles_at_all_is_reported(tmp_path):
+    assert pb.pull_candles(FakeServer(tmp_path, candles={}), tmp_path / 'c', NOW) == ['1m candles: none on the server']
+
+
+def test_a_damaged_candle_file_is_not_kept(tmp_path):
+    server = FakeServer(tmp_path, candles={'NVDA/20261106.csv.gz': b'not gzip'})
+    problems = pb.pull_candles(server, tmp_path / 'c', NOW)
+    assert problems and problems[0].startswith('1m candles: BadGzipFile')
+    assert not (tmp_path / 'c' / 'NVDA' / '20261106.csv.gz').exists()
+
+
+def test_a_candle_name_with_a_path_in_it_is_ignored(tmp_path):
+    server = FakeServer(tmp_path, candles={'../../evil/20261106.csv.gz': GOOD_CANDLES})
+    assert pb.pull_candles(server, tmp_path / 'c', NOW) == ['1m candles: none on the server']
+
+
+def test_a_candle_problem_does_not_undo_the_backup(server_dir, tmp_path):
+    dest = tmp_path / 'local'
+    problems = pb.pull(FakeServer(server_dir, candles={}), dest, NOW, 30)
+    assert problems == ['1m candles: none on the server']
+    assert json.loads((dest / 'latest.json').read_text(encoding='utf-8'))['trading_log']['trades'] == 39
+
+
+def test_both_sides_agree_on_the_candle_format():
+    from quant.scripts import sync_candles_1m as sync
+    assert ','.join(sync.HEADER) == pb.CANDLE_HEADER

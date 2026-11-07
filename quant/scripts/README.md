@@ -31,6 +31,7 @@
 | `init_trading_db.py` | 初始化空交易数据库表结构 | 部署流程 / 单测 |
 | `backfill_hl_history.py` | 历史 1H 行情补录工具 | 按需调用 |
 | `market_collector.py` | 行情轮询采集服务 | `xnlh-market-collector.service` |
+| `sync_candles_1m.py` | 每天保存已收完的 1m K 线（交易所只留约 3.5 天），`data/candles_1m/标的/日期.csv.gz`，不过期 | 云端 crontab 08:00 UTC |
 | `release_real.sh` | 门禁、快进 main、替换 `xnlh-real`，失败自动回退（调 `release_cutover.py`） | 需用户“执行” |
 | `release_manifest.py` | 服务器需要的仓库文件清单，换服务器时用它打包 | 被测试和恢复步骤使用 |
 | `release_files.sh` | 用 main 上的提交替换 `xnlh-ops` 和仓库文件，失败放回旧件，不碰引擎 | 需用户授权 |

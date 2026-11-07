@@ -14,10 +14,13 @@ import html
 import json
 import math
 import os
+import re
 import shutil
 import sqlite3
 import sys
+import tarfile
 import tempfile
+import zlib
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,6 +38,12 @@ MAX_LEDGER_LAG = timedelta(hours=24)
 MAX_CLOCK_SKEW = timedelta(minutes=5)
 REQUIRED_KEYS = ('peak_equity', 'kill_switch_stopped', 'consecutive_losses', 'capital')
 STALE_LOCAL = timedelta(days=3)
+CANDLES_REMOTE = '/opt/xnlh/data/candles_1m'
+CANDLE_HEADER = 't,o,h,l,c,v,n'
+CANDLE_NAME = re.compile(r'[A-Za-z0-9_-]+/\d{8}\.csv\.gz')
+# The newest day file is two days old just before the 08:00 UTC run. Older means a run was missed,
+# and the exchange only keeps 3.5 days, so this cannot wait for a person to notice.
+CANDLES_MAX_AGE_DAYS = 2
 
 
 class BackupProblem(Exception):
@@ -160,6 +169,22 @@ class BackupServer(Server):
             raise BackupProblem(f'no {name} backup on the server')
         return parts[0], parts[1], datetime.fromtimestamp(int(parts[2]), timezone.utc)
 
+    def candle_names(self):
+        result = self.run(f'cd {CANDLES_REMOTE} && find . -name "*.csv.gz" -printf "%P\\n"')
+        if result.returncode != 0:
+            raise BackupProblem('1m candles: folder not readable on the server')
+        return result.stdout.split()
+
+    def fetch_candles(self, names, local):
+        bundle = '/tmp/xnlh-candles-pull.tar'
+        result = self.run(f'cd {CANDLES_REMOTE} && tar -cf {bundle} -T -', stdin_text='\n'.join(names) + '\n')
+        if result.returncode != 0:
+            raise BackupProblem('1m candles: could not bundle on the server')
+        try:
+            self.fetch(bundle, local)
+        finally:
+            self.run(f'rm -f {bundle}')
+
 
 def pull_one(server, name, dest, now, previous):
     remote, sha, taken_at = server.newest(name)
@@ -196,6 +221,46 @@ def prune(dest, keep):
         shutil.rmtree(old)
 
 
+def check_candles(data):
+    lines = gzip.decompress(data).decode().splitlines()
+    if len(lines) < 2 or lines[0] != CANDLE_HEADER:
+        raise ValueError('not a candle file')
+
+
+def pull_candles(server, dest, now):
+    """Copy day files not held yet. They never change once written, so names are enough."""
+    names = [name for name in server.candle_names() if CANDLE_NAME.fullmatch(name)]
+    if not names:
+        return ['1m candles: none on the server']
+    problems = []
+    newest = max(datetime.strptime(name[-15:-7], '%Y%m%d').date() for name in names)
+    age = (now.date() - newest).days
+    if age > CANDLES_MAX_AGE_DAYS:
+        problems.append(f'1m candles: newest day is {newest}, {age} days old')
+    missing = sorted(name for name in names if not (dest / name).exists())
+    if not missing:
+        return problems
+    dest.mkdir(parents=True, exist_ok=True)
+    bundle = dest / 'incoming.tar'
+    try:
+        server.fetch_candles(missing, bundle)
+        with tarfile.open(bundle) as tar:
+            for name in missing:
+                data = tar.extractfile(name).read()
+                check_candles(data)
+                final = dest / name
+                final.parent.mkdir(parents=True, exist_ok=True)
+                partial = final.with_name(final.name + '.part')
+                partial.write_bytes(data)
+                partial.replace(final)
+        print(f'OK 1m candles: {len(missing)} new day files')
+    except (tarfile.TarError, KeyError, AttributeError, OSError, ValueError, EOFError, zlib.error) as error:
+        problems.append(f'1m candles: {type(error).__name__}: {error}'[:200])
+    finally:
+        bundle.unlink(missing_ok=True)
+    return problems
+
+
 def load_latest(dest):
     try:
         return json.loads((dest / 'latest.json').read_text(encoding='utf-8'))
@@ -217,7 +282,13 @@ def pull(server, dest, now, keep):
     (dest / 'latest.json').write_text(json.dumps(latest, indent=1), encoding='utf-8')
     if not problems:
         prune(dest, keep)
-    return problems
+    try:
+        candle_problems = pull_candles(server, dest / 'candles_1m', now)
+    except (BackupProblem, LinkDown) as error:
+        candle_problems = [str(error)]
+    for problem in candle_problems:
+        print(f'PROBLEM {problem}')
+    return problems + candle_problems
 
 
 def report(server, problems):

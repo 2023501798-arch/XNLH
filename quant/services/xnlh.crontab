@@ -2,6 +2,7 @@
 0 3 * * * cd /opt/xnlh && sqlite3 data/trading_log.db ".backup data/backup/trading_log_daily_$(date +\%a).db" && gzip -f data/backup/trading_log_daily_$(date +\%a).db && find data/backup -name "trading_log_daily_*.gz" -mtime +13 -delete
 10 3 * * * cd /opt/xnlh && sqlite3 quant/universe/universe.db ".backup data/backup/universe_daily_$(date +\%a).db" && gzip -f data/backup/universe_daily_$(date +\%a).db && find data/backup -name "universe_daily_*.gz" -mtime +13 -delete
 15 7 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops breadth --refresh --write >> /opt/xnlh/data/logs/breadth_gate.log 2>&1
+0 8 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data .venv/bin/python -m quant.scripts.sync_candles_1m >> /opt/xnlh/data/logs/candles_1m.log 2>&1
 30 * * * * cd /opt/xnlh && ./bin/xnlh-ops doctor >> /opt/xnlh/data/logs/doctor.log 2>&1
 0 13 * * * cd /opt/xnlh && ./bin/xnlh-ops fills --since-days 2 >> /opt/xnlh/data/logs/fills.log 2>&1
 0 21 * * * cd /opt/xnlh && ./bin/xnlh-ops report --push >> /opt/xnlh/data/logs/report.log 2>&1
