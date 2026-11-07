@@ -5,6 +5,7 @@
 
 ## 当前工作
 
+- T-RES-20261107-QUICK-CHECK · claude · done_readonly：只用封存前数据。回测仅 109 天（06-09 至 09-26），收益几乎全在 8 月前；8 月起三种口径 +0.85%、-0.65%、+3.29%，每笔均值的区间跨零。实盘 09-12 起 -6.13%，比回测任何 39 笔窗口都差。前 10 笔占净利 84-94%。回测门禁 align_universe=False 造成 GATE_NO_DATA，未修。未改代码和生产。
 - T-SUB-20261107-OLD-DEPLOY · claude · merged_main_ed26c980：删除 deploy.py、deploy_rust_binary.py、healthcheck.py，文件清单留成 release_manifest.py，手动回退写进 quant/scripts/README.md。门禁 12/12，两个二进制哈希不变。服务器 contracts/manifest.json 的 release_manifests 字段随下次文件发布更新，生产不读这个字段。
 - T-SUB-20261107-REMOVE-GO · claude · deployed_merged_main_69760ef1（[DEC-20261107-03](DECISIONS.md#decision-dec-20261107-03-remove-go)）：real bc4709d0，03:16 UTC。删除 quant-go 和面板静态文件同步，门禁 13 道变 12 道。
 - T-SUB-20261107-RUST-SELECTION · claude · deployed_merged_main_2199c7d8（[DEC-20261107-02](DECISIONS.md#decision-dec-20261107-02-subtraction)）：精简第 2、3 步。删 Rust universe-engine、xnlh-ops 的 rotate/universe-report/features/score/evaluate/signal-parity/sltp-parity、run_daily --data-only；删 quant/reference 退役引擎及只测它的用例，门禁去掉对它的参数审计和冒烟。xnlh-real 哈希不变，xnlh-ops 变为 fd8ac7b1。根 README 目录树待改。
