@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-SUB-20261107-REMOVE-GO · claude · branch_pending_user_merge：删除 quant-go 和面板静态文件同步。门禁 13 道变 12 道。引擎只改两处告警文案，哈希变为 bc4709d0，未部署。规则文件 AGENTS、CLAUDE、README 同步改成两条线。
+- T-SUB-20261107-REMOVE-GO · claude · deployed_merged_main_69760ef1（[DEC-20261107-03](DECISIONS.md#decision-dec-20261107-03-remove-go)）：real bc4709d0，03:16 UTC。删除 quant-go 和面板静态文件同步，门禁 13 道变 12 道。
 - T-SUB-20261107-RUST-SELECTION · claude · deployed_merged_main_2199c7d8（[DEC-20261107-02](DECISIONS.md#decision-dec-20261107-02-subtraction)）：精简第 2、3 步。删 Rust universe-engine、xnlh-ops 的 rotate/universe-report/features/score/evaluate/signal-parity/sltp-parity、run_daily --data-only；删 quant/reference 退役引擎及只测它的用例，门禁去掉对它的参数审计和冒烟。xnlh-real 哈希不变，xnlh-ops 变为 fd8ac7b1。根 README 目录树待改。
 - T-FIX-20261107-ROTATION · claude · deployed_merged_main_c400db74（[DEC-20261107-01](DECISIONS.md#decision-dec-20261107-01-rotation-recovery)，11-10 首次真实运行）：周二流程。定时任务环境原本读不到 Telegram 配置，失败告警发不出；现在所有异常走同一入口告警，换池完成也发消息，少于 5 个标明。冻结的换池决定最先补完，注册表换池改单事务，别名不重复计根数，账本名单不可读时中止。C3-03 留到减法删除 Python 门禁判定，C3-05 未修。
 - T-FIX-20261107-RECOVERY · claude · merged_main_c400db74：`pull_backups.py` 把备份拉到本机并校验（已真实跑通一次，未排定时）；恢复手册在 scripts README，换服务器未演练；`release_files.sh` 发布 ops 和文件；门禁数据移到 D:\XNLH-gate-input；生产 crontab 收入仓库；修采集器偶发测试；删 hl-sync、audit_hl_account、export_to_parquet。精简清单待做：Go 工具、universe-engine、reference、旧发布脚本、行情采集器、费用证据链。

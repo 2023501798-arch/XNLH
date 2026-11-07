@@ -3,7 +3,11 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 最新发布（2026-11-07 02:38，精简和新 xnlh-ops）
+## 最新发布（2026-11-07 03:16，删除 Go，引擎改告警文案）
+
+来源69760ef1已合main。real运行/磁盘SHA bc4709d09fd08d748056ffb190cf1ddfbf0d2b4752ff84836f2eac3363fba9ce，03:16:33 UTC启动PID3179611。ops fd8ac7b1未变。成交39笔、连亏4、权益752.686439、空仓。[完整记录](DECISIONS.md#decision-dec-20261107-03-remove-go)
+
+## 上一次发布（2026-11-07 02:38，精简和新 xnlh-ops）
 
 来源2199c7d8已合main。real 2f9d0508 未变未重启；ops fd8ac7b1；run_daily 601cec49、trading/__init__ 74d5d21a、contracts/manifest dd5c0411。[完整记录](DECISIONS.md#decision-dec-20261107-02-subtraction)
 

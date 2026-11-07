@@ -4,6 +4,21 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261107-03-remove-go"></a>
+## [DEC-20261107-03] 删除 Go 工具，部署只改告警文案的引擎（claude）
+
+- **背景**：生产不依赖 Go。应急控制已由 `control.py` 接管，一个 750 美元的账户不值得多维护一门语言。
+- **批准人与时刻**：user 当次明确“合入 部署 执行”，约 02:59 UTC，宿主未提供用户消息精确时刻。批准时四要素尚未报告，03:07 UTC 前已在会话中报出，再启动发布。
+- **决策与影响**：main 从 2199c7d8 快进至 69760ef1。删除 `quant-go/`、`sync_assets` 和第二份面板静态文件，共 115 个文件，净减约 2.4 万行。门禁 13 道变 12 道。规则文件 AGENTS、CLAUDE、README 改成两条线，“报备四要素等用户批准”原样保留。
+- **引擎改动**：`breaker.rs` 两处告警文案，`xnlh-ctl resume-review` 改为 `python3 quant/scripts/control.py resume-review`。没有其他 Rust 源码改动，xnlh-ops 哈希不变。
+- **验证**：门禁 12/12 跑了两次（合入前和发布时）。发布前 `--check` 演练通过。
+- **部署**：`release_real.sh`，03:16:33 UTC 切换。前基线（03:16:33 脚本读取）：峰值 805.651642、熔断 0、连亏 4、资金 752.686439、39 笔、quick_check ok、无未结案跟踪；门禁 OFF（数据至 11-06）；空仓。
+- **回退**：`/opt/xnlh/backup/release-69760ef/xnlh-real`（2f9d0508），需用户当次授权。
+- **结果（03:19 UTC）**：real PID 3179611，运行和磁盘都是 bc4709d09fd08d748056ffb190cf1ddfbf0d2b4752ff84836f2eac3363fba9ce，NRestarts 0；三个服务 active；heartbeat 节拍约 32 秒，权益 752.69；doctor 0 问题；重启后日志无致命行，也无 error、warn、fail 行；二进制不再含 `xnlh-ctl`。
+- **未决**：新引擎尚未经历真实开仓和止损；告警文案没有真实触发过。本机 `D:/XNLH/quant-go/bin/xnlh-ctl` 不在 git 里，仍能操作生产，等用户决定是否删除。
+
+---
+
 <a id="decision-dec-20261107-02-subtraction"></a>
 
 ## [DEC-20261107-02] 精简 Rust 选股和退役引擎，上线新 xnlh-ops（claude）
