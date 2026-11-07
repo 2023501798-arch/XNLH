@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 import dashboard.app as dash
-from test_go_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
+from test_panel_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def test_costs_with_missing_pnl_are_still_visible_and_funding_is_incomplete(clie
     assert stats['ledger_costs']['total'] is None
 
 
-@pytest.mark.parametrize('relative',['quant/dashboard','quant-go/pkg/serve/assets'])
+@pytest.mark.parametrize('relative',['quant/dashboard'])
 def test_real_js_costs_logs_and_escaping(relative):
     node=_get_node_runtime()
     if not node: pytest.skip('Node unavailable: frontend not verified')
@@ -105,7 +105,7 @@ def test_real_js_costs_logs_and_escaping(relative):
 
 def test_existing_opacity_is_preserved_and_mobile_cost_cards_are_mounted():
     root=Path(__file__).resolve().parents[2]
-    for folder in ('quant/dashboard','quant-go/pkg/serve/assets'):
+    for folder in ('quant/dashboard',):
         css=(root/folder/'static/css/panel.css').read_text()
         assert '--glass: rgba(10, 16, 28, 0.10);' in css
         assert '--glass-strong: rgba(8, 14, 24, 0.22);' in css

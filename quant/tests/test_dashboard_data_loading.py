@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 import dashboard.app as dash
-from test_go_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
+from test_panel_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -171,7 +171,7 @@ def test_compact_pool_skips_metadata_and_does_not_write(data_client, monkeypatch
     assert Path(dash.DB_TRADING).read_bytes() == source
 
 
-@pytest.mark.parametrize('folder', ['quant/dashboard', 'quant-go/pkg/serve/assets'])
+@pytest.mark.parametrize('folder', ['quant/dashboard'])
 def test_slow_metadata_and_market_cannot_hold_account_polling(folder):
     node = _get_node_runtime()
     if not node:

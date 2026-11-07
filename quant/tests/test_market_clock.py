@@ -84,7 +84,7 @@ def test_real_system_handler_without_financial_io():
     assert result['us_market'] == 'UNKNOWN' and result['calendar'] is None
 
 
-@pytest.mark.parametrize('target', ['quant/dashboard/static/js/panel.js', 'quant-go/pkg/serve/assets/static/js/panel.js'])
+@pytest.mark.parametrize('target', ['quant/dashboard/static/js/panel.js'])
 @pytest.mark.parametrize('stamp,phase,next_stamp,expected', [
     ('2026-11-02T20:30:00Z', '信号评估时段', '2026-11-03 16:00 UTC', '14:30 UTC'),
     ('2026-10-30T13:00:00Z', '盘前', '2026-10-30 15:00 UTC', '13:30 UTC'),

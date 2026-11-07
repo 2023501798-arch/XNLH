@@ -13,7 +13,6 @@ RULES = ROOT / 'contracts/strategy-profiles.rules.json'
 OUTPUTS = (
     'quant/backtest/strategy_profiles_generated.py',
     'quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs',
-    'quant-go/pkg/serve/strategy_profiles_generated.go',
 )
 
 
@@ -212,22 +211,7 @@ def render_outputs(raw):
         literal = str(value).lower() if ty == 'bool' else (repr(float(value)) if ty == 'f64' else str(value))
         rust += f'pub const {name}: {ty} = {literal};\n'
     rust = format_native(['rustfmt', '--edition', '2021'], rust)
-    payload = json.dumps(config, separators=(',', ':'), ensure_ascii=True, allow_nan=False)
-    go = (
-        f'// Code generated; DO NOT EDIT. Source SHA256: {digest}\n'
-        'package serve\n\nimport "encoding/json"\n\n'
-        f'const repositoryProfileJSON = {json.dumps(payload)}\n\n'
-        f"const profileMaxDrawdownPct = {ps['live_hl']['max_drawdown_limit'] * 100!r}\n"
-        f"const profileConsecutiveLosses = {ps['live_hl']['consecutive_loss_limit']}\n"
-        f"const profileDailyLossPct = {ps['live_hl']['daily_loss_limit'] * 100!r}\n\n"
-        'func repositoryEngineConfig(account string) (map[string]interface{}, error) {\n'
-        ' var value map[string]interface{}\n'
-        ' if err := json.Unmarshal([]byte(repositoryProfileJSON), &value); err != nil { return nil, err }\n'
-        ' value["account_address"] = account\n'
-        ' return value, nil\n}\n'
-    )
-    go = format_native(['gofmt'], go)
-    return dict(zip(OUTPUTS, (py, rust, go)))
+    return dict(zip(OUTPUTS, (py, rust)))
 
 
 def main():

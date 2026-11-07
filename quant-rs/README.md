@@ -69,8 +69,8 @@
 # 双引擎逐笔同源（Python vs Rust 全量历史）
 wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/compare_rust_py.py"
 
-# 实盘 vs 回测逐笔对账 (Go 极速工具)
-wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && quant-go/bin/xnlh-ctl trades --limit 15"
+# 实盘 vs 回测逐笔对账 (只读本地账本副本)
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/compare_trades.py --live-db <账本副本> --limit 15"
 
 # 契约审计（实盘域强类型契约）
 wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/rust_contract_audit.py"

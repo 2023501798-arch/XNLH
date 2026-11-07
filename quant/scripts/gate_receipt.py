@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-EXPECTED_CHECKS = ('SYNTAX', 'F821', 'DOCS_AUDIT', 'PARAM_AUDIT', 'RUST_CONTRACT', 'DATA', 'PARITY_CONTRACT', 'BLIND', 'TESTS', 'INTEGRATION', 'RUST_PARITY', 'OPS_PARITY', 'GO')
+EXPECTED_CHECKS = ('SYNTAX', 'F821', 'DOCS_AUDIT', 'PARAM_AUDIT', 'RUST_CONTRACT', 'DATA', 'PARITY_CONTRACT', 'BLIND', 'TESTS', 'INTEGRATION', 'RUST_PARITY', 'OPS_PARITY')
 
 
 def utc_stamp():

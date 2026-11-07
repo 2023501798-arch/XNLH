@@ -4,10 +4,10 @@ from pathlib import Path
 import subprocess
 
 import pytest
-from test_go_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
+from test_panel_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
 
 
-@pytest.mark.parametrize('relative', ['quant/dashboard/static/js/panel.js', 'quant-go/pkg/serve/assets/static/js/panel.js'])
+@pytest.mark.parametrize('relative', ['quant/dashboard/static/js/panel.js'])
 def test_aggregate_failure_clears_only_unproven_state_and_preserves_sl(relative):
     node = _get_node_runtime()
     if not node:

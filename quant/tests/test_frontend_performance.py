@@ -8,7 +8,7 @@ import threading
 import time
 
 import pytest
-from test_go_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
+from test_panel_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -66,7 +66,7 @@ def test_cache_ttl_begins_after_fetch_and_uses_monotonic_clock():
     assert ns['get_cached']('slow', 5, lambda: 2) == 2
 
 
-@pytest.mark.parametrize('folder', ['quant/dashboard', 'quant-go/pkg/serve/assets'])
+@pytest.mark.parametrize('folder', ['quant/dashboard'])
 def test_request_coalescing_group_serialization_and_real_failures(folder):
     node = _get_node_runtime()
     if not node:

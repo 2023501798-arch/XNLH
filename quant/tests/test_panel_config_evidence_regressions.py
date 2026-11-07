@@ -17,49 +17,11 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-HTML_GO = os.path.join(ROOT, "quant-go", "pkg", "serve", "assets", "templates", "terminal_v6.html")
-JS_GO = os.path.join(ROOT, "quant-go", "pkg", "serve", "assets", "static", "js", "panel.js")
-CSS_GO = os.path.join(ROOT, "quant-go", "pkg", "serve", "assets", "static", "css", "panel.css")
-
 HTML_PY = os.path.join(ROOT, "quant", "dashboard", "templates", "terminal_v6.html")
 JS_PY = os.path.join(ROOT, "quant", "dashboard", "static", "js", "panel.js")
 CSS_PY = os.path.join(ROOT, "quant", "dashboard", "static", "css", "panel.css")
 
-TARGET_JS_LIST = [JS_GO, JS_PY]
-
-
-def test_clean_initial_templates_and_assets_parity():
-    """验证 Go 与 Python 双端静态资源 (HTML/JS/CSS) 100% 逐字节同源防腐，且初始文案干净。"""
-    import hashlib
-
-    assert os.path.exists(HTML_GO) and os.path.exists(HTML_PY), "HTML 模板不存在"
-    assert os.path.exists(JS_GO) and os.path.exists(JS_PY), "panel.js 不存在"
-    assert os.path.exists(CSS_GO) and os.path.exists(CSS_PY), "panel.css 不存在"
-
-    # 1. 验证三对静态资源 SHA256 逐字节一致
-    pairs = [
-        ("templates/terminal_v6.html", HTML_GO, HTML_PY),
-        ("static/js/panel.js", JS_GO, JS_PY),
-        ("static/css/panel.css", CSS_GO, CSS_PY),
-    ]
-    for rel_name, p_go, p_py in pairs:
-        with open(p_go, "rb") as fg, open(p_py, "rb") as fp:
-            h_go = hashlib.sha256(fg.read()).hexdigest()
-            h_py = hashlib.sha256(fp.read()).hexdigest()
-            assert h_go == h_py, f"{rel_name} 两端哈希不一致: Go={h_go} != Py={h_py}"
-
-    # 2. 验证双端初始 HTML 模板不写死特定运行版本冒称实时冻结
-    for html_path in [HTML_GO, HTML_PY]:
-        with open(html_path, "r", encoding="utf-8") as f:
-            html = f.read()
-        assert "momentum_breakout v2.0 冻结参数" not in html
-        assert "运行配置未同步 (待加载)" in html
-        assert "顺势动量真突破 (实体 Body≥0.55" not in html
-        assert "顺势动量真突破 (运行阈值待同步)" in html
-        assert "持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3.0% · 止盈 8.0%" not in html
-        assert "动态SL与风控退出规则 (运行阈值待同步)" in html
-        assert "2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分" not in html
-        assert "保证金模式未知 (运行杠杆与标的上限待同步)" in html
+TARGET_JS_LIST = [JS_PY]
 
 
 def _get_node_runtime():
@@ -493,7 +455,7 @@ runScenario().catch(err => {
 """
 
 
-def _run_node_scenario(scenario: str, target_js: str = JS_GO):
+def _run_node_scenario(scenario: str, target_js: str = JS_PY):
     node_bin = _get_node_runtime()
     if not node_bin:
         pytest.fail("未检测到可用 Node.js 运行器 (node/node.exe)，工单要求对真实 JS 脚本执行回归")
@@ -834,6 +796,6 @@ def test_entry_clock_spec_tracks_dst_and_explains_closed_bar_evaluation(target_j
         assert "韩股 01/02/03 → 02/03/04" in result[date]
         assert "UTC · K线起点 → 闭合评估" in result[date]
     assert result["unknown"] == "开仓时窗待同步"
-    for template in (HTML_GO, HTML_PY):
+    for template in (HTML_PY,):
         with open(template, encoding="utf-8") as f:
             assert 'id="spec-entry-windows">开仓时窗待同步</div>' in f.read()

@@ -72,8 +72,8 @@
 ## 💻 四、标准操作命令 (Standard CLI)
 
 ```bash
-# 1. 全系统一键体检 (Go 极速工具, ~30ms)
-wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && quant-go/bin/xnlh-ctl check"
+# 1. 引擎状态 (只读)
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python3 quant/scripts/control.py status"
 
 # 2. 本地代码门禁一键质检 (语法/未定义变量/单测/参数白盒审计)
 wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/code_check.py"
@@ -81,8 +81,8 @@ wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/code_check.
 # 3. 官方标准 14D 滚动走步回测
 wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14"
 
-# 4. 实盘 vs 回测逐笔同源对账单 (Go 极速工具)
-wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && quant-go/bin/xnlh-ctl trades --limit 15"
+# 4. 实盘 vs 回测逐笔对账 (只读本地账本副本)
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/compare_trades.py --live-db <账本副本> --limit 15"
 
 # 5. Python vs Rust 双引擎物理微观对账
 wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/compare_rust_py.py"

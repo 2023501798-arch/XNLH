@@ -27,8 +27,7 @@ def test_native_generated_tables_match_single_source():
                             cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     digest = hashlib.sha256(RULES.read_bytes()).hexdigest()
-    for relative in ('quant-go/pkg/hyperliquid/asset_identity_generated.go',
-                     'quant-rs/crates/hl-client/src/asset_identity_generated.rs'):
+    for relative in ('quant-rs/crates/hl-client/src/asset_identity_generated.rs',):
         assert digest in (ROOT / relative).read_text()
 
 

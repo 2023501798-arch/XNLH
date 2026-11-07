@@ -1,14 +1,12 @@
 # 脚本职责与状态矩阵 (`quant/scripts/`)
 
-运维主命令已全面收拢至 Go 二进制 (`quant-go/bin/xnlh-ctl`)。
-Python 脚本仅保留异构对账判官、生产基础环境工具与回归对照组。
+运维用 `xnlh-ops`（服务器）和本目录脚本。应急控制用 `control.py`。
 
 入口按职责区分，保持原 CLI 路径：
 
 - 日常检查：`code_check.py`；回测主入口：`run_modular_backtest.py`。
 - 选股和采集相关维护：见第 2 节；实际调度以服务模板及 crontab 发布清单为准。
 - 异构审计与冻结对照：见第 1、3、4 节。退役的 Python 引擎已删除。
-- `sync_assets.py --check` 用于双端页面资源只读比对；实际写入操作按当前工具的显式命令和帮助执行。
 
 ---
 
@@ -78,16 +76,16 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 
 ---
 
-## 4. 存量对照组 (日常运维一律改用 `quant-go/bin/xnlh-ctl`)
+## 4. 存量对照组
 
 以下脚本因回归测试套件 (`test_risk_review_regressions.py`) 或跨语言对照保留，日常运维禁止调用：
 
-| 脚本 | 现状与痛点 | 现役替代命令 (`quant-go/bin/xnlh-ctl`) |
+| 脚本 | 现状与痛点 | 替代 |
 | :--- | :--- | :--- |
-| `healthcheck.py` | 冷启动慢 (~60s) | `xnlh-ctl check` (30ms) |
-| `audit_hl_liquidity.py` | 缺乏滑点门禁 | `xnlh-ctl liquidity` (4s) |
-| `compare_trades.py` | 格式简陋 (~12s) | `xnlh-ctl trades` (24ms) |
-| `deploy.py` | 存量部署脚本 | `xnlh-ctl deploy` (18ms) |
+| `healthcheck.py` | 冷启动慢 (~60s) | `xnlh-ops doctor` |
+| `audit_hl_liquidity.py` | 缺乏滑点门禁 | 无，按需运行 |
+| `compare_trades.py` | 实盘和回测逐笔对账，只读本地账本副本 | 现役 |
+| `deploy.py` | 存量部署脚本 | `release_real.sh`、`release_files.sh` |
 | `sync_market_data.py` | 存量数据同步 | 受回归测试保护 |
 
 > 历史一次性及废弃脚本已归档至 `archive/scripts/`。

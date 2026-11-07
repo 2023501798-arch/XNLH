@@ -64,8 +64,7 @@ def test_actual_selection_constructor_gets_effective_profile(monkeypatch):
 def test_generator_checks_native_outputs_without_writes():
     assert RULES.is_file()
     paths = ['quant/backtest/strategy_profiles_generated.py',
-             'quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs',
-             'quant-go/pkg/serve/strategy_profiles_generated.go']
+             'quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs']
     before = {p: (ROOT / p).read_bytes() for p in paths}
     result = subprocess.run([sys.executable, '-B',
         str(ROOT / 'quant/scripts/generate_strategy_profiles.py'), '--check'],
@@ -154,11 +153,10 @@ def test_declared_api_is_copied_and_never_claims_running_state():
     assert get_engine_config()['risk_params']['fixed_sl'] == .03
 
 
-@pytest.mark.parametrize('relative', ['quant/dashboard/static/js/panel.js',
-                                     'quant-go/pkg/serve/assets/static/js/panel.js'])
+@pytest.mark.parametrize('relative', ['quant/dashboard/static/js/panel.js'])
 def test_actual_shared_js_obeys_profile_source_contract(relative):
     from quant.backtest.strategy_profiles_generated import get_engine_config
-    helper = runpy.run_path(str(ROOT / 'quant/tests/test_go_config_evidence_regressions.py'))
+    helper = runpy.run_path(str(ROOT / 'quant/tests/test_panel_config_evidence_regressions.py'))
     node = helper['_get_node_runtime']()
     assert node, 'Node runtime required to execute the actual consumer'
     cases = json.loads((ROOT / 'contracts/strategy-profiles.cases.json').read_bytes())['configuration']
@@ -210,7 +208,6 @@ def test_actual_shared_js_obeys_profile_source_contract(relative):
 @pytest.mark.parametrize('target', [
     'quant/backtest/strategy_profiles_generated.py',
     'quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs',
-    'quant-go/pkg/serve/strategy_profiles_generated.go',
 ])
 def test_check_detects_private_generated_drift_without_overwriting(tmp_path, target):
     module_path = ROOT / 'quant/scripts/generate_strategy_profiles.py'
@@ -247,7 +244,6 @@ def test_generation_never_updates_independent_c09_approval(tmp_path):
     assert set(outputs) == {
         'quant/backtest/strategy_profiles_generated.py',
         'quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs',
-        'quant-go/pkg/serve/strategy_profiles_generated.go',
     }
     target = tmp_path / 'backtest'
     target.mkdir()

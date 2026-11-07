@@ -361,8 +361,8 @@ if cmd == "ssh":
 sys.exit(93)
 """
 SHELL_SCRIPT = SCRIPT.with_name("release_real.sh")
-GATE_PASS = 'print("RESULT: 13/13 PASS")'
-GATE_LIES = 'print("RESULT: 13/13 PASS"); raise SystemExit(1)'
+GATE_PASS = 'print("RESULT: 12/12 PASS")'
+GATE_LIES = 'print("RESULT: 12/12 PASS"); raise SystemExit(1)'
 
 
 def run_shell(tmp_path, mode, release_mode="--check", gate=GATE_PASS):

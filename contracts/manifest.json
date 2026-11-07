@@ -21,11 +21,6 @@
           "source": "quant-rs/crates/quant-core/src/market_clock.rs",
           "entry": "quant_core::market_clock::lookup(market, day)",
           "loading": "compile-time embedded artifact"
-        },
-        "go": {
-          "source": "quant-go/pkg/marketclock/calendar.go",
-          "entry": "marketclock.Load(explicitFile); (*Calendar).Lookup(market, day)",
-          "loading": "explicit caller-provided file"
         }
       },
       "consumers": {
@@ -35,22 +30,18 @@
           "quant/scripts/sync_market_data.py"
         ],
         "tools": [
-          "quant/scripts/check_market_calendar.py",
-          "quant-go/cmd/xnlh-ctl/calendar.go"
+          "quant/scripts/check_market_calendar.py"
         ]
       },
       "tests": [
         "quant/tests/test_calendar_contract_layout.py",
         "quant/tests/test_calendar_artifact.py",
         "quant/tests/test_market_clock.py",
-        "quant-rs/crates/quant-core/src/market_clock.rs",
-        "quant-go/pkg/marketclock/calendar_test.go",
-        "quant-go/cmd/xnlh-ctl/calendar_test.go"
+        "quant-rs/crates/quant-core/src/market_clock.rs"
       ],
       "release_directory": "contracts/",
       "release_manifests": [
-        "quant/scripts/deploy.py",
-        "quant-go/pkg/ops/deploy.go"
+        "quant/scripts/deploy.py"
       ]
     },
     "asset-identity": {
@@ -73,37 +64,22 @@
           "source": "quant-rs/crates/hl-client/src/client.rs",
           "entry": "from_hl_api_coin / resolve_hl_api_coin",
           "loading": "generated static alias constants"
-        },
-        "go": {
-          "source": "quant-go/pkg/hyperliquid/asset_identity.go",
-          "entry": "NormalizeSymbol / ResolveInstrument / IsSameAsset",
-          "loading": "generated static alias constants"
         }
       },
       "generated": [
-        "quant-go/pkg/hyperliquid/asset_identity_generated.go",
         "quant-rs/crates/hl-client/src/asset_identity_generated.rs"
       ],
       "consumers": {
-        "query": [
-          "quant-go/pkg/ops/reconcile.go",
-          "quant-go/pkg/ops/probe.go",
-          "quant-go/pkg/serve/api.go"
-        ],
         "exchange": [
-          "quant-go/pkg/hyperliquid/client.go",
           "quant/hl/symbols.py",
           "quant-rs/crates/hl-client/src/client.rs"
         ]
       },
       "tests": [
-        "quant/tests/test_asset_identity_contract.py",
-        "quant-go/pkg/hyperliquid/asset_identity_test.go",
-        "quant-go/pkg/ops/asset_identity_test.go"
+        "quant/tests/test_asset_identity_contract.py"
       ],
       "release_manifests": [
-        "quant/scripts/deploy.py",
-        "quant-go/pkg/ops/deploy.go"
+        "quant/scripts/deploy.py"
       ]
     },
     "strategy-profiles": {
@@ -124,16 +100,11 @@
         "rust": {
           "source": "quant-rs/bins/xnlh-real/src/config.rs",
           "entry": "existing public constants and independent C-09 assertion"
-        },
-        "go": {
-          "source": "quant-go/pkg/serve/api.go",
-          "entry": "HandleEngineConfig"
         }
       },
       "generated": [
         "quant/backtest/strategy_profiles_generated.py",
-        "quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs",
-        "quant-go/pkg/serve/strategy_profiles_generated.go"
+        "quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs"
       ],
       "consumers": {
         "parameters": [
@@ -142,18 +113,15 @@
         ],
         "readonly": [
           "quant/dashboard/app.py",
-          "quant-go/pkg/serve/api.go",
           "quant/dashboard/static/js/panel.js"
         ]
       },
       "tests": [
         "quant/tests/test_strategy_profiles_contract.py",
-        "quant-go/pkg/serve/engine_config_test.go",
         "quant-rs/bins/xnlh-real/src/config.rs"
       ],
       "release_manifests": [
-        "quant/scripts/deploy.py",
-        "quant-go/pkg/ops/deploy.go"
+        "quant/scripts/deploy.py"
       ]
     }
   }

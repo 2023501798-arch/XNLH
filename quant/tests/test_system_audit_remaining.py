@@ -247,8 +247,7 @@ assert response.get_json()['valid'] is False
     assert not (tmp_path/"trading_log.db").exists()
 
 
-@pytest.mark.parametrize("relative", ["quant/dashboard/static/js/panel.js",
-                                     "quant-go/pkg/serve/assets/static/js/panel.js"])
+@pytest.mark.parametrize("relative", ["quant/dashboard/static/js/panel.js"])
 def test_panel_risk_render_clears_old_normal_state_when_data_unavailable(relative):
     import shutil
     import subprocess

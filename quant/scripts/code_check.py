@@ -7,14 +7,13 @@ Code Check — 一键代码检验门禁 (分级加速版)
     - 契约与同源: PARAM_AUDIT + RUST_CONTRACT + PARITY_CONTRACT
     - 数据与环境: DATA + GO (vet + test)
     - 核心单测:   TESTS (定向运行关键回归套件)
-  全量发布模式 (--full, 13/13 PASS):
+  全量发布模式 (--full, 12/12 PASS):
     - 涵盖快速模式全部项
     - BLIND (14天滚动盲测冒烟)
     - TESTS (全量 pytest 套件)
     - INTEGRATION (选股交易全链 verify_integration.py)
     - RUST_PARITY (compare_rust_py.py 双引擎逐笔对账)
     - OPS_PARITY (verify_ops_parity.py Ops 双端长周期对账)
-    - GO (构建核验 bin/xnlh-ctl)
 """
 import argparse
 import ast
@@ -472,62 +471,6 @@ def check_ops_parity(full=False):
     record('OPS_PARITY', ok and 'ALL OPS PARITY CHECKS PASSED' in out, detail, elapsed=time.monotonic() - t0)
 
 
-def check_go(full=False):
-    """Go 外测运维模块静态门禁: 静态资源同源比对 + go vet + go test + 构建核验。"""
-    t0 = time.monotonic()
-    go_dir = os.path.join(ROOT, 'quant-go')
-    if not os.path.exists(go_dir):
-        record('GO', False, 'quant-go 目录缺失，门禁失败', elapsed=time.monotonic() - t0)
-        return
-
-    ok_which, _ = sh('which go || where go')
-    if not ok_which:
-        record('GO', False, '系统未找到 go 编译环境', elapsed=time.monotonic() - t0)
-        return
-
-    # 1. 静态资源同源防腐校验 (防止 Python 与 Go 双端前端副本漂移)
-    py_assets = os.path.join(ROOT, 'quant', 'dashboard')
-    go_assets = os.path.join(go_dir, 'pkg', 'serve', 'assets')
-    asset_pairs = [
-        ('templates/terminal_v6.html', 'templates/terminal_v6.html'),
-        ('static/js/panel.js', 'static/js/panel.js'),
-        ('static/css/panel.css', 'static/css/panel.css'),
-    ]
-    for rel_py, rel_go in asset_pairs:
-        f_py = os.path.join(py_assets, rel_py)
-        f_go = os.path.join(go_assets, rel_go)
-        if not (os.path.exists(f_py) and os.path.exists(f_go)):
-            record('GO', False, f'面板静态资源缺失: py_exists={os.path.exists(f_py)}, go_exists={os.path.exists(f_go)} ({rel_py})', elapsed=time.monotonic() - t0)
-            return
-        with open(f_py, 'rb') as fp, open(f_go, 'rb') as fg:
-            h_py = hashlib.sha256(fp.read()).hexdigest()
-            h_go = hashlib.sha256(fg.read()).hexdigest()
-            if h_py != h_go:
-                record('GO', False, f'面板静态资源同源漂移: {rel_py} 与 Go 副本哈希不一致 (可运行 python quant/scripts/sync_assets.py --to-go 同步)', elapsed=time.monotonic() - t0)
-                return
-
-    ok_vet, out_vet = sh('go vet ./...', cwd=go_dir)
-    if not ok_vet:
-        record('GO', False, f'go vet 失败: {out_vet[:100].strip()}', elapsed=time.monotonic() - t0)
-        return
-
-    ok_test, out_test = sh('go test ./...', cwd=go_dir)
-    if not ok_test:
-        record('GO', False, f'go test 失败: {out_test[:100].strip()}', elapsed=time.monotonic() - t0)
-        return
-
-    if not full:
-        record('GO', True, '静态同源 / vet / test 全通 (快速模式; --full 跑完整构建)', elapsed=time.monotonic() - t0)
-        return
-
-    ok_build, out_build = sh('GOTOOLCHAIN=local go build -buildvcs=false -trimpath -ldflags="-s -w" -o bin/xnlh-ctl ./cmd/xnlh-ctl', cwd=go_dir)
-    if not ok_build:
-        record('GO', False, f'原生构建失败: {out_build[:100].strip()}', elapsed=time.monotonic() - t0)
-        return
-
-    record('GO', True, '静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)', elapsed=time.monotonic() - t0)
-
-
 def check_docs_audit():
     """DOCS_AUDIT: 文档与代码同源防腐门禁。
     机械检测文档脱节，彻底解放人脑记忆:
@@ -620,7 +563,7 @@ def run_checks(argv=None):
     RESULTS.clear()
     full_mode = '--full' in argv
     skip_blind = '--skip-blind' in argv
-    mode_desc = "全量发布门禁 (13/13 完整验证)" if full_mode else "日常快速门禁 (≤25s 极速回归, --full 可切全量)"
+    mode_desc = "全量发布门禁 (12/12 完整验证)" if full_mode else "日常快速门禁 (≤25s 极速回归, --full 可切全量)"
 
     t_start = time.monotonic()
     print('=' * 75)
@@ -652,7 +595,6 @@ def run_checks(argv=None):
             lambda: check_integration(full=full_mode),
             lambda: check_rust_parity(full=full_mode),
             lambda: check_ops_parity(full=full_mode),
-            lambda: check_go(full=full_mode),
         ]
 
         with ThreadPoolExecutor(max_workers=len(heavy_tasks)) as executor:
@@ -690,7 +632,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='XNLH Code Check；自动保存本次日志和结果')
     parser.add_argument('--full', action='store_true', help='运行原十三项完整门禁')
     parser.add_argument('--fast', action='store_true', help='运行日常快速门禁（默认）')
-    parser.add_argument('--skip-blind', action='store_true', help='沿用原跳过盲测选项；不能视为完整13/13')
+    parser.add_argument('--skip-blind', action='store_true', help='沿用原跳过盲测选项；不能视为完整12/12')
     parser.add_argument('--report-dir', help='报告基目录，须在当前工作区 scratch 内')
     parser.add_argument('--_gate-events', help=argparse.SUPPRESS)
     requested_args = list(argv) if argv is not None else sys.argv[1:]

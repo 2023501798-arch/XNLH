@@ -53,7 +53,7 @@ def test_manifest_is_a_single_discovery_index():
     assert set(manifest['contracts']) == {'market-calendar', 'asset-identity', 'strategy-profiles'}
     entry = manifest['contracts']['market-calendar']
     assert entry['schema'] == 1 and entry['files'] == CONTRACT_FILES
-    assert set(entry['readers']) == {'python', 'rust', 'go'}
+    assert set(entry['readers']) == {'python', 'rust'}
     assert entry['generator'] == 'quant/scripts/generate_market_calendar.py'
     for relative in (*entry['files'].values(), entry['generator']):
         target = ROOT / relative

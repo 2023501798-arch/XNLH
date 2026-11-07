@@ -627,7 +627,7 @@ impl BreakerMonitor {
         // P0 修复 (静默停摆): 熔断必须推送 Telegram — 收不到这条消息本身就是告警
         let msg = if is_review_checkpoint(&reason) {
             format!(
-                "🛑 <b>回撤到复盘节点</b>\n原因: {}\n已停止开新仓，已有持仓照常出场。不会自动恢复。\n回撤偏大，请复盘模型现状和策略是否失效。\n确认后运行: xnlh-ctl resume-review --reason \"原因\" --confirm，回撤基准会重设为当时权益。\n时间: {} UTC",
+                "🛑 <b>回撤到复盘节点</b>\n原因: {}\n已停止开新仓，已有持仓照常出场。不会自动恢复。\n回撤偏大，请复盘模型现状和策略是否失效。\n确认后运行: python3 quant/scripts/control.py resume-review --reason \"原因\" --confirm，回撤基准会重设为当时权益。\n时间: {} UTC",
                 reason,
                 now.format("%Y-%m-%d %H:%M:%S")
             )
@@ -891,7 +891,7 @@ impl BreakerMonitor {
                     "[Breaker] untrip {} ignored: a drawdown review checkpoint needs resume-review with a reason",
                     request.id
                 );
-                self.spawn_alert("⚠️ untrip 不会解除回撤复盘节点。请用 xnlh-ctl resume-review --reason \"原因\" --confirm。".to_string());
+                self.spawn_alert("⚠️ untrip 不会解除回撤复盘节点。请用 python3 quant/scripts/control.py resume-review --reason \"原因\" --confirm。".to_string());
             }
             "trip" => {
                 self.state = BreakerState::Tripped {

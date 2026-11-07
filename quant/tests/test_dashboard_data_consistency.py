@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 import dashboard.app as dash
-from test_go_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
+from test_panel_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
 
 
 @pytest.fixture
@@ -141,7 +141,7 @@ def test_damaged_signal_times_stay_visible_without_invented_timestamps(client,ts
     assert Path(dash.DB_TRADING).read_bytes()==before
 
 
-@pytest.mark.parametrize('relative',['quant/dashboard','quant-go/pkg/serve/assets'])
+@pytest.mark.parametrize('relative',['quant/dashboard'])
 def test_real_init_navigation_and_open_state_failure_recovery(relative,client):
     node=_get_node_runtime()
     if not node:pytest.skip('Node unavailable: actual JS interactions not verified')

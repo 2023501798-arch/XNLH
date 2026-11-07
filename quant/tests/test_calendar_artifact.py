@@ -67,7 +67,7 @@ def test_bad_rules_rejected():
 
 
 def test_both_release_manifests_include_calendar_files():
-    for path in ['quant/scripts/deploy.py','quant-go/pkg/ops/deploy.go']:
+    for path in ['quant/scripts/deploy.py']:
         text=(ROOT/path).read_text()
         for name in ['contracts/manifest.json','contracts/market-calendar.rules.json','contracts/market-calendar.sessions.json']:
             assert name in text

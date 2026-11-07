@@ -35,15 +35,15 @@ def capture(root, script, args=()):
 
 
 def test_receipt_never_infers_success_from_terminal(tmp_path):
-    root, script = fixture_gate(tmp_path, "print('13/13 PASS',flush=True)\nprint('stderr retained',file=sys.stderr,flush=True)\nraise SystemExit(7)\n")
+    root, script = fixture_gate(tmp_path, "print('12/12 PASS',flush=True)\nprint('stderr retained',file=sys.stderr,flush=True)\nraise SystemExit(7)\n")
     code, result, directory, out, _ = capture(root, script, ["--full"])
     assert code == result["proc_returncode"] == result["parent_returncode"] == 7
     assert result["status"] == "failed" and result["full_gate_passed"] is False
     assert result["elapsed_s"] >= result["child_elapsed_s"] >= 0
     raw = (directory / "output.log").read_bytes()
-    assert b"13/13 PASS" in raw and b"stderr retained" in raw
+    assert b"12/12 PASS" in raw and b"stderr retained" in raw
     assert hashlib.sha256(raw).hexdigest() == result["log_sha256"]
-    assert "13/13 PASS" in out.getvalue()
+    assert "12/12 PASS" in out.getvalue()
     assert (directory / "started.json").exists()
 
 
@@ -96,7 +96,7 @@ def test_receipt_report_directory_cannot_escape_scratch(tmp_path):
 
 
 def patch_checks(monkeypatch, fail=None, crash=None):
-    names = {"check_syntax":"SYNTAX","check_f821":"F821","check_docs_audit":"DOCS_AUDIT","check_param_audit":"PARAM_AUDIT","check_rust_contract":"RUST_CONTRACT","check_data":"DATA","check_parity_contract":"PARITY_CONTRACT","check_blind":"BLIND","check_tests":"TESTS","check_integration":"INTEGRATION","check_rust_parity":"RUST_PARITY","check_ops_parity":"OPS_PARITY","check_go":"GO"}
+    names = {"check_syntax":"SYNTAX","check_f821":"F821","check_docs_audit":"DOCS_AUDIT","check_param_audit":"PARAM_AUDIT","check_rust_contract":"RUST_CONTRACT","check_data":"DATA","check_parity_contract":"PARITY_CONTRACT","check_blind":"BLIND","check_tests":"TESTS","check_integration":"INTEGRATION","check_rust_parity":"RUST_PARITY","check_ops_parity":"OPS_PARITY"}
     for function, name in names.items():
         def check(*args, _name=name, **kwargs):
             if crash == _name:
@@ -120,7 +120,7 @@ def test_real_orchestrator_phase_one_failure_still_stops_heavy_checks(monkeypatc
 
 
 def test_real_orchestrator_exception_is_not_swallowed(monkeypatch):
-    patch_checks(monkeypatch, crash="GO")
+    patch_checks(monkeypatch, crash="OPS_PARITY")
     with pytest.raises(RuntimeError, match="fixture crash"):
         gate.run_checks(["--full"])
 

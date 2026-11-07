@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 import dashboard.app as dash
-from test_go_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
+from test_panel_config_evidence_regressions import NODE_HARNESS_JS, _get_node_runtime
 
 
 @pytest.fixture
@@ -58,7 +58,7 @@ def test_missing_source_is_error_not_empty_success(client,tmp_path):
     assert list(tmp_path.iterdir())==[]
 
 
-@pytest.mark.parametrize('folder',['quant/dashboard','quant-go/pkg/serve/assets'])
+@pytest.mark.parametrize('folder',['quant/dashboard'])
 def test_real_api_payload_state_render_and_more(client,folder):
     records=[]
     for i in range(60):
@@ -97,7 +97,7 @@ def test_real_api_payload_state_render_and_more(client,folder):
     assert json.loads(r.stdout)['timeline']=='retained'
 
 
-@pytest.mark.parametrize('folder', ['quant/dashboard', 'quant-go/pkg/serve/assets'])
+@pytest.mark.parametrize('folder', ['quant/dashboard'])
 def test_signal_timeline_real_button_and_reason_edges(folder):
     root = Path(__file__).resolve().parents[2]
     template = (root / folder / 'templates/terminal_v6.html').read_text()
