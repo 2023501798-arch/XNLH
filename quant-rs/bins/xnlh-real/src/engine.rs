@@ -6091,7 +6091,7 @@ impl<B: Broker + 'static, F: SignalFactor, P: UniversePool> RealTradingEngine<B,
                     Ok(trade)=>{
                         self.pending_external_closes.remove(&sym);
                         if let Some(trade)=trade {
-                            self.alert.send(&fmt_external_close_alert(&sym,&trade.exit_type,trade.exit_price,trade.entry_price,trade.pnl,now)).await;
+                            self.alert.send(&fmt_external_close_alert(&sym,&trade.exit_type,trade.exit_price,trade.entry_price,trade.pnl,fill.quantity.as_f64(),fill.exit_time,now)).await;
                         }
                     }
                     Err(e)=>ts_eprintln!("[Reconcile] External evidence commit failed for {}: {}. Cursor retained.",sym,e),
@@ -6502,22 +6502,33 @@ fn fmt_exit_alert(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fmt_external_close_alert(
     sym: &str,
     exit_kind: &str,
     exit_px: f64,
     entry_px: f64,
     net_pnl: f64,
+    quantity: f64,
+    filled_at: DateTime<Utc>,
     now: DateTime<Utc>,
 ) -> String {
+    // The exchange fill time is the fact. The booking can come hours later.
+    let late = if now - filled_at > chrono::Duration::minutes(1) {
+        format!("\n补记 {}", beijing_time(now))
+    } else {
+        String::new()
+    };
     format!(
-        "🟠 <b>平仓 · {}（交易所侧/外部）</b>\n成交出场 ${:.4}（入场 ${:.4}）\n盈亏 {:+.2} USDC · 对账补记\n触发 {}\n北京时间 {}",
+        "🟠 <b>平仓 · {}（交易所侧/外部）</b>\n成交出场 ${:.4}（入场 ${:.4}）· 数量 {}\n盈亏 {:+.2} USDC · 对账补记\n触发 {}\n成交 北京时间 {}{}",
         sym,
         exit_px,
         entry_px,
+        quantity,
         net_pnl,
         exit_kind_zh(exit_kind, ""),
-        beijing_time(now),
+        beijing_time(filled_at),
+        late,
     )
 }
 
@@ -6691,6 +6702,41 @@ fn confirms_owned_stop(
     };
     // Same 0.1% price-drift tolerance as ensure_exchange_sls (wire price rounding).
     (trigger.as_f64() - expected_stop.as_f64()).abs() / expected_stop.as_f64() <= 0.001
+}
+
+#[cfg(test)]
+mod external_close_alert_tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn alert(minutes_late: i64) -> String {
+        let filled = Utc.with_ymd_and_hms(2026, 11, 2, 5, 51, 54).unwrap();
+        fmt_external_close_alert(
+            "KORU",
+            "exchange_sl",
+            20.5,
+            21.0,
+            -9.06,
+            12.5,
+            filled,
+            filled + chrono::Duration::minutes(minutes_late),
+        )
+    }
+
+    #[test]
+    fn a_late_booking_shows_when_it_really_filled() {
+        let text = alert(345);
+        assert!(text.contains("成交 北京时间 11-02 13:51"), "{text}");
+        assert!(text.contains("补记 11-02 19:36"), "{text}");
+        assert!(text.contains("数量 12.5"), "{text}");
+    }
+
+    #[test]
+    fn a_prompt_booking_has_one_time() {
+        let text = alert(0);
+        assert!(text.contains("成交 北京时间 11-02 13:51"), "{text}");
+        assert!(!text.contains("补记 11"), "{text}");
+    }
 }
 
 #[cfg(test)]

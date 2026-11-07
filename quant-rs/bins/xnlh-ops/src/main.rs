@@ -1169,6 +1169,19 @@ async fn run_signals(
     Ok(())
 }
 
+/// A trade's `ts` is when it was booked, which for an external close can be hours after the fill.
+/// `exit_time` is the fill itself, so it is what an exchange fill must be matched against.
+fn booked_close_times(conn: &Connection) -> Result<Vec<(String, i64)>> {
+    let mut stmt =
+        conn.prepare("SELECT symbol, exit_time FROM trades WHERE exit_time IS NOT NULL")?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .filter_map(|r| r.ok())
+        .filter_map(|(sym, at)| parse_ts_ms(&at).map(|ms| (sym, ms)))
+        .collect();
+    Ok(rows)
+}
+
 async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathBuf>) -> Result<()> {
     heartbeat::load_dotenv();
     let db_path = get_db_path("trading_log.db", db_trading_opt)?;
@@ -1178,12 +1191,7 @@ async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathB
     println!("[Fills] 近 {} 天交易所成交 {} 笔", since_days, fills.len());
 
     let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let mut stmt = conn.prepare("SELECT symbol, ts FROM trades")?;
-    let booked: Vec<(String, i64)> = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-        .filter_map(|r| r.ok())
-        .filter_map(|(sym, ts)| parse_ts_ms(&ts).map(|ms| (sym, ms)))
-        .collect();
+    let booked = booked_close_times(&conn)?;
 
     let tol_ms = tolerance * 1000;
     let mut missing = 0usize;
@@ -1486,5 +1494,26 @@ mod report_snapshot_time_tests {
                 assert!(matches!(state, ReportPositions::Unknown(_)));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod booked_close_tests {
+    use super::*;
+
+    #[test]
+    fn late_booked_closes_match_on_the_fill_time() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE trades (symbol TEXT, ts TEXT, exit_time TEXT);
+             INSERT INTO trades VALUES ('KORU', '2026-11-02 11:36:01', '2026-11-02 05:51:54');
+             INSERT INTO trades VALUES ('OPEN', '2026-11-02 11:36:01', NULL);",
+        )
+        .unwrap();
+        let filled = parse_ts_ms("2026-11-02 05:51:54").unwrap();
+        assert_eq!(
+            booked_close_times(&conn).unwrap(),
+            vec![("KORU".to_string(), filled)]
+        );
     }
 }

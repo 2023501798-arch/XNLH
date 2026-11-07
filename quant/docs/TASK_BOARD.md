@@ -6,6 +6,7 @@
 ## 当前工作
 
 - T-OPS-20261107-RESTORE-DRILL · claude · offline_done_new_machine_pending：本机隔离环境按手册恢复。文件、依赖、回填、面包度、面板、周二任务和引擎启动都跑通，手册已补目录、软链、回填和钱包核对。未验证 systemd、cron 和真实钱包。
+- T-FIX-20261107-EXTERNAL-CLOSE · claude · branch_pending_user_merge：外部平仓通知显示实际成交时间和数量，晚补记时另列补记时间。xnlh-ops fills 改按 exit_time 匹配，晚补记的平仓不再误报漏记。
 - T-FIX-20261107-ZERO-EQUITY · claude · branch_pending_user_merge：主 DEX 有钱而现货是零判不可信；零权益须 3 周期且持续 90 秒才重置，重置发告警；10% 复盘节点不被重置清除；R2 恢复失败时整体撤销并重试，审计不丢。改 hl-client、breaker.rs，需部署引擎。
 - T-OPS-20261107-BACKUP-SCHEDULE · claude · deployed_merged_main_9eb8f089（[DEC-20261107-05](DECISIONS.md#decision-dec-20261107-05-backup-schedule)）：Windows 任务 XNLH-PullBackups 已装（用户明确“定时备份”），每天 11:30 北京时间。失败经 xnlh-ops notify 告警，成功写 last_local_pull，盘前自检 3 天黄、6 天红。ops 需部署，不动引擎。
 - T-OPS-20261107-KR-CALENDAR · claude · open：KRX 2026 表和 rules 比，rules 缺 05-01、06-03、07-17、08-17、10-05，多一个周六 09-26，都已过去。还没有 2027 官方表，日历编译进二进制。
