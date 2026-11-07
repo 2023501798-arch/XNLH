@@ -36,6 +36,8 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 | `deploy_rust_binary.py` | Rust 二进制构建核验与发布 | 生产变更发布 |
 | `release_real.sh` | 门禁、快进 main、替换 `xnlh-real`，失败自动回退（调 `release_cutover.py`） | 需用户“执行” |
 | `release_files.sh` | 用 main 上的提交替换 `xnlh-ops` 和仓库文件，失败放回旧件，不碰引擎 | 需用户授权 |
+| `control.py` | 本机应急控制：`status`、`trip`、`untrip`、`resume-review`、`halt`，只依赖 SSH、sqlite3 和 systemctl | 写操作需 `--confirm` 和用户授权 |
+| `server_link.py` | 经本地代理连服务器，供上面的脚本共用 | 被调用 |
 | `pull_backups.py` | 把服务器最新账本和选股库备份拉到本机并逐份校验 | 本机每日运行，`--status` 看新鲜度 |
 
 ---

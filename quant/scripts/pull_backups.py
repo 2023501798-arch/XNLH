@@ -13,16 +13,15 @@ import json
 import os
 import shutil
 import sqlite3
-import subprocess
 import sys
 import tempfile
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-HOST = 'admin@8.219.7.110'
-KEY = os.path.expanduser('~/.ssh/xnlh-new')
-PROXY_PORTS = (10808, 7897)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from server_link import LinkDown, Server  # noqa: E402
+
 REMOTE_DIR = '/opt/xnlh/data/backup'
 DEFAULT_DEST = '/mnt/d/XNLH-backup'
 MAX_BACKUP_AGE = timedelta(hours=36)
@@ -102,45 +101,16 @@ def file_sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-class Server:
-    def __init__(self):
-        self.proxy = next((p for p in self._candidates() if self._answers(p)), None)
-        if self.proxy is None:
-            raise BackupProblem('server unreachable through both proxy ports')
-
-    @staticmethod
-    def _candidates():
-        return [f'nc -X 5 -x 127.0.0.1:{port} %h %p' for port in PROXY_PORTS]
-
-    def _ssh(self, proxy, command, timeout):
-        return subprocess.run(
-            ['ssh', '-o', f'ProxyCommand={proxy}', '-i', KEY, '-o', 'BatchMode=yes',
-             '-o', 'ConnectTimeout=15', '-p', '2222', HOST, command],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=False)
-
-    def _answers(self, proxy):
-        try:
-            return self._ssh(proxy, 'echo pong', 30).stdout.strip() == 'pong'
-        except subprocess.TimeoutExpired:
-            return False
-
+class BackupServer(Server):
     def newest(self, name):
         """Return (remote path, sha256, mtime) of the newest daily backup."""
         command = (f'f=$(ls -t {REMOTE_DIR}/{name}_daily_*.db.gz | head -1) && '
                    'echo "$f $(sha256sum "$f" | cut -d" " -f1) $(stat -c %Y "$f")"')
-        result = self._ssh(self.proxy, command, 90)
+        result = self.run(command)
         parts = result.stdout.split()
         if result.returncode != 0 or len(parts) != 3:
             raise BackupProblem(f'no {name} backup on the server')
         return parts[0], parts[1], datetime.fromtimestamp(int(parts[2]), timezone.utc)
-
-    def fetch(self, remote, local):
-        result = subprocess.run(
-            ['scp', '-O', '-C', '-o', f'ProxyCommand={self.proxy}', '-i', KEY, '-o', 'BatchMode=yes',
-             '-o', 'ConnectTimeout=15', '-P', '2222', f'{HOST}:{remote}', str(local)],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600, check=False)
-        if result.returncode != 0:
-            raise BackupProblem(f'copy failed: {result.stderr.strip()[:200]}')
 
 
 def pull_one(server, name, dest, now, previous):
@@ -193,7 +163,7 @@ def pull(server, dest, now, keep):
         try:
             latest[name] = pull_one(server, name, dest, now, latest)
             print(f'OK {name}: {latest[name]}')
-        except BackupProblem as error:
+        except (BackupProblem, LinkDown) as error:
             problems.append(str(error))
             print(f'PROBLEM {error}')
     (dest / 'latest.json').write_text(json.dumps(latest, indent=1), encoding='utf-8')
@@ -232,8 +202,8 @@ def main(argv=None):
     if args.status:
         return 1 if status(dest, now) else 0
     try:
-        server = Server()
-    except BackupProblem as error:
+        server = BackupServer()
+    except LinkDown as error:
         print(f'PROBLEM {error}')
         return 1
     return 1 if pull(server, dest, now, args.keep) else 0
