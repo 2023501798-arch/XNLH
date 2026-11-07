@@ -54,15 +54,18 @@
 2. 自行决定是否手动平仓。这一步只有你能做，云端只有代理钱包。
 3. 服务器恢复或换机前，先在控制台确认旧机器已关机。**任何时刻只允许一台机器交易。**
 
-**换服务器**（以下步骤未在新机器上演练过）
+**换服务器**（2026-11-07 在本机隔离环境按本节走过：第 2 至 5 步、面板、周二任务和引擎启动。没有在真实新机器上走过，systemd、cron 和真实钱包未验证）
 
-1. Ubuntu 24.04，用户 `admin`，时区 UTC，sshd 开 2222。
+1. Ubuntu 24.04，用户 `admin` 免密 sudo，时区 UTC，sshd 开 2222。装 `sqlite3`、`python3-venv`。发布和应急控制都要用 sudo，定时备份要用 `sqlite3`。
 2. 在 main 上运行 `python3 quant/scripts/release_manifest.py | tar -czf payload.tgz -T -`，解到 `/opt/xnlh`，建 `.venv` 并装 `quant/requirements.txt`，在本地构建 `xnlh-real` 和 `xnlh-ops` 放到 `bin/`。面板视频 `wallpaper.mp4` 不在清单里，要的话单独放。
-3. 手工放回 `.env` 和 `.env.dashboard`。它们不在任何备份里，要你另外保存。可借机换代理钱包和 Telegram Token。
-4. 解压备份：`trading_log.db.gz` 到 `data/trading_log.db`，`universe.db.gz` 到 `quant/universe/universe.db`。
-5. 行情库不备份，从交易所重新拉：`xnlh-ops breadth --refresh` 和 `run_daily` 的刷新步骤。先确认引擎需要的历史够用。
-6. 装 `quant/services/` 下的服务、日志轮转和 `xnlh.crontab`。
-7. 启动前跑 `xnlh-ops doctor`，核对持仓和账本。确认后再启动 `xnlh-real`。回撤基准从备份恢复，不要手改。
+3. 手工放回 `.env` 和 `.env.dashboard`，权限 600。它们不在任何备份里，要你另外保存。`.env` 必须有 `HL_AGENT_PRIVATE_KEY`、`HL_MASTER_ADDRESS`、`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`。`.env.example` 里这些都是注释，只作说明。`.env.dashboard` 必须有 `DASHBOARD_USER`、`DASHBOARD_PASS`。可借机换代理钱包和 Telegram Token。
+4. 建目录和软链，再解压备份：`mkdir -p data/logs data/backup`，`ln -s alpha_os.db data/hyperliquid_1h.db`，`trading_log.db.gz` 到 `data/trading_log.db`，`universe.db.gz` 到 `quant/universe/universe.db`。
+5. 行情库不备份，从交易所重新拉，要先回填再判门禁：
+   - `XNLH_DATA_DIR=/opt/xnlh/data .venv/bin/python quant/scripts/backfill_hl_history.py --universe --hours 2400 --db /opt/xnlh/data/alpha_os.db`，约 7 分钟。已退市标的没有数据，所以退出码 2 是正常的，要看输出里的 PASS 数量，演练时是 PASS 104、FAIL 15。
+   - `XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops breadth --refresh --write`。不回填直接跑只有约 200 根 K 线，门禁判不了，会报“面包度数据不足”并拒绝写库。
+6. 装 `quant/services/` 下的服务；日志轮转放 `/etc/logrotate.d/xnlh`；`xnlh-needrestart-exempt.conf` 放 `/etc/needrestart/conf.d/xnlh-exempt.conf`；`xnlh.crontab` 装进 crontab。这些文件不在第 2 步的包里，从 main 取。先只启动面板和行情采集器。
+7. **启动引擎前必须核对钱包。** 跑 `xnlh-ops doctor`，核对持仓，用 `xnlh-ops report` 确认权益和账本相近。**引擎连续读到 3 次可信的零权益就会重置风控基准：峰值、连亏和熔断全部清零，演练时启动 11 秒内就发生了。** 所以先备份一份 `data/trading_log.db`，地址填错时不要让引擎跑起来。确认后再启动 `xnlh-real`。回撤基准从备份恢复，不要手改。
+8. 收尾：本机改 `XNLH_SSH_HOST` 或 `server_link.py`、`release_lib.sh` 里的地址，手动跑一次 `pull_backups.py`，直到盘前自检的“本机备份”变绿。盘前自检在新机器上报告时钟、服务、引擎活性都要变绿才算完成。
 
 **手动回退引擎**（需用户当次授权，先确认空仓）
 

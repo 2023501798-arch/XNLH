@@ -5,6 +5,8 @@
 
 ## 当前工作
 
+- T-OPS-20261107-RESTORE-DRILL · claude · offline_done_new_machine_pending：本机隔离环境按手册恢复。文件、依赖、回填、面包度、面板、周二任务和引擎启动都跑通，手册已补目录、软链、回填和钱包核对。未验证 systemd、cron 和真实钱包。
+- T-FIX-20261107-ZERO-EQUITY · claude · open_needs_user_confirm：演练发现零权益时代重置 3 周期（约 11 秒到 90 秒）清除峰值、连亏和熔断，包括 10% 复盘节点。主 DEX 有余额而现货响应无 USDC 时也判可信零（hl-client resolve_spot_equity）。改动在核心路径。
 - T-OPS-20261107-BACKUP-SCHEDULE · claude · deployed_merged_main_9eb8f089（[DEC-20261107-05](DECISIONS.md#decision-dec-20261107-05-backup-schedule)）：Windows 任务 XNLH-PullBackups 已装（用户明确“定时备份”），每天 11:30 北京时间。失败经 xnlh-ops notify 告警，成功写 last_local_pull，盘前自检 3 天黄、6 天红。ops 需部署，不动引擎。
 - T-OPS-20261107-KR-CALENDAR · claude · open：KRX 2026 表和 rules 比，rules 缺 05-01、06-03、07-17、08-17、10-05，多一个周六 09-26，都已过去。还没有 2027 官方表，日历编译进二进制。
 - T-AUD-20261107-CODEX-REVIEW · claude · merged_main_959268a4：整合 Codex 复审结果。R1 release_files 恢复失败现在退出 3；R3 pull_backups 按引擎规则校验风控值并拒绝未来时间的权益，真实备份 2026-11-06 仍通过。R2 breaker.rs 恢复审计丢失已确认未修，需用户单独确认。09-14 五笔来自已停用的 Sweep 模式（61d4f0e0）。韩国 2027 假期未能从 KRX 核对，仍待办。
