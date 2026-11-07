@@ -426,7 +426,7 @@ function renderPool() {
 // =====================
 // POOL HELPERS (v6.2: 全面板随池轮换 — 标的唯一来源 DATA.pool, 轮换后自动生效)
 // =====================
-const PALETTE = ['#2A63D4', '#7A4FD0', '#0B8F6C', '#C98A00', '#D5263C', '#3E7CB1', '#D9622B'];
+const PALETTE = ['#4A7DE8', '#9166E0', '#17A77F', '#D49A12', '#E0475A', '#4E93C9', '#E57A45'];
 function poolList() { // [{symbol, weight_pct, session}]
   const p = (DATA.pool && Array.isArray(DATA.pool.pool)) ? DATA.pool.pool : [];
   return p; // 与后端同回退 (未桥接)
@@ -826,7 +826,7 @@ function renderMarkets() {
               <th>24 小时</th>
               <th>量能</th>
               <th>走势</th>
-              <th>信号</th>
+              <th>信号 (UTC)</th>
               <th>止损</th>
             </tr>
           </thead>
@@ -1041,6 +1041,40 @@ function evaluationHours(market, dateRef) {
   return Array.from({length: S.entryHours.at(-1) + cfg.hold_hours - S.entryHours[0]},
     (_, i) => S.entryHours[0] + 1 + i);
 }
+// The hours a new position can open: the close of each signal bar. Later checks only manage what is held.
+function entryCloseHours(market, dateRef) {
+  if (!evaluationHours(market, dateRef).length) return [];
+  return sessionDef(market, dateRef).entryHours.map(hour => hour + 1);
+}
+function renderDayRuler(now = new Date()) {
+  const el = document.getElementById('day-ruler');
+  if (!el) return;
+  const today = now.toISOString().slice(0, 10);
+  const dayStart = Date.parse(today + 'T00:00:00Z');
+  const pad = hour => String(hour % 24).padStart(2, '0');
+  const at = hour => (hour / 24 * 100).toFixed(2) + '%';
+  const lane = (market, name) => {
+    const row = calendarView(market, now);
+    const session = row && (row.sessions || []).find(day => day.date === today);
+    if (!row) return '<div class="ruler-lane"><span class="ruler-note">日历未同步</span></div>';
+    // The payload starts at the market's own date, so a session already past drops out of the list.
+    if (!session) return '<div class="ruler-lane"><span class="ruler-note">' + (row.date > today ? '今天不再开盘' : '今天休市') + '</span></div>';
+    const hourOf = stamp => (utcMillis(stamp) - dayStart) / 3600000;
+    const open = hourOf(session.open_utc), close = hourOf(session.close_utc);
+    const eod = hourOf(session.engine_eod_utc);
+    const dots = entryCloseHours(market, today).filter(hour => hour < eod).map(hour =>
+      '<i class="ruler-dot" style="left:' + at(hour) + '" title="' + name + '可入场 UTC ' + pad(hour) + ':00，北京 ' + pad(hour + 8) + ':00"></i>').join('');
+    return '<div class="ruler-lane"><span class="ruler-session" style="left:' + at(open) + ';width:' + at(close - open) +
+      '" title="' + name + '开盘 UTC ' + utcTime(session.open_utc) + ' 到 ' + utcTime(session.close_utc) + '"></span>' + dots + '</div>';
+  };
+  const ticks = shift => [0, 6, 12, 18, 24].map(hour => '<span style="left:' + at(hour) + '">' + pad(hour + shift) + '</span>').join('');
+  const nowHour = (now.getTime() - dayStart) / 3600000;
+  const html = '<div class="ruler-row"><span>UTC</span><div class="ruler-ticks">' + ticks(0) + '</div></div>' +
+    '<div class="ruler-row"><div class="ruler-names"><span>韩股</span><span>美股</span></div><div class="ruler-tracks">' +
+    lane('KR', '韩股') + lane('US', '美股') + '<i class="ruler-now" style="left:' + at(nowHour) + '"></i></div></div>' +
+    '<div class="ruler-row"><span>北京</span><div class="ruler-ticks">' + ticks(8) + '</div></div>';
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
 function renderSessionPanel() {
   const now = new Date(), h = now.getUTCHours();
   const groups = poolGroups(), lines = [], states = [];
@@ -1052,7 +1086,7 @@ function renderSessionPanel() {
       else if (now.getTime() < utcMillis(row.open_utc)) state = '盘前';
       else if (now.getTime() >= utcMillis(row.engine_eod_utc)) state = '已过引擎收盘时点';
       else {
-        state = !evaluationHours(k, now).length ? '策略参数未同步' : evaluationHours(k, now).includes(h) ? '信号评估时段' : '持仓管理时段';
+        state = !evaluationHours(k, now).length ? '策略参数未同步' : entryCloseHours(k, now).includes(h) ? '入场时段' : '开盘中';
         cls = 'amber';
       }
     }
@@ -1441,8 +1475,10 @@ function renderPositions() {
       pnlFlash = p.pnl > prevP ? 'flash-up' : 'flash-down';
     }
     prevPnl[sym] = p.pnl;
+    const stopGap = p.sl_price && curPrice > 0 ? (p.side === 'long' ? curPrice - p.sl_price : p.sl_price - curPrice) / curPrice * 100 : null;
+    const stopRoom = stopGap == null ? '' : stopGap > 0 ? '，还差 ' + fmt(stopGap, 1) + '%' : '，已越过';
     const levels = (p.tp_price || p.sl_price)
-      ? `<div class="pos-levels"><span>止损 ${p.sl_price ? fmtPrice(p.sl_price) : '未知'}</span><span>止盈 ${p.tp_price ? fmtPrice(p.tp_price) : '引擎规则'}</span></div>`
+      ? `<div class="pos-levels"><span>止损 ${p.sl_price ? fmtPrice(p.sl_price) : '未知'}${stopRoom}</span><span>止盈 ${p.tp_price ? fmtPrice(p.tp_price) : '引擎规则'}</span></div>`
       : '';
     html += `<div class="pos-col active-${sideClass}">
       <div class="pos-col-sym"><span>${esc(sym)}</span><span class="pos-col-side ${sideClass}">${p.side === 'long' ? '多' : '空'}</span></div>
@@ -1495,6 +1531,9 @@ function renderRisk() {
   const dlLoss = Math.max(0, dlVal);
   const dlFill = Math.min((dlLoss / dlMax) * 100, 100);
 
+  const ddLine = Number.isFinite(d.peak_equity) && Number.isFinite(d.current_equity)
+    ? d.current_equity - d.peak_equity * (1 - ddMax / 100) : null;
+  const calm = ddLine != null && ddLine > 0 ? '都还没到线，离回撤熔断还有 $' + fmt(ddLine, 2) + '。' : '都还没到线，熔断没有触发。';
   setHTMLIfChanged(el, `
     <div class="risk-grid">
       <div class="risk-row">
@@ -1519,7 +1558,7 @@ function renderRisk() {
         <span class="risk-val">${fmt(dlLoss, 1)}% / ${fmt(dlMax, 0)}%</span>
       </div>
       <div class="risk-status-pill ${d.is_stopped ? 'suspended' : 'active'}">
-        ${d.is_stopped ? '已触发熔断：' + esc(d.stop_reason) : '都还没到线，熔断没有触发。'}
+        ${d.is_stopped ? '已触发熔断：' + esc(d.stop_reason) : calm}
       </div>
     </div>
   `);
@@ -1826,8 +1865,9 @@ setInterval(tickUpdatedAgo, 1000);
 // CLOCK
 // =====================
 function updateClock() {
-  document.getElementById('clock').textContent =
-    '北京时间 ' + new Date(Date.now() + 8 * 3600000).toISOString().slice(11, 19);
+  document.getElementById('clock').textContent = 'UTC ' + new Date().toISOString().slice(11, 19);
+  const beijing = document.getElementById('clock-bj');
+  if (beijing) beijing.textContent = '北京 ' + new Date(Date.now() + 8 * 3600000).toISOString().slice(11, 19);
 }
 setInterval(updateClock, 1000);
 updateClock();
@@ -1837,11 +1877,12 @@ updateClock();
 // =====================
 function updateCountdown() {
   const now = new Date(), groups = poolGroups(), candidates = [];
+  renderDayRuler(now);
   ['KR', 'US'].forEach(k => {
     if (!groups[k].length) return;
     const row = calendarView(k, now);
     if (!row) return;
-    (row.sessions || []).forEach(day => evaluationHours(k, day.date).forEach(hour => {
+    (row.sessions || []).forEach(day => entryCloseHours(k, day.date).forEach(hour => {
       const t = Date.parse(day.date + 'T00:00:00Z') + hour * 3600000;
       if (t > now.getTime() && t < utcMillis(day.engine_eod_utc)) candidates.push({t, market:k});
     }));
@@ -1856,7 +1897,7 @@ function updateCountdown() {
   const seconds = Math.floor((next.t-now.getTime())/1000);
   if (el) el.textContent = [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60].map(x=>String(x).padStart(2,'0')).join(':');
   if (head) head.textContent = (next.market === 'KR' ? '韩股' : '美股') + '，北京时间 ' + whenBeijing;
-  if (sub) sub.textContent = new Date(next.t).toISOString().slice(0,16).replace('T',' ') + ' UTC，开没开仓看信号记录';
+  if (sub) sub.textContent = new Date(next.t).toISOString().slice(0,16).replace('T',' ') + ' UTC，有信号才开仓';
 }
 setInterval(updateCountdown, 1000);
 updateCountdown();
@@ -2207,6 +2248,22 @@ function updateTopbar() {
       (DATA.price_age_s != null && DATA.price_age_s <= 15);
     wsEl.className = 'svc-dot ' + (isLive ? 'on' : 'off');
   }
+  renderHealthLine(sys, dataEl);
+}
+
+// One sentence for what the lanterns add up to, worst first.
+function renderHealthLine(sys, dataEl) {
+  const el = document.getElementById('health-line');
+  if (!el) return;
+  const running = name => (sys.services || []).some(s => s.name === name && s.status === 'active');
+  let text = '服务都在运行', level = 'ok';
+  if (DATA.risk && DATA.risk.is_stopped === true) { text = '已熔断，不会开新仓'; level = 'bad'; }
+  else if (!sys.services) { text = '服务状态未知'; level = 'warn'; }
+  else if (!running('xnlh-real')) { text = '引擎没在运行'; level = 'bad'; }
+  else if (dataEl && dataEl.className.includes('off')) { text = 'K 线有点旧'; level = 'warn'; }
+  else if (!running('xnlh-market-collector')) { text = '采集器停了，不影响交易'; level = 'warn'; }
+  el.textContent = text;
+  el.className = 'health chip ' + level;
 }
 
 // =====================
@@ -2515,6 +2572,32 @@ window.addEventListener('resize', () => { if (!document.hidden) renderEquityChar
   });
 
 init().catch(error => console.error('panel initial data failed:', error));
+
+// Day and night. Automatic by Beijing time unless chosen; the page head applies it before first paint.
+const THEME_LABEL = {auto: '自动', day: '白天', night: '夜间'};
+const THEME_NEXT = {auto: 'night', night: 'day', day: 'auto'};
+function themeMode() {
+  try { return localStorage.getItem('xnlh-theme') || 'auto'; } catch (e) { return 'auto'; }
+}
+function applyTheme() {
+  const mode = THEME_LABEL[themeMode()] ? themeMode() : 'auto';
+  const hour = (new Date().getUTCHours() + 8) % 24;
+  const night = mode === 'night' || (mode === 'auto' && (hour >= 18 || hour < 7));
+  if (document.documentElement) document.documentElement.dataset.theme = night ? 'night' : 'day';
+  const btn = document.getElementById('theme-btn');
+  if (btn) btn.textContent = THEME_LABEL[mode] + (mode === 'auto' ? (night ? '·夜' : '·昼') : '');
+}
+document.querySelectorAll('#theme-btn').forEach(btn => btn.addEventListener('click', () => {
+  try { localStorage.setItem('xnlh-theme', THEME_NEXT[themeMode()] || 'night'); } catch (e) {}
+  applyTheme();
+}));
+document.querySelectorAll('#svc-link').forEach(link => link.addEventListener('click', () => {
+  document.querySelectorAll('.audit-tab-btn[data-audit-tab="system"]').forEach(tab => tab.click());
+  const center = document.getElementById('sec-audit-center');
+  if (center && center.scrollIntoView) center.scrollIntoView({behavior: 'smooth', block: 'start'});
+}));
+applyTheme();
+setInterval(applyTheme, 60000);
 
 // ===== BACKGROUND VIDEO CONTROLLER (2026-08-30) =====
 (function initVideoBg() {

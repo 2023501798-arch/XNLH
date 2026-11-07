@@ -10,7 +10,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#C9D8EE">
 <link rel="manifest" href="/static/manifest.json">
-<link rel="stylesheet" href="/static/css/panel.css?v=20261107_notebook">
+<script>
+(function () {
+  var mode = 'auto';
+  try { mode = localStorage.getItem('xnlh-theme') || 'auto'; } catch (e) {}
+  var hour = (new Date().getUTCHours() + 8) % 24;
+  var night = mode === 'night' || (mode === 'auto' && (hour >= 18 || hour < 7));
+  document.documentElement.dataset.theme = night ? 'night' : 'day';
+})();
+</script>
+<link rel="stylesheet" href="/static/css/panel.css?v=20261107_notebook2">
 </head>
 <body>
 
@@ -26,19 +35,24 @@
 <header id="topbar">
   <div class="tb-left">
     <div class="logo"><span class="txt">XNLH 小账本</span></div>
-    <div class="svc" aria-label="服务状态">
-      <span class="svc-dot" id="svc-data"><span class="dot"></span><span class="svc-txt">行情</span></span>
-      <span class="svc-dot" id="svc-real"><span class="dot"></span><span class="svc-txt">引擎</span></span>
-      <span class="svc-dot" id="svc-opt"><span class="dot"></span><span class="svc-txt">采集</span></span>
-      <span class="svc-dot" id="svc-dash"><span class="dot"></span><span class="svc-txt">面板</span></span>
-      <span class="svc-dot on" id="svc-ws"><span class="dot"></span><span class="svc-txt">直连</span></span>
+    <div class="clocks">
+      <span id="clock">UTC --:--:--</span>
+      <span id="clock-bj">北京 --:--:--</span>
     </div>
+    <button type="button" class="svc" id="svc-link" title="点开看系统和存储的细节">
+      <span class="svc-dot" id="svc-data" title="行情：K 线够不够新"><span class="dot"></span><span class="svc-txt">行情</span></span>
+      <span class="svc-dot" id="svc-real" title="引擎：实盘程序在不在跑"><span class="dot"></span><span class="svc-txt">引擎</span></span>
+      <span class="svc-dot" id="svc-opt" title="采集：盘口采集器在不在跑"><span class="dot"></span><span class="svc-txt">采集</span></span>
+      <span class="svc-dot" id="svc-dash" title="面板：这个页面的服务"><span class="dot"></span><span class="svc-txt">面板</span></span>
+      <span class="svc-dot on" id="svc-ws" title="直连：浏览器直连交易所的实时价，断了会退回轮询，不影响交易"><span class="dot"></span><span class="svc-txt">直连</span></span>
+    </button>
   </div>
   <div class="tb-right">
     <span class="phase-pill dim" id="phase-pill">--</span>
+    <span class="health chip" id="health-line">读取中</span>
     <span class="today-pnl chip" id="today-pnl">今日 --</span>
     <span class="updated-ago chip" id="updated-ago"><span class="updot"></span>--</span>
-    <span id="clock" class="chip">--:--:--</span>
+    <button type="button" class="chip theme-btn" id="theme-btn" title="切换白天和夜间">自动</button>
   </div>
 </header>
 
@@ -48,7 +62,7 @@
 <!-- 第一屏: 便签贴在两侧，中间留给她 -->
 <main class="stage">
   <div class="stage-col">
-    <section class="panel note tape-blue tilt-l" id="pnl-equity">
+    <section class="panel note pin-blue tilt-l" id="pnl-equity">
       <h2 class="panel-title">账户权益</h2>
       <div class="equity-main">
         <span class="equity-val" id="eq-val">$ --</span>
@@ -63,12 +77,12 @@
       <div id="eq-tooltip"></div>
     </section>
 
-    <section class="panel note tape-blue tilt-r" id="pnl-position">
+    <section class="panel note pin-blue tilt-r" id="pnl-position">
       <h2 class="panel-title">现在持仓 <span class="sub" id="pos-lev-sub"></span></h2>
       <div id="pos-body"></div>
     </section>
 
-    <section class="panel note tape-blue tilt-l2 stats-note">
+    <section class="panel note pin-blue tilt-l2 stats-note">
       <h2 class="panel-title">这段时间战绩</h2>
       <div class="stats-bar">
         <div class="stat-cell"><span class="stat-cell-val neutral" id="stat-trades">--</span><span class="stat-cell-sub">笔交易</span></div>
@@ -84,16 +98,17 @@
   <div class="stage-gap" aria-hidden="true"></div>
 
   <div class="stage-col">
-    <section class="panel note tape-red tilt-r2" id="pnl-risk">
+    <section class="panel note pin-red tilt-r2" id="pnl-risk">
       <h2 class="panel-title">风控还剩多少</h2>
       <div id="risk-body"></div>
     </section>
 
-    <section class="panel note tape-red tilt-l3 next-note">
+    <section class="panel note pin-red tilt-l3 next-note">
       <h2 class="panel-title">下一次入场</h2>
       <div class="next-when"><span class="countdown-val" id="countdown">--:--:--</span></div>
       <p class="next-line" id="countdown-label">评估时钟未同步</p>
       <p class="next-sub" id="countdown-sub">--</p>
+      <div class="ruler" id="day-ruler"></div>
       <div class="sess-badges">
         <span class="sess-badge dim" id="sess-kr">韩股 --</span>
         <span class="sess-badge dim" id="sess-us">美股 --</span>
@@ -106,25 +121,25 @@
 
 <!-- 下半页: 整张便签，表格只留横线 -->
 <div class="sheet-wrap">
-  <section class="panel note tape-blue" id="pnl-market-signals">
+  <section class="panel note pin-blue" id="pnl-market-signals">
     <h2 class="panel-title">行情与信号 <span class="sub">本周池子，每小时开盘后看突破</span></h2>
     <div id="markets-signals-body"></div>
     <div id="factor-bars" style="display:none"></div>
     <div id="markets-body" style="display:none"></div>
   </section>
 
-  <section class="panel note tape-blue">
+  <section class="panel note pin-blue">
     <h2 class="panel-title">最近成交 <span class="sub" id="trades-sub">--</span></h2>
     <div class="table-wrap desktop-only">
       <table class="trades-table">
-        <thead><tr><th>时间</th><th>标的</th><th>方向</th><th>开仓</th><th>平仓</th><th>涨跌</th><th>盈亏</th><th>手续费</th><th>怎么走的</th></tr></thead>
+        <thead><tr><th>时间 (UTC)</th><th>标的</th><th>方向</th><th>开仓</th><th>平仓</th><th>涨跌</th><th>盈亏</th><th>手续费</th><th>怎么走的</th></tr></thead>
         <tbody id="trades-body"></tbody>
       </table>
     </div>
     <div class="trades-cards mobile-only" id="trades-cards"></div>
   </section>
 
-  <section class="panel note tape-red" id="sec-audit-center">
+  <section class="panel note pin-red" id="sec-audit-center">
     <div id="pnl-audit-center">
       <div class="audit-tabs-header desktop-only">
         <div class="audit-tabs">
@@ -207,6 +222,6 @@
 
 <div class="preview-banner" style="display:none"></div>
 
-<script src="/static/js/panel.js?v=20261107_notebook"></script>
+<script src="/static/js/panel.js?v=20261107_notebook2"></script>
 </body>
 </html>

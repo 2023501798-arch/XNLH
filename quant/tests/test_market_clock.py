@@ -86,11 +86,11 @@ def test_real_system_handler_without_financial_io():
 
 @pytest.mark.parametrize('target', ['quant/dashboard/static/js/panel.js'])
 @pytest.mark.parametrize('stamp,phase,next_stamp,expected', [
-    ('2026-11-02T20:30:00Z', '信号评估时段', '2026-11-03 16:00 UTC', '14:30 UTC'),
+    ('2026-11-02T20:30:00Z', '开盘中', '2026-11-03 16:00 UTC', '14:30 UTC'),
     ('2026-10-30T13:00:00Z', '盘前', '2026-10-30 15:00 UTC', '13:30 UTC'),
     ('2026-10-31T15:00:00Z', '休市', '2026-11-02 16:00 UTC', '信号K线'),
-    ('2026-11-02T17:00:00Z', '信号评估时段', '2026-11-02 18:00 UTC', '21:00 UTC'),
-    ('2026-11-27T18:30:00Z', '信号评估时段', '2026-11-27 19:00 UTC', '18:00 UTC'),
+    ('2026-11-02T17:00:00Z', '入场时段', '2026-11-02 18:00 UTC', '21:00 UTC'),
+    ('2026-11-27T18:30:00Z', '入场时段', '2026-11-30 16:00 UTC', '18:00 UTC'),
     ('2028-01-04T15:00:00Z', '日历未同步', '', '信号K线'),
 ])
 def test_actual_frontend_clock(target, stamp, phase, next_stamp, expected):
@@ -115,3 +115,12 @@ console.log(JSON.stringify(els));"""
     assert expected in result['session-detail']['innerHTML']
     assert 'EOD FLAT' not in result['phase-pill']['textContent']
     assert next_stamp in result['countdown-sub']['textContent']
+    ruler = result['day-ruler']['innerHTML']
+    if stamp.startswith('2026-11-02'):
+        # Monday: the three US entry moments are marked, and Korea's session has already finished.
+        assert ruler.count('ruler-dot') == 3
+        assert '今天不再开盘' in ruler
+    if stamp.startswith('2026-10-31'):
+        assert '今天休市' in ruler and 'ruler-dot' not in ruler
+    if stamp.startswith('2028'):
+        assert '日历未同步' in ruler
