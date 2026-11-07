@@ -4,6 +4,20 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261107-07-candles-1m"></a>
+## [DEC-20261107-07] 每天保存 1m K 线，清掉服务器旧文件（claude）
+
+- **背景**：交易所的 1m K 线只留约 5120 根（3.5 天），错过就拿不到，以后做亚小时研究需要。系统还留着一批早已不用的旧二进制。
+- **批准人与时刻**：user “合 c5bda515 部署”，约 11:40 UTC；“清理吧”，约 12:20 UTC。
+- **决策与影响**：不改采集器，不用 WebSocket。实测订阅不存在的标的会断掉整条连接，没成交的分钟也不推送。改为每天 08:00 UTC（两个市场都收盘）用 REST 取 xyz 全部在线标的已收完的整天，每 15 秒一个请求，遇限流当天停止，下一次补上，最多回补 3 天。文件在 `data/candles_1m/标的/日期.csv.gz`，不过期。`pull_backups` 拉回本机，发现漏跑就告警。
+- **部署**：main 从 55e2f8e7 快进至 c5bda515，门禁 13/13。同一提交第一次门禁是 12/13，失败项 `test_real_browser_performance_boundaries`，这次没改前端，单跑和复跑都通过，原因未查实。`release_files.sh` 只替换已有文件，所以 11:56 UTC 用同样的暂存、校验、原子替换放入 `quant/scripts/sync_candles_1m.py`（5bf57b80）。原报备还含 `release_manifest.py` 和 `xnlh.crontab`，服务器上本来没有，运行也不需要，没有放。crontab 加一行，旧版在 `/opt/xnlh/backup/release-c5bda51/crontab.before`，现与仓库只差行序。引擎和 ops 未动。
+- **首轮**：11:56 至约 12:27 UTC，120 只标的 360 个文件，无问题，约 6.3 MB。本机工具已更新，12:28 UTC 实际拉回 360 个文件，rc=0。
+- **清理**：12:20 UTC 删除 `bin/` 下 22 个旧文件（9 月底至 10 月的 bak 和 new），174 MB 降到 14 MB，删前确认 crontab 和服务配置没有引用。`backup/` 未动。删除 `/tmp/xnlh-rotation-20261013-file-update`。
+- **回退**：删 crontab 那一行和脚本；已抓到的数据留着不影响运行。删掉的旧文件不恢复。
+- **未决**：第一次定时运行在 2026-11-08 08:00 UTC，告警路径没有真实触发过。
+
+---
+
 <a id="decision-dec-20261107-06-zero-equity"></a>
 ## [DEC-20261107-06] 零权益不再轻易清风控基准，外部平仓按成交时间，门禁单跑 Rust 测试（claude）
 

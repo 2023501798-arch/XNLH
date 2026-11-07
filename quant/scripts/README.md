@@ -60,7 +60,7 @@
 1. Ubuntu 24.04，用户 `admin` 免密 sudo，时区 UTC，sshd 开 2222。装 `sqlite3`、`python3-venv`。发布和应急控制都要用 sudo，定时备份要用 `sqlite3`。
 2. 在 main 上运行 `python3 quant/scripts/release_manifest.py | tar -czf payload.tgz -T -`，解到 `/opt/xnlh`，建 `.venv` 并装 `quant/requirements.txt`，在本地构建 `xnlh-real` 和 `xnlh-ops` 放到 `bin/`。面板视频 `wallpaper.mp4` 不在清单里，要的话单独放。
 3. 手工放回 `.env` 和 `.env.dashboard`，权限 600。它们不在任何备份里，要你另外保存。`.env` 必须有 `HL_AGENT_PRIVATE_KEY`、`HL_MASTER_ADDRESS`、`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`。`.env.example` 里这些都是注释，只作说明。`.env.dashboard` 必须有 `DASHBOARD_USER`、`DASHBOARD_PASS`。可借机换代理钱包和 Telegram Token。
-4. 建目录和软链，再解压备份：`mkdir -p data/logs data/backup`，`ln -s alpha_os.db data/hyperliquid_1h.db`，`trading_log.db.gz` 到 `data/trading_log.db`，`universe.db.gz` 到 `quant/universe/universe.db`。
+4. 建目录和软链，再解压备份：`mkdir -p data/logs data/backup`，`ln -s alpha_os.db data/hyperliquid_1h.db`，`trading_log.db.gz` 到 `data/trading_log.db`，`universe.db.gz` 到 `quant/universe/universe.db`。本机 `D:/XNLH-backup/candles_1m/` 整个放回 `data/candles_1m/`，老的 1m 数据交易所已经没有了。
 5. 行情库不备份，从交易所重新拉，要先回填再判门禁：
    - `XNLH_DATA_DIR=/opt/xnlh/data .venv/bin/python quant/scripts/backfill_hl_history.py --universe --hours 2400 --db /opt/xnlh/data/alpha_os.db`，约 7 分钟。已退市标的没有数据，所以退出码 2 是正常的，要看输出里的 PASS 数量，演练时是 PASS 104、FAIL 15。
    - `XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops breadth --refresh --write`。不回填直接跑只有约 200 根 K 线，门禁判不了，会报“面包度数据不足”并拒绝写库。

@@ -3,7 +3,11 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 最新发布（2026-11-07 08:30，零权益风控和外部平仓）
+## 最新发布（2026-11-07 11:56，每日 1m K 线）
+
+来源c5bda515已合main。新增脚本 sync_candles_1m.py 5bf57b80 和一行 crontab；real 43ad33c6、ops cfedd3d6 未变未重启。[完整记录](DECISIONS.md#decision-dec-20261107-07-candles-1m)
+
+## 上一次发布（2026-11-07 08:30，零权益风控和外部平仓）
 
 来源217c727e已合main。real运行/磁盘SHA 43ad33c63e94a482193b951f0026ed4efd975ceb64d73cc5bff15b6a8a0e93df，08:30:13 UTC启动PID3204058。ops cfedd3d6。成交39笔、连亏4、权益752.686439、空仓。[完整记录](DECISIONS.md#decision-dec-20261107-06-zero-equity)
 
