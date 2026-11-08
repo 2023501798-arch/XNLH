@@ -1,0 +1,115 @@
+{
+  "source_commit": "98820fd525696e202f90b8f174649dbfe31b3ea3",
+  "source_status": "",
+  "command": [
+    "unshare",
+    "-Urn",
+    "bash",
+    "-c",
+    "ip link set lo up; exec /home/man_shan_ji/xnlh-venv/bin/python quant/research/mean_reversion_mr01.py --spec quant/research/MR01_FROZEN_20261107.json --out scratch/mr01-first-20261107"
+  ],
+  "proc_returncode": 0,
+  "elapsed_monotonic_seconds": 13.601704556999948,
+  "log_sha256": "936921cd0b992539dc6437bb8ccba01c8b35beae625fcc0d5ea22f08f5445509",
+  "original_results_sha256": "d30a50f95b1789fe43e293c2be5dc82ae1d32acfa090858dcfb6813a7eb9057f",
+  "compressed_results_sha256": "f2fd0b9a7b5555cd5610465a5d781bba5512140bf3a9d7bc430fdd948c2648c7",
+  "independent_invariants": [
+    {
+      "case": "research_default:funding=0",
+      "model": "mr01",
+      "trades": 133,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "research_default:funding=0",
+      "model": "breakout_reference",
+      "trades": 159,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "research_default:funding=0.0001",
+      "model": "mr01",
+      "trades": 133,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "research_default:funding=0.0001",
+      "model": "breakout_reference",
+      "trades": 159,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "selection_hl:funding=0",
+      "model": "mr01",
+      "trades": 133,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "selection_hl:funding=0",
+      "model": "breakout_reference",
+      "trades": 159,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "selection_hl:funding=0.0001",
+      "model": "mr01",
+      "trades": 133,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    },
+    {
+      "case": "selection_hl:funding=0.0001",
+      "model": "breakout_reference",
+      "trades": 159,
+      "sum_return_and_daily_match": true,
+      "fees_and_funding_reconcile": true,
+      "one_entry_per_symbol_day": true,
+      "next_bar_and_cash_deadline_valid": true
+    }
+  ],
+  "archival_note": "Only repository-root discovery, adjacent spec path and launch docstring changed after the first run. No strategy/statistical parameters changed; archival reproduction is checked separately.",
+  "archival_reproduction": {
+    "source_commit": "1f71c466b38cf513fd5bebeff4b581915c9ad1e2",
+    "source_status": "",
+    "command": [
+      "unshare",
+      "-Urn",
+      "bash",
+      "-c",
+      "ip link set lo up; exec /home/man_shan_ji/xnlh-venv/bin/python archive/research/mr01-20261107/mean_reversion_mr01.py --spec archive/research/mr01-20261107/MR01_FROZEN_20261107.json --out scratch/mr01-archival-reproduction-20261107"
+    ],
+    "proc_returncode": 0,
+    "elapsed_monotonic_seconds": 140.56188612899996,
+    "log_sha256": "936921cd0b992539dc6437bb8ccba01c8b35beae625fcc0d5ea22f08f5445509",
+    "all_cases_equal": true,
+    "input_identity_equal": true,
+    "frozen_spec_equal": true,
+    "engine_equal": true,
+    "script_sha256": "2fd35d27eb0340772ad105a2cbd9314d90cc1a3aed4d735dc62e9eb45a5adb23"
+  },
+  "archived_log": {
+    "path": "run.log.gz",
+    "raw_sha256": "936921cd0b992539dc6437bb8ccba01c8b35beae625fcc0d5ea22f08f5445509",
+    "compressed_sha256": "fb3d172d12c52701f542efa4770f4978f5264a501a17ed2052d33aa4f7a93611"
+  }
+}

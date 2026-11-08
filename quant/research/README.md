@@ -41,3 +41,8 @@
 7. 报告 bps 必须写明费率档，口径见 quant/docs/STATUS.md。
 8. 两个执行者结果对不上：先定位口径差，不取平均，也不取其一。
 9. 研究规格、登记、报告放在本目录，在本 README 里留索引，研究结束后归入 archive/；不占全仓 20 篇名额。
+
+## MR 均值回归研究索引
+
+- [MR-01 固定五标的结题](../../archive/research/mr01-20261107/REPORT.md)：候选停止，原结果保留。
+- [MR-02 轮换与成本校准](../../archive/research/mr02-rotation-20261108/PREPARATION.md)：codex，本轮事前规格，待实现和研究。

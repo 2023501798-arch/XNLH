@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "candidate": "MR-01",
+  "version": "1.0",
+  "frozen_at_utc": "2026-11-07T15:06:15.761228+00:00",
+  "parent_spec_commit": "3c458ab0e6d98ffb15147bca11c3683594a9da89",
+  "symbols": [
+    "ARM",
+    "MRVL",
+    "NBIS",
+    "SNDK",
+    "CRWV"
+  ],
+  "source": {
+    "path": "/home/man_shan_ji/xnlh-sealed2/alpha_os.db",
+    "sha256": "925751cc26f6607b57d5229a6cdb385a1d4719db930c0912f95a29e96a58c24c",
+    "stored_symbols": {
+      "ARM": "ARM",
+      "MRVL": "MRVL",
+      "NBIS": "NBIS",
+      "SNDK": "SNDK",
+      "CRWV": "CRWV"
+    },
+    "attribution": "user-provided sealed snapshot; per-row venue not independently proven",
+    "start": "2026-06-09 00:00:00+00:00",
+    "end_exclusive": "2026-09-29 12:00:00+00:00",
+    "seal_exclusive": "2026-09-29 12:00:00+00:00",
+    "warmup_hours": 25
+  },
+  "signal": {
+    "window": 24,
+    "z_threshold": 2.0,
+    "er_max": 0.25,
+    "ddof": 0
+  },
+  "execution": {
+    "fixed_sl": 0.015,
+    "take_profit": 0.015,
+    "max_hold_hours": 3,
+    "trailing_sl": 0.0,
+    "be_threshold": 0.0,
+    "leverage": 1.0,
+    "slot_weight": 0.2,
+    "max_positions": 5,
+    "max_entries_per_symbol_utc_day": 1,
+    "first_eligible_event_only": true,
+    "exit_deadline": "min(entry+3h,cash_session_close); flatten at actual boundary open before that bars high/low",
+    "session": "US",
+    "daily_pnl": "fixed initial-notional slots, unlevered sum; no compounding or risk-gate simulation"
+  },
+  "costs": {
+    "primary_profile": "research_default",
+    "sensitivity_profile": "selection_hl",
+    "all_exits_taker": true,
+    "funding_scenarios": [
+      0.0,
+      0.0001
+    ],
+    "funding_schedule": "legacy research engine 00/08/16 UTC approximation, not actual hourly exchange funding"
+  },
+  "baseline": {
+    "signal": "build_breakout_opening_signal",
+    "signal_params_profile": "research_default",
+    "exit_params_profile": "research_default",
+    "universe": "same fixed five symbols",
+    "static_session_classification": "US for fixed basket, no volume fingerprint",
+    "gate": "ungated signal/exit reference, no live breadth or rotating universe or breaker",
+    "execution": "same first eligible daily event and known-clock deadline adapter; parameters preserved",
+    "comparison_budget": "normalize original 2x reference to 1x notional before correlation or 50/50 paper combination"
+  },
+  "evaluation": {
+    "period_boundaries": [
+      "2026-06-09",
+      "2026-08-01",
+      "2026-09-01",
+      "2026-09-29 12:00:00+00:00"
+    ],
+    "bootstrap": {
+      "block_sessions": 5,
+      "draws": 10000,
+      "seed": 20261107,
+      "confidence": 0.95
+    },
+    "minimum_historical_trades": 60,
+    "minimum_historical_entry_sessions": 30,
+    "exploration_pass": "primary cost with funding stress >0; lower block-bootstrap mean CI >0; >=2 of 3 periods positive; removing best symbol remains >0; sample minima met",
+    "real_forward": "starts only after implementation freeze; >=60 calendar days and >=60 signals",
+    "failure_action": "stop MR-01, no automatic parameter or asset search"
+  },
+  "source_code_sha256": {
+    "quant/backtest/engine.py": "fbcdfbe106651eac01edc2b2ffaf87071c31fe823d336bd36c89d03bcba29426",
+    "quant/backtest/pipeline/operators/signal.py": "bd95b30fc160a9fd984ecaec305170fec32f0b262300653be9e3e89a12928b89",
+    "quant/trading/signal_builder.py": "0310b780fa620d95b69a3c912f898833247bd05fa1a9287f358242f1fd5ba8f2",
+    "quant/backtest/strategy_profiles_generated.py": "22aba23d58c789e7536a65b0a3d7d70dc15846322de7a03173bc9a7c4d2d08bc",
+    "quant/config/market_calendar.py": "6ac6053d683b20a8387534323ce57fcfe071feba875da57bd4289e9ace252275",
+    "contracts/strategy-profiles.rules.json": "2723b32349bccc2882bfb13e5bafb447ebb51eaecdb7e3e6daceef4f94fca9ab",
+    "contracts/market-calendar.rules.json": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",
+    "contracts/market-calendar.sessions.json": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3"
+  }
+}
