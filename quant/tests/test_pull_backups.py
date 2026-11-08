@@ -67,12 +67,6 @@ class FakeServer:
                 f.write(b'x')
 
 
-def ledger_with(path, **values):
-    make_ledger(path)
-    with sqlite3.connect(path) as db:
-        db.executemany('INSERT OR REPLACE INTO shadow_state VALUES (?, ?)', list(values.items()))
-
-
 class Reporting:
     def __init__(self, returncode=0, down=False):
         self.calls, self.returncode, self.down = [], returncode, down
