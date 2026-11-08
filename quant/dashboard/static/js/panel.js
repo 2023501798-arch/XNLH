@@ -72,7 +72,6 @@ function renderData(state) {
   const day = d.candles_1m_day ? d.candles_1m_day.slice(0, 4) + '-' + d.candles_1m_day.slice(4, 6) + '-' + d.candles_1m_day.slice(6) : '没有';
   const late = (s, limit) => (s == null || s > limit ? 'neg' : '');
   el('data-rows').innerHTML = kv('1m K 线最新一天', day) + kv('xyz 采集器', ago(d.collector_age_s), late(d.collector_age_s, 600))
-    + kv('服务器备份', ago(d.server_backup_age_s), late(d.server_backup_age_s, 129600))
     + kv('拉回本机', ago(d.local_pull_age_s), late(d.local_pull_age_s, 129600));
 }
 

@@ -26,7 +26,7 @@ from quant.core.alert import TelegramAlert  # noqa: E402
 from quant.dashboard import status  # noqa: E402
 
 REPEAT_S = 6 * 3600
-LIMITS = {'recorder': 600, 'collector': 600, 'backup': 36 * 3600, 'pull': 36 * 3600}
+LIMITS = {'recorder': 600, 'collector': 600, 'pull': 36 * 3600}
 DISK_LIMIT = 0.85
 NAMES = {'xnlh-onchain-recorder': '链上录制器', 'xnlh-market-collector': 'xyz 采集器', 'xnlh-dashboard': '面板'}
 PARTS = {'account': '账户', 'recorder': '录制器', 'outcomes': '结果市场', 'data': '数据', 'services': '服务'}
@@ -49,8 +49,6 @@ def problems(o, disk_used, today):
         day = d.get('candles_1m_day')
         if not day or (datetime.strptime(today, '%Y%m%d') - datetime.strptime(day, '%Y%m%d')).days > 2:
             out.append(f'1m K 线最新一天是 {day or "没有"}，每天的抓取可能没跑')
-        if d.get('server_backup_age_s') is None or d['server_backup_age_s'] > LIMITS['backup']:
-            out.append('服务器备份超过 36 小时没更新')
         if d.get('local_pull_age_s') is None or d['local_pull_age_s'] > LIMITS['pull']:
             out.append('超过 36 小时没拉回本机')
     if a.get('ok') and a.get('configured'):

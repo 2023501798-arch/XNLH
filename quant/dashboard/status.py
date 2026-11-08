@@ -157,9 +157,8 @@ def data(data_dir, now):
     hour = now.strftime('%Y%m%d_%H')
     prev = (now - timedelta(hours=1)).strftime('%Y%m%d_%H')
     collector = next((p for h in (hour, prev) for p in (d / 'trades').glob(f'*/{h}.jsonl.gz')), None)
-    backup = _newest_file(d / 'backup', 'trading_log_daily_*.db.gz')
     return {'candles_1m_day': candles.name[:8] if candles else None, 'collector_age_s': _age(collector, now),
-            'server_backup_age_s': _age(backup, now), 'local_pull_age_s': _age(d / 'last_local_pull', now)}
+            'local_pull_age_s': _age(d / 'last_local_pull', now)}
 
 
 def services(run=subprocess.run):

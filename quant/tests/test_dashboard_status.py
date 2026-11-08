@@ -34,8 +34,6 @@ def data_dir(tmp_path):
     (tmp_path / 'candles_1m' / 'BTC').mkdir(parents=True)
     (tmp_path / 'candles_1m' / 'BTC' / '20261107.csv.gz').write_bytes(b'x')
     gz(tmp_path / 'trades' / 'NVDA' / f'{HOUR}.jsonl.gz', [{'ts': 1}])
-    (tmp_path / 'backup').mkdir()
-    (tmp_path / 'backup' / 'trading_log_daily_Sun.db.gz').write_bytes(b'x')
     (tmp_path / 'last_local_pull').write_text('')
     return tmp_path
 

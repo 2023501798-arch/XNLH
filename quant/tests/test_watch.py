@@ -9,7 +9,7 @@ def healthy():
         'account': {'ok': True, 'configured': True, 'equity': 752.69, 'perp_positions': 0, 'outcome_positions': 0, 'open_orders': 0},
         'recorder': {'ok': True, 'outcomes_live': 111, 'last_write_age_s': 12, 'today_files': 900, 'today_mb': 19.5},
         'outcomes': {'ok': True, 'count': 111, 'rows': []},
-        'data': {'ok': True, 'candles_1m_day': '20261107', 'collector_age_s': 5, 'server_backup_age_s': 3600, 'local_pull_age_s': 7200},
+        'data': {'ok': True, 'candles_1m_day': '20261107', 'collector_age_s': 5, 'local_pull_age_s': 7200},
         'services': {'ok': True, 'units': {'xnlh-dashboard': 'active', 'xnlh-market-collector': 'active', 'xnlh-onchain-recorder': 'active'}},
     }
 
