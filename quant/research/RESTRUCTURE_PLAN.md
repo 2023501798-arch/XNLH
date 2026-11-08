@@ -45,6 +45,23 @@ quant/
 | 6 | 证据材料移出主干，打标签保存 | 否 |
 | 7 | 运维：体检和心跳改成看录制器、备份、面板；面板换卡片；服务器上同步部署 | **是，单独确认** |
 
+## 进度（2026-11-08）
+
+- 已完成：阶段 0（标签）、6（证据材料移出，1,973 → 361 个文件）、1（服务器定时任务）、4 的台账部分（三份台账只留当前内容，旧的在 `quant/docs/history/`）。
+- 剩下的只由 Claude 做，不交给其他模型。
+
+## 剩余阶段的细则（盘点后修订）
+
+盘点发现 `quant/trading` 和 Rust `signal-builder` 里，突破代码和共用代码混在一起：交易时段判断 `classify_session` / `SessionType` 被采集器、1m 同步、面板、交易所客户端、引擎的收盘强平和日历共用。所以顺序改为先抽离、再归档：
+
+1. **2a 抽离共用（Python）**：`classify_session` 及其时段表、`alert`、`db` 里共用的部分搬到 `quant/core/`；所有引用改过去；跑全部测试。服务器上的采集器和 1m 同步要同时发布新版本，否则下次单独发布会缺模块，发布时一起做。
+2. **2b 抽离共用（Rust）**：`classify_session`、`SessionType`、`dedup_bars_keep_last` 从 `signal-builder` 搬进 `quant-core`；引擎和 `xnlh-ops` 改引用；`cargo test` 全过。
+3. **2c 归档突破（Python）**：`quant/universe/`、`quant/trading/` 剩下的部分、`quant/backtest/` 的预设和管道算子、`quant/hl/rotation_driver.py`、`signal_auditor.py`、`check_breadth.py`、`run_modular_backtest.py`、`backtest_hl_baseline.py`、`compare_trades.py`，以及只测这些的测试。
+4. **2d 归档突破（Rust）**：`signal-builder` 的突破部分、`backtest-cli`、`portfolio-engine` 的滚动回测、`xnlh-ops signals`；引擎的 `BreakoutFactor` 换成空策略（永远不出信号），`gate.rs` 的门控和 `pool.rs` 换池改为不再强制；引擎测试里用到突破的改成用测试专用的假策略。
+5. **3 门禁**：和 2c、2d 同一个提交。去掉 PARAM_AUDIT、BLIND、RUST_PARITY、INTEGRATION 里只对突破有意义的部分；保留语法、契约、DATA、OPS_PARITY 里和执行有关的部分、Python 与 Rust 测试、文档检查；门禁总数和名单写进 `code_check.py` 头部。
+6. **5 目录**：研究按日期进 `quant/research/studies/2026-11-08/`（这些脚本依赖已归档模块，写明“在标签 pre-restructure-20261108 下复现”）；`quant/scripts` 拆成 `data/` 和 `ops/`，systemd 单元里的模块路径同步改，和阶段 7 一起发布；13 份 README 合并成每个顶层目录一份。
+7. **7 运维与面板（生产，单独确认）**：心跳和体检改成看录制器、备份、面板；面板去掉信号、选股池、入场倒计时卡片，换成录制器和账户状态；采集器、1m 同步、面板一起按新路径发布。
+
 ## 不在这次做的
 
 - 不改服务器上的目录结构和服务名。
