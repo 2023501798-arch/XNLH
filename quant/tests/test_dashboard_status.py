@@ -44,7 +44,7 @@ def fake_fetch(body):
     if body['type'] == 'clearinghouseState':
         return {'marginSummary': {'accountValue': '700.5'}, 'withdrawable': '650',
                 'assetPositions': [{'position': {'coin': 'BTC', 'szi': '0'}}]}
-    return {'balances': [{'coin': 'USDC', 'total': '52.2'}, {'coin': '+278250', 'total': '20'}]}
+    return {'balances': [{'coin': 'USDC', 'total': '52.2', 'hold': '2.2'}, {'coin': '+278250', 'total': '20'}]}
 
 
 def fake_run(cmd, **kw):
@@ -56,6 +56,7 @@ def test_every_part_reads_from_the_data_folder(data_dir):
     a = o['account']
     assert a['ok'] and a['equity'] == pytest.approx(752.7) and a['outcome_positions'] == 1 and a['perp_positions'] == 0
     assert a['stop_room'] == pytest.approx(752.7 - 750.0)
+    assert a['withdrawable'] == pytest.approx(650 + 50.0), 'spot USDC not held by orders counts as withdrawable'
     assert o['recorder']['ok'] and o['recorder']['outcomes_live'] == 3 and o['recorder']['today_files'] == 3
     rows = {r['outcome']: r for r in o['outcomes']['rows']}
     assert set(rows) == {27825, 22102}, 'sports outcomes are not price outcomes'

@@ -38,12 +38,14 @@ def account(address, start_equity, fetch=_info):
     perp = fetch({'type': 'clearinghouseState', 'user': address})
     spot = fetch({'type': 'spotClearinghouseState', 'user': address})
     perp_value = float(perp['marginSummary']['accountValue'])
-    usdc = sum(float(b['total']) for b in spot.get('balances', []) if b.get('coin') == 'USDC')
+    usdc_rows = [b for b in spot.get('balances', []) if b.get('coin') == 'USDC']
+    usdc = sum(float(b['total']) for b in usdc_rows)
+    usdc_free = sum(float(b['total']) - float(b.get('hold') or 0) for b in usdc_rows)
     outcomes = [b for b in spot.get('balances', []) if str(b.get('coin', '')).startswith('+') and float(b.get('total', 0))]
     positions = [p['position'] for p in perp.get('assetPositions', []) if float(p['position'].get('szi', 0))]
     equity = perp_value + usdc
     out = {'configured': True, 'equity': equity, 'perp_value': perp_value, 'spot_usdc': usdc,
-           'withdrawable': float(perp.get('withdrawable', 0)), 'perp_positions': len(positions), 'outcome_positions': len(outcomes)}
+           'withdrawable': float(perp.get('withdrawable', 0)) + usdc_free, 'perp_positions': len(positions), 'outcome_positions': len(outcomes)}
     if start_equity:
         out['stop_room'] = equity - (start_equity - 200.0)
     return out
