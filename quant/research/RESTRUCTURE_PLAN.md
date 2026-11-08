@@ -45,6 +45,16 @@ quant/
 | 6 | 证据材料移出主干，打标签保存 | 否 |
 | 7 | 运维：体检和心跳改成看录制器、备份、面板；面板换卡片；服务器上同步部署 | **是，单独确认** |
 
+## 修订 v2（2026-11-08，user：整套系统只为预测市场和链上服务，待 user 确认）
+
+主干里每个文件都要能回答“它和预测市场、链上有什么关系”，答不上的归档。由此改动：
+
+- **交易引擎 `xnlh-real` 整体归档**，不再留空策略位。它的大部分代码是突破的持仓生命周期（止损、保本、跟踪、超时、收盘强平），预测市场要的是同时维护一组限价单、管库存、到期结算，另写专门的执行器更干净。
+- **拆出来留下的零件**：`hl-client`（签名、下单、WebSocket、资产编号）；`quant-core` 加上交易时段、记账、熔断思路；`telegram`；`xnlh-ops` 只留账户体检、成交、日报和发布用的命令。
+- **一并归档**：`signal-builder`、`sltp-engine`、`portfolio-engine`、`backtest-cli`、`quant-pyo3`；Python 的 `quant/universe`、`quant/trading` 的突破部分、`quant/backtest`、`quant/core/rust_accel.py`；趋势跟踪和 H1、H2 这些传统量化候选（研究记录保留在 `studies/` 和登记表里）。
+- **目标结构**：`docs/`（规则、决策、状态、任务、蓝图、远景）；`quant-rs/`（客户端、核心、告警、运维工具，以后加预测市场执行器）；`quant/data/`、`quant/research/`（含 `studies/`）、`quant/dashboard/`、`quant/ops/`、`quant/tests/`。
+- **生产**：停用并移除 `xnlh-real` 的服务和二进制、改面板，到那一步单独确认。账户资金不动。
+
 ## 进度（2026-11-08）
 
 - 已完成：阶段 0（标签）、6（证据材料移出，1,973 → 361 个文件）、1（服务器定时任务）、4 的台账部分（三份台账只留当前内容，旧的在 `quant/docs/history/`）。
