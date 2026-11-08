@@ -161,4 +161,4 @@ omp 早前依据是生产 `trades.fee_total` — **该值由引擎按常量算�
 | 候选 | 预登记变化 | 状态与边界 | 证据 |
 |---|---|---|---|
 | MR-01 v1 | 固定五标的24h ER/Z均值回归 | 已停止，原四成本情景均未达预设条件；不改旧结果 | [报告](../../archive/research/mr01-20261107/REPORT.md) |
-| MR-02 v1 | 原信号/出场不变；14天轮换过去7天成交额Top5；历史xyz实付手续费0.864bps/边作主档，固定五只作预定对照 | spec_frozen_before_prices；一个新选择政策候选、两池两费两资金费预定情景；只用封存前历史 | [事前规格](../../archive/research/mr02-rotation-20261108/SPEC.json) |
+| MR-02 v1 | 原信号/出场不变；14天轮换过去7天成交额Top5；历史xyz实付手续费0.864bps/边作主档，固定五只作预定对照 | stopped_after_preregistered_run；112笔/56会话，滚动主档−2.25%（未含实际资金费），压力资金费−2.29%；未达原定收益/分段/去最佳条件；两池两费两资金费预定情景全保留 | [事前规格](../../archive/research/mr02-rotation-20261108/SPEC.json) |

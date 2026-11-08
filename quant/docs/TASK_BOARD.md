@@ -5,7 +5,7 @@
 
 ## 当前工作
 
-- T-RES-20261108-MR02-ROTATION · codex · spec_frozen_pending_implementation：用户要求历史换池及贴近HL股票成本；信号/出场不变，14天成交额Top5、过去30天准入；0.864bps/边主档、5bps压力；固定篮子对照；封存前只读研究，不碰生产。分支 codex/T-RES-20261108-mr02-rotation；[规格](../../archive/research/mr02-rotation-20261108/PREPARATION.md)。
+- T-RES-20261108-MR02-ROTATION · codex · research_completed_stopped_not_merged：历史换池和0.864bps/边费用已实测；112笔/56会话，扣费/滑点未含实际资金费−2.25%，资金费压力−2.29%；50定向通过，独立SQL重算8期并对账2252条。未达事前标准，停止候选，不合main/部署；完整门禁未跑。分支 codex/T-RES-20261108-mr02-rotation；[报告](../../archive/research/mr02-rotation-20261108/REPORT.md)。
 
 - T-UI-20261107-PANEL-NOTEBOOK · claude · branch_pending_user_merge：用户选定的手账版面板。保留全部元素 ID 和数据逻辑，换页面、样式和中文文案，字体改为自带。请求丢失时保留上次答复最多 90 秒并统一提示，服务器明确拒绝或回复损坏仍立刻显示未知。指标轮询 2 秒改 10 秒。加 3D 图钉、UTC 和北京双时钟、夜间模式、状态说明、今日时间轴；倒计时改为只算真正能入场的时刻；手机端细节改标签页。
 - T-FIX-20261107-CANDLES-COMPLETE · claude · deployed_merged_main_d999f643（DEC-20261107-08）：Codex 复审 R1。1m 不再以文件存在判定完成，不足 1440 根或文件损坏都会在 3 天窗口内重抓，只有更多才覆盖；本机按文件大小同步；打包失败也清服务器临时文件。真实数据 11-04 有 14 只开头缺 2 至 51 分钟，交易所已不提供，补不回。

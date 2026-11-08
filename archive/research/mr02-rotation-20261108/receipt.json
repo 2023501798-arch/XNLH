@@ -1,0 +1,63 @@
+{
+  "source_commit": "5579d1a1219f07a390b65d6aa0a82e0caf04a18e",
+  "source_status_before": "",
+  "command": [
+    "unshare",
+    "--user",
+    "--map-root-user",
+    "--net",
+    "--",
+    "env",
+    "-i",
+    "PATH=/home/man_shan_ji/xnlh-venv/bin:/usr/bin:/bin",
+    "HOME=/home/man_shan_ji",
+    "PYTHON_DOTENV_DISABLED=1",
+    "PYTHONDONTWRITEBYTECODE=1",
+    "OPENBLAS_NUM_THREADS=1",
+    "OMP_NUM_THREADS=1",
+    "XNLH_DATA_DIR=/home/man_shan_ji/xnlh-sealed2",
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "archive/research/mr02-rotation-20261108/research.py",
+    "--out",
+    "scratch/mr02-first-20261108"
+  ],
+  "started_at_utc": "2026-11-08T03:46:57.051630+00:00",
+  "proc_returncode": 0,
+  "elapsed_monotonic_s": 36.36256093600002,
+  "ended_at_utc": "2026-11-08T03:47:33.414228+00:00",
+  "source_status_after": "",
+  "log_sha256": "f82b7da8ff76fae53e86de5556cbc5fb36e124d60a63c330c878cced0ccb373a",
+  "independent_verification": {
+    "sql_selection_periods": 8,
+    "cases": 8,
+    "trade_records_checked": 2252,
+    "pool_timing_and_identity": "passed",
+    "costs_and_daily_reconciliation": "passed"
+  },
+  "preregistration_commit": "760c22fa",
+  "targeted_tests": "50 passed in 7.52s; MR01 25 + MR02 25",
+  "static_check": "ruff F/E9 passed; git diff --check passed",
+  "artifacts": {
+    "SPEC.json": {
+      "bytes": 8758,
+      "sha256": "62f1c3481da6e923a41c62d6497f0534d010e4acce17906e8cefa6f519f7545f"
+    },
+    "results.json.gz": {
+      "bytes": 266489,
+      "sha256": "5a55a0e56d57e2dc52b0e7ba9d17e77b3824f05e295a6946e4f3158e34a92c04"
+    },
+    "run.log.gz": {
+      "bytes": 2035,
+      "sha256": "d9043338f0dcdf2ac5a6d8d183d7c2f8d625e704dacdfeaacb7c40f2740ef7bd"
+    },
+    "research.py": {
+      "bytes": 14856,
+      "sha256": "d56a06f16430c1f12445c6fab0c92903d6fefaf224ba579365b9ad42d9d5ba38"
+    },
+    "verify.py": {
+      "bytes": 5972,
+      "sha256": "b76002f539874f46bda52567d7ef65c8ad540f2755bedf92aebb352e511184e9"
+    }
+  },
+  "fixed_stress_control_matches_prior_mr01_summaries": "both models and both funding cases identical"
+}

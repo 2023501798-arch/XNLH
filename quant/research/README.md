@@ -45,4 +45,4 @@
 ## MR 均值回归研究索引
 
 - [MR-01 固定五标的结题](../../archive/research/mr01-20261107/REPORT.md)：候选停止，原结果保留。
-- [MR-02 轮换与成本校准](../../archive/research/mr02-rotation-20261108/PREPARATION.md)：codex，本轮事前规格，待实现和研究。
+- [MR-02 轮换与成本校准](../../archive/research/mr02-rotation-20261108/PREPARATION.md)：codex，历史换池与HL费用校准已完成，候选停止；[结果](../../archive/research/mr02-rotation-20261108/REPORT.md)。
