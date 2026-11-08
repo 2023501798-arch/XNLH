@@ -26,8 +26,7 @@
       "consumers": {
         "python_runtime": [
           "quant/dashboard/app.py",
-          "quant/scripts/market_collector.py",
-          "quant/scripts/sync_market_data.py"
+          "quant/scripts/market_collector.py"
         ],
         "tools": [
           "quant/scripts/check_market_calendar.py"
@@ -77,48 +76,6 @@
       },
       "tests": [
         "quant/tests/test_asset_identity_contract.py"
-      ],
-      "release_manifests": [
-        "quant/scripts/release_manifest.py"
-      ]
-    },
-    "strategy-profiles": {
-      "schema": 1,
-      "scope": "Separate production, research and selection declarations; no process verification or timing switch.",
-      "files": {
-        "rules": "contracts/strategy-profiles.rules.json",
-        "cases": "contracts/strategy-profiles.cases.json"
-      },
-      "generator": "quant/scripts/generate_strategy_profiles.py",
-      "write_option": "--write",
-      "verification_option": "--check",
-      "readers": {
-        "python": {
-          "source": "quant/backtest/presets.py",
-          "entry": "get_profile / existing preset exports"
-        },
-        "rust": {
-          "source": "quant-rs/bins/xnlh-real/src/config.rs",
-          "entry": "existing public constants and independent C-09 assertion"
-        }
-      },
-      "generated": [
-        "quant/backtest/strategy_profiles_generated.py",
-        "quant-rs/bins/xnlh-real/src/strategy_profiles_generated.rs"
-      ],
-      "consumers": {
-        "parameters": [
-          "quant/universe/rolling_engine.py",
-          "quant/trading/strategy_config.py"
-        ],
-        "readonly": [
-          "quant/dashboard/app.py",
-          "quant/dashboard/static/js/panel.js"
-        ]
-      },
-      "tests": [
-        "quant/tests/test_strategy_profiles_contract.py",
-        "quant-rs/bins/xnlh-real/src/config.rs"
       ],
       "release_manifests": [
         "quant/scripts/release_manifest.py"

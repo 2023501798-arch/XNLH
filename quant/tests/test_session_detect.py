@@ -179,7 +179,7 @@ def test_session_explicit_missing_directory_does_not_discover_legacy(session_sou
 
 def test_session_real_classify_consumer_respects_missing_selected_source(session_sources):
     sd, _, selected, legacy = session_sources
-    from trading.signal_builder import classify_session
+    from quant.core.sessions import classify_session
 
     old = _source_db(legacy)
     before = old.read_bytes()

@@ -1,40 +1,35 @@
-"""Frozen Python reference layout and real production import boundaries."""
+"""Every file a production entry imports ships in the release payload, and nothing else is needed."""
 import ast
-import json
 import os
-from pathlib import Path
 import runpy
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FROZEN = ("alpha_engine", "engine", "risk", "health")
-FORMER_ARCHIVE = (
-    "bar_watch", "daily_report", "drawdown_monitor", "event_log",
-    "exchange", "exit_rules", "monitor", "order_manager", "portfolio",
-    "portfolio_manager", "shadow_exchange", "snapshot",
+ENTRIES = (
+    "quant/dashboard/app.py",
+    "quant/scripts/market_collector.py",
+    "quant/scripts/onchain_recorder.py",
+    "quant/scripts/sync_candles_1m.py",
 )
-MODULES = FROZEN + FORMER_ARCHIVE
 
 CHILD = r"""
-import importlib, json, os, socket, sqlite3, sys
+import json, os, socket, sqlite3, sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 base = Path(sys.argv[1]).resolve()
 sandbox = Path(os.environ["XNLH_DATA_DIR"]).resolve()
-mode = sys.argv[2]
 sys.path[:0] = [str(base), str(base / "quant")]
 import dotenv
 dotenv.load_dotenv = lambda *a, **k: False
 dotenv.find_dotenv = lambda *a, **k: ""
 def blocked(*args, **kwargs):
-    raise AssertionError("Network forbidden in reference layout verification")
+    raise AssertionError("Network forbidden in release layout verification")
 socket.socket.connect = blocked
 socket.socket.connect_ex = blocked
 socket.getaddrinfo = blocked
-import requests
-requests.sessions.Session.request = blocked
 original_connect = sqlite3.connect
 def connect(path, *args, **kwargs):
     text = str(path)
@@ -43,77 +38,45 @@ def connect(path, *args, **kwargs):
         assert Path(path).resolve().is_relative_to(sandbox), str(path)
     return original_connect(path, *args, **kwargs)
 sqlite3.connect = connect
-import dashboard.app as dashboard
-import universe.run_daily
+import quant.dashboard.app as dashboard
 import quant.scripts.market_collector
-import trading
-assert [Path(p).resolve() for p in trading.__path__] == [base / "quant/trading"]
-assert dashboard.create_production_app().test_client().get("/api/fast_poll").status_code == 401
-names = ("trading", "config", "data", "hl", "universe", "backtest", "dashboard", "quant")
+import quant.scripts.onchain_recorder
+import quant.scripts.sync_candles_1m
+assert dashboard.create_production_app().test_client().get("/api/overview").status_code == 401
 for name, module in list(sys.modules.items()):
-    if any(name == n or name.startswith(n + ".") for n in names):
+    if name == "quant" or name.startswith(("quant.", "config", "hl", "core", "dashboard")):
         file = getattr(module, "__file__", None)
         if file:
             assert Path(file).resolve().is_relative_to(base), (name, file)
-assert not any(n.startswith("quant.reference.") for n in sys.modules)
-assert not any(n == "trading." + m for n in sys.modules for m in json.loads(sys.argv[3]))
-print(json.dumps({"runtime_imports": True, "unauth_http": 401, "reference_required": False}))
+print(json.dumps({"runtime_imports": True}))
 """
-
-
-def _run_child(base, tmp_path, mode):
-    data = tmp_path / "private-data"
-    data.mkdir()
-    env = {
-        "PATH": os.environ.get("PATH", ""),
-        "HOME": str(tmp_path),
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHON_DOTENV_DISABLED": "1",
-        "XNLH_DATA_DIR": str(data),
-        "DASHBOARD_USER": "layout-probe",
-        "DASHBOARD_PASS": "layout-probe",
-        "TZ": "UTC",
-    }
-    result = subprocess.run(
-        [sys.executable, "-B", "-c", CHILD, str(base), mode, json.dumps(MODULES)],
-        cwd=base, env=env, text=True, capture_output=True, timeout=45,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    return json.loads(result.stdout.splitlines()[-1])
 
 
 def _manifest():
     return runpy.run_path(str(ROOT / "quant/scripts/release_manifest.py"))["FILES"]
 
 
-def test_release_manifest_excludes_all_reference_modules():
-    manifest = _manifest()
-    paths = set(manifest)
-    assert all(not p.startswith(("quant/reference/", "archive/")) for p in paths)
-    assert not paths.intersection("quant/trading/" + m + ".py" for m in FROZEN)
-    assert {
-        "quant/trading/__init__.py", "quant/trading/db.py",
-        "quant/trading/state.py", "quant/trading/models.py",
-        "quant/trading/pool_bridge.py", "quant/trading/signal_builder.py",
-        "quant/dashboard/app.py", "quant/universe/run_daily.py",
-        "quant/scripts/market_collector.py",
-    } <= paths
+def test_release_manifest_lists_only_existing_files_and_the_entries():
+    paths = set(_manifest())
+    assert set(ENTRIES) <= paths
     assert all((ROOT / path).is_file() for path in paths)
 
 
 def test_actual_runtime_entries_import_from_release_payload_only(tmp_path):
     release = tmp_path / "release"
-    release.mkdir()
     for name in _manifest():
-        source = ROOT / name
         target = release / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-    assert not (release / "archive").exists()
-    assert not (release / "quant/reference").exists()
-    result = _run_child(release, tmp_path, "runtime")
-    assert result["runtime_imports"] is True
-    assert result["reference_required"] is False
+        shutil.copyfile(ROOT / name, target)
+    data = tmp_path / "private-data"
+    data.mkdir()
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1",
+           "PYTHON_DOTENV_DISABLED": "1", "XNLH_DATA_DIR": str(data), "DASHBOARD_USER": "layout-probe",
+           "DASHBOARD_PASS": "layout-probe", "TZ": "UTC"}
+    result = subprocess.run([sys.executable, "-B", "-c", CHILD, str(release)], cwd=release, env=env,
+                            text=True, capture_output=True, timeout=45)
+    assert result.returncode == 0, result.stdout + result.stderr
+
 
 def test_static_runtime_import_closure_stays_inside_release_manifest():
     """Follow local imports, including deferred function imports and parents."""
@@ -127,23 +90,17 @@ def test_static_runtime_import_closure_stays_inside_release_manifest():
         modules[name] = relative
         if name.startswith("quant."):
             modules[name[6:]] = relative
-    pending = [
-        "quant/dashboard/app.py", "quant/universe/run_daily.py",
-        "quant/scripts/market_collector.py",
-        # run_daily.step46 loads this exact file via spec_from_file_location.
-        "quant/scripts/check_breadth.py",
-    ]
+    pending = list(ENTRIES)
     visited = set()
     while pending:
         relative = pending.pop()
         if relative in visited:
             continue
         assert relative in manifest, "Runtime import missing from release: " + relative
-        assert not relative.startswith("quant/reference/"), relative
         visited.add(relative)
         package = relative[:-3].replace("/", ".")
         package = package[:-9] if package.endswith(".__init__") else package.rsplit(".", 1)[0]
-        for node in ast.walk(ast.parse((ROOT / relative).read_text())):
+        for node in ast.walk(ast.parse((ROOT / relative).read_text(encoding="utf-8"))):
             names = []
             if isinstance(node, ast.Import):
                 names = [item.name for item in node.names]
@@ -159,18 +116,8 @@ def test_static_runtime_import_closure_stays_inside_release_manifest():
                     dependency = modules.get(".".join(parts[:size]))
                     if dependency and dependency not in visited:
                         if dependency.endswith("/__init__.py") and dependency not in manifest:
-                            # The existing payload uses namespace packages here.
-                            # A marker cannot hide executable initialization.
-                            marker = ast.parse((ROOT / dependency).read_text())
-                            for statement in marker.body:
-                                assert (
-                                    isinstance(statement, ast.Expr)
-                                    and isinstance(statement.value, ast.Constant)
-                                    and isinstance(statement.value.value, str)
-                                ) or (
-                                    isinstance(statement, ast.Assign)
-                                    and isinstance(statement.value, ast.Constant)
-                                    and all(isinstance(t, ast.Name) and t.id == "__version__" for t in statement.targets)
-                                ), "Unpackaged initialization: " + dependency
+                            marker = ast.parse((ROOT / dependency).read_text(encoding="utf-8"))
+                            assert all(isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)
+                                       for s in marker.body), "Unpackaged initialization: " + dependency
                             continue
                         pending.append(dependency)
