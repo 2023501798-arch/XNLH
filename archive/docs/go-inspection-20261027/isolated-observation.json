@@ -1,8 +1,0 @@
-{
-  "kind": "tool_output_observation_not_independent_original_log",
-  "source": "this chat local exec result after the first full run",
-  "command": "/home/man_shan_ji/xnlh-venv/bin/python -m pytest quant/tests/test_custom_factor_acceptance.py::test_synthetic_result_persists_and_reruns_identically -q --tb=short",
-  "observed": "1 passed in 8.13s",
-  "cause_of_first_full_failure": "not established",
-  "test_and_strategy_changed_to_bypass_failure": false
-}

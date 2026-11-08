@@ -1,7 +1,0 @@
-{
-  "rules_sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",
-  "artifact_sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3",
-  "queries": 1460,
-  "all_session_queries_sha256": "81666949b278bc020716f02a27e7553fdbe5e88993a2213a4550ddc766d79143",
-  "byte_identity_preserved": true
-}

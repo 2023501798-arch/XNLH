@@ -1,1 +1,0 @@
-"/home/man_shan_ji/xnlh-venv/bin/python" -m pytest tests -n 8 --dist=loadfile -q --tb=no

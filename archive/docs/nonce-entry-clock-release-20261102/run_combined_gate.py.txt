@@ -1,7 +1,0 @@
-import subprocess, os, sys
-from pathlib import Path
-r=Path(__file__).resolve().parents[1]
-os.chdir(r)
-env=os.environ.copy()
-env.update({"PYTHONDONTWRITEBYTECODE":"1", "PYTHON_DOTENV_DISABLED":"1", "XNLH_DATA_DIR":str(r/"scratch/combined-input"), "BASELINE_DATA_DIR":str(r/"scratch/combined-input/baseline"), "CARGO_TARGET_DIR":"/home/man_shan_ji/.cargo_target_cache/xnlh-entry-clock-20261102"})
-sys.exit(subprocess.run([sys.executable,"quant/scripts/code_check.py","--full","--report-dir",str(r/"scratch/combined-full-gate")],env=env).returncode)

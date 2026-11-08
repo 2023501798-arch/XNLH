@@ -1,4 +1,0 @@
-{
-  "label": "socks10808",
-  "proxycommand": "nc -X 5 -x 127.0.0.1:10808 %h %p"
-}

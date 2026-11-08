@@ -1872,7 +1872,7 @@ async fn test_manual_close_koru_wire_replays_once_without_touching_account_equit
     }
     let conn = db::open_db(&path).unwrap();
     let mut pending: PendingExternalClose = serde_json::from_str(include_str!(
-        "../../../../archive/docs/manual-close-20261102/pending-anchor.json"
+        "../../../fixtures/manual-close-20261102/pending-anchor.json"
     ))
     .unwrap();
     pending.last_query = None;
@@ -1882,11 +1882,11 @@ async fn test_manual_close_koru_wire_replays_once_without_touching_account_equit
     }
     save_pending_external(&conn, &pending).unwrap();
     let fills: Vec<hl_client::HlFill> = serde_json::from_str(include_str!(
-        "../../../../archive/docs/manual-close-20261102/fills.normalized.json"
+        "../../../fixtures/manual-close-20261102/fills.normalized.json"
     ))
     .unwrap();
     let raw: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../archive/docs/manual-close-20261102/stop-status.raw.json"
+        "../../../fixtures/manual-close-20261102/stop-status.raw.json"
     ))
     .unwrap();
     let initial = source.as_ref().map(|_| {

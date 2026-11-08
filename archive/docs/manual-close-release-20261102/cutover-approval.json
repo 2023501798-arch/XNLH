@@ -1,7 +1,0 @@
-{
-  "actor": "user",
-  "message_exact": "执行本批 real 部署",
-  "message_received": "执行本批 real 部署”。",
-  "recorded_at_utc": "2026-11-02 11:33:47",
-  "scope": "real only 6cfdbae3->0f095a4a; backup/download/restart/verification/temp cleanup; no automatic rollback"
-}

@@ -1,7 +1,0 @@
-ok  	xnlh/ops/cmd/xnlh-ctl	0.959s
-ok  	xnlh/ops/pkg/config	0.038s
-ok  	xnlh/ops/pkg/db	0.310s
-ok  	xnlh/ops/pkg/hyperliquid	0.046s
-ok  	xnlh/ops/pkg/ops	6.668s
-ok  	xnlh/ops/pkg/output	0.004s
-ok  	xnlh/ops/pkg/serve	2.729s

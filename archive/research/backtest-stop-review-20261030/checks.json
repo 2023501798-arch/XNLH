@@ -1,6 +1,0 @@
-{
-  "independent_sql_python_counts_match": true,
-  "ledger_unchanged": true,
-  "tie_order_controls_passed": 4,
-  "analysis_scope": "fixed pre-blind historical stored trades; no live connection or parameter selection"
-}

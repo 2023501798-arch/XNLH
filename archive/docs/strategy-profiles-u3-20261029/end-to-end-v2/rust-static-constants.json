@@ -1,7 +1,0 @@
-{
-  "constants": {
-    "ORPHAN_CONFIRM_ROUNDS": 2
-  },
-  "expected_hash": "bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85",
-  "executed_rust": false
-}

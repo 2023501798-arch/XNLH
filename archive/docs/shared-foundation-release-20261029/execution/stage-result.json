@@ -1,6 +1,0 @@
-{
-  "staged": 17,
-  "backup": "/opt/xnlh/backup/shared-foundation-fbe4a2c-20261029",
-  "help_returncode": 0,
-  "help_output": "2026-10-29 08:41:57 ============================================================\n2026-10-29 08:41:57   XNLH Real Trading Engine (Rust Production Binary)\n2026-10-29 08:41:57 ============================================================\n2026-10-29 08:41:57 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\n2026-10-29 08:41:57 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\nXNLH \u2014 \u5b98\u65b9\u5b9e\u76d8\u6267\u884c\u5f15\u64ce (100% Rust)\n\nUsage: .xnlh-real.stage-shared-foundation-fbe4a2c [OPTIONS]\n\nOptions:\n      --once     \u8fd0\u884c\u5355\u5468\u671f\u540e\u9000\u51fa (\u7528\u4e8e CI \u9a8c\u8bc1\u4e0e\u8c03\u8bd5)\n      --dry-run  \u6a21\u62df\u6267\u884c (\u4e0d\u5411 Hyperliquid \u53d1\u9001\u771f\u5b9e\u4e70\u5356\u62a5\u5355)\n  -h, --help     Print help\n"
-}

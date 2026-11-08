@@ -1,1 +1,0 @@
-"/home/man_shan_ji/xnlh-venv/bin/python" quant/scripts/rust_contract_audit.py

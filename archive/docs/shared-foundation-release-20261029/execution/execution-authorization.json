@@ -1,8 +1,0 @@
-{
-  "user_text": "执行本批共享底座部署",
-  "backup_user_text": "允许本批前后取副本核查并清理",
-  "date": "2026-10-29",
-  "exact_approval_time_available": false,
-  "business_source_fingerprints_unchanged": true,
-  "no_automatic_rollback": true
-}

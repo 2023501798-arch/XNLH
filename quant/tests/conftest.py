@@ -19,10 +19,7 @@ for _name in ('HL_AGENT_PRIVATE_KEY', 'HL_MASTER_ADDRESS', 'HL_ACCOUNT_ADDRESS',
 
 QUANT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _ROOT_DIR = os.path.dirname(QUANT_DIR)
-# T-OPS-18 (2026-10-06): 归档的退役代码 (archive/legacy/) 也需要可导入 —
-# test_run_real_hl.py 等仍对归档副本做回归/契约断言, 不能因搬走而失去覆盖。
-_LEGACY_DIR = os.path.join(_ROOT_DIR, 'archive', 'legacy')
-for _directory in (_ROOT_DIR, QUANT_DIR, _LEGACY_DIR):
+for _directory in (_ROOT_DIR, QUANT_DIR):
     if _directory not in sys.path:
         sys.path.insert(0, _directory)
 

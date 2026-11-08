@@ -59,12 +59,3 @@ def test_report_fields_meaningful(pool_db):
     assert set(rep2['added']) == {'ZZZ'}
     assert set(rep2['kept']) == {'YYY'}
     assert set(rep2['removed']) == {'XXX'}
-
-
-def test_run_real_wires_pool_loader():
-    # T-OPS-18 (2026-10-06): run_real.py 已归档至 archive/legacy/ — 读归档副本。
-    # 本用例是源码契约断言 (历史实现里 load_pool_overrides 的接线), 保留以防
-    # 归档副本被误改导致历史契约失真。
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    src = open(os.path.join(root, 'archive', 'legacy', 'run_real.py'), encoding='utf-8').read()
-    assert 'load_pool_overrides' in src,         'run_real 未接线桥接池装载 — 换池将静默不生效 (验收打回#1)'

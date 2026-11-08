@@ -1,8 +1,0 @@
-{
-  "new": "restored_original_app_and_helper_absence",
-  "mixed": "restored_original_app_and_helper_absence",
-  "old": "restored_original_app_and_helper_absence",
-  "unexpected_app": "rejected_before_target_writes",
-  "unexpected_helper": "rejected_before_target_writes",
-  "bad_backup": "rejected_before_target_writes"
-}

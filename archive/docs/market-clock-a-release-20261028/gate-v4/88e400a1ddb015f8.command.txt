@@ -1,1 +1,0 @@
-"/home/man_shan_ji/xnlh-venv/bin/python" -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14 --capital 500

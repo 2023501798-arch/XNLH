@@ -1,5 +1,0 @@
-{
-  "legitimate_restart": "original_before_digest_reproduced",
-  "changed_arguments": "rejected",
-  "unexpected_pid_format": "rejected"
-}

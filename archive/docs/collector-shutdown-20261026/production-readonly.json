@@ -1,7 +1,0 @@
-{
-  "observed_utc": "2026-10-26 10:45:14",
-  "metadata": "Mon Oct 26 10:45:14 AM UTC 2026\naff6e6b37e31e276e3be37dcb8571f3460fa1c3721a38c55fce6eb718b4c8edc  /opt/xnlh/quant/scripts/market_collector.py\n30313\nTimeoutStopUSec=1min 30s\nMainPID=2900249\nExecStart={ path=/opt/xnlh/.venv/bin/python ; argv[]=/opt/xnlh/.venv/bin/python -m quant.scripts.market_collector --levels 20 --interval 5 --data-dir /opt/xnlh/data/market_data --ttl-days 14 ; ignore_errors=no ; start_time=[Mon 2026-10-26 10:04:36 UTC] ; stop_time=[n/a] ; pid=2900249 ; code=(null) ; status=0/0 }\nActiveState=active\nFragmentPath=/etc/systemd/system/xnlh-market-collector.service\n",
-  "source_sha256": "aff6e6b37e31e276e3be37dcb8571f3460fa1c3721a38c55fce6eb718b4c8edc",
-  "source_equals_baseline": true,
-  "scope": "ssh read only: collector source and systemctl show; no DB, no dotenv, no remote file writes"
-}

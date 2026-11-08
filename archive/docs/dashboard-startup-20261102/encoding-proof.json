@@ -1,7 +1,0 @@
-{
-  "command": "ffmpeg -i wallpaper.mp4 -an -vf scale=1920:-2,fps=30 -c:v libx264 -preset fast -crf 23 -movflags +faststart wallpaper-1080p30.mp4",
-  "source_sha256": "fa5abceaeed73a4c12736ae3a4916ea7fc96dce46ac1dd41d0867a8994da8133",
-  "candidate_sha256": "f58219c4f3adb805d04671b3cb64dfcaadc72d5e428046a77b096fab1e66251f",
-  "candidate_bytes": 1555260,
-  "scope": "local encoding comparison only; not a release artifact"
-}

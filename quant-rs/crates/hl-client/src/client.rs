@@ -6041,15 +6041,15 @@ mod tests {
     #[tokio::test]
     async fn test_manual_close_koru_public_wire_real_http_parsing() {
         let status: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../archive/docs/manual-close-20261102/stop-status.raw.json"
+            "../../../fixtures/manual-close-20261102/stop-status.raw.json"
         ))
         .unwrap();
         let fills: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../archive/docs/manual-close-20261102/fills.raw.json"
+            "../../../fixtures/manual-close-20261102/fills.raw.json"
         ))
         .unwrap();
         let mut expected_fills: Vec<HlFill> = serde_json::from_str(include_str!(
-            "../../../../archive/docs/manual-close-20261102/fills.normalized.json"
+            "../../../fixtures/manual-close-20261102/fills.normalized.json"
         ))
         .unwrap();
         let requests = Arc::new(std::sync::Mutex::new(Vec::new()));

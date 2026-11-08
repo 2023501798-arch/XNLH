@@ -1,6 +1,0 @@
-{
-  "returncode": 0,
-  "elapsed_s": 5.174982257000011,
-  "stdout": "{\"phase\": \"staged\", \"utc\": \"2026-10-26 12:12:24\", \"backup\": \"/opt/xnlh/backup/collector-stop-6860c98-20261026\", \"stage\": \"/opt/xnlh/quant/scripts/market_collector.py.stage-6860c98\", \"new_sha256\": \"5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068\"}\n",
-  "stderr": ""
-}

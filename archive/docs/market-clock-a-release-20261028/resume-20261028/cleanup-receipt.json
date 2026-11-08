@@ -1,8 +1,0 @@
-{
-  "phase": "cleanup",
-  "started_utc": "2026-10-28T11:45:51.485217+00:00",
-  "source_commit": "9513ef0474e20558fa184e92b8cc6f00469abcc1",
-  "authorization": "user: 执行本批面板与采集器部署; 部署",
-  "returncode": 0,
-  "finished_utc": "2026-10-28T11:46:05.116252+00:00"
-}

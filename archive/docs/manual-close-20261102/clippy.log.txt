@@ -1,5 +1,0 @@
-    Checking signal-builder v1.0.0 (/mnt/d/XNLH-wt/codex-T-FIX-20261102-entry-clock/quant-rs/crates/signal-builder)
-    Checking hyperliquid_rust_sdk v0.6.0 (/mnt/d/XNLH-wt/codex-T-FIX-20261102-entry-clock/quant-rs/vendor/hyperliquid_rust_sdk)
-    Checking hl-client v1.0.0 (/mnt/d/XNLH-wt/codex-T-FIX-20261102-entry-clock/quant-rs/crates/hl-client)
-    Checking xnlh-real v1.0.0 (/mnt/d/XNLH-wt/codex-T-FIX-20261102-entry-clock/quant-rs/bins/xnlh-real)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.66s

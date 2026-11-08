@@ -1,9 +1,0 @@
-{
-  "timeout_seconds": 90,
-  "local_error": "subprocess.TimeoutExpired",
-  "remote_returncode": null,
-  "source_replaced_before_interruption": false,
-  "evidence": "interruption.json",
-  "resumed_forward": true,
-  "rollback_executed": false
-}

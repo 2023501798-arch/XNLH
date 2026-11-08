@@ -1,7 +1,0 @@
-{
-  "actor": "user",
-  "merge_deploy": "合入 部署",
-  "database_backup": "允许本批前后取副本核查并清理",
-  "recorded_at_utc": "2026-11-02 11:11:38",
-  "scope": "manual-close real only; baseline backup/download/cleanup permitted; exact cutover awaits baseline report"
-}

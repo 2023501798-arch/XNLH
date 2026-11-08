@@ -1,4 +1,0 @@
-   Compiling hl-client v1.0.0 (/mnt/d/XNLH-wt/codex-T-FIX-20261102-entry-clock/quant-rs/crates/hl-client)
-   Compiling xnlh-ops v1.0.0 (/mnt/d/XNLH-wt/codex-T-FIX-20261102-entry-clock/quant-rs/bins/xnlh-ops)
-   Compiling xnlh-real v1.0.0 (/mnt/d/XNLH-wt/codex-T-FIX-20261102-entry-clock/quant-rs/bins/xnlh-real)
-    Finished `release` profile [optimized] target(s) in 59.30s

@@ -1,9 +1,0 @@
-{
-  "stage": "staged",
-  "utc": "2026-10-26 09:59:56",
-  "backup": "/opt/xnlh/backup/directory-c10077f-20261026",
-  "source": "c10077f08751ba5c4ea9d67eda10229064c9b591",
-  "payload": {
-    "quant/trading/__init__.py": "102dff08ba6bae16e3fbffcc4e510bbe4cdc772af960cecca70551aec82ad455"
-  }
-}
