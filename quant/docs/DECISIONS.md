@@ -2,6 +2,16 @@
 
 > 更新：2026-11-08，claude / qoder（收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
 
+<a id="decision-dec-20261108-06-data-root"></a>
+## [DEC-20261108-06] 数据目录收口：删除 quant/data，只认根 data（qoder）
+
+- **背景**：本地数据分成 `data/` 和 `quant/data/` 两处。根 `data/` 是真数据；`quant/data/` 只有指向根库的软链接、`hl_meta.json` 和 SQLite 在软链接旁生成的 `-shm`/`-wal`。`symbols.py` 读 `quant/data/hl_meta.json`，`client.py` 写 `data/hl_meta.json`，形成分叉。
+- **批准人与时刻**：user “D:\XNLH\quant\data 这个不要了”，2026-11-08 约 19:5x UTC。
+- **改动**：`hl_meta.json` 移到 `quant/hl/hl_meta.json` 作为发布种子；`quant/data` 的软链接、sidecar 和旧文件整体移到 `D:\XNLH-backup\legacy-quant-data-20261108\quant-data`，原数据目录不动。`paths.py` 只认 `XNLH_DATA_DIR` 或仓库根 `data/`；`session_detect.py` 去掉 `quant/data` 回退；`market_collector.py` 默认写根 `data/`；`symbols.py` 优先读 `data/hl_meta.json`，没有则读 `quant/hl/hl_meta.json`；`release_manifest.py` 改为发布 `quant/hl/hl_meta.json`。
+- **核对**：`SymbolResolver()` 从新种子加载成功，`has_symbol('BTC')` 为真；WSL 全量门禁 6/6（Python 258、Rust 117），记录 `scratch/code-check/20261108T120150939637-fyrx4dj2`。
+- **影响/待办**：本次只改本地仓库，未动服务器。下次发布前需先把 `quant/hl/hl_meta.json` 放到服务器（`release_files.sh` 不接受新文件），否则发布会在“文件不存在”处安全失败。
+- **回退**：把 `D:\XNLH-backup\legacy-quant-data-20261108\quant-data` 移回 `quant/data`，并回退本提交。
+
 <a id="decision-dec-20261108-05-ops-finish"></a>
 ## [DEC-20261108-05] 运维收尾：新巡检与 crontab 上线（qoder）
 

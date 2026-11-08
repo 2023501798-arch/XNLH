@@ -18,11 +18,14 @@ import logging
 from typing import Dict, Any, Optional, List
 from pathlib import Path
 
+from quant.config.paths import DATA_DIR
+
 logger = logging.getLogger(__name__)
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _QUANT_DIR = os.path.dirname(_HERE)
-_DEFAULT_META_PATH = os.path.join(_QUANT_DIR, 'data', 'hl_meta.json')
+_SEED_META_PATH = os.path.join(_HERE, 'hl_meta.json')
+_RUNTIME_META_PATH = os.path.join(str(DATA_DIR), 'hl_meta.json')
 
 # Static aliases have one author; metadata still owns dynamic precision.
 _IDENTITY_RULES_PATH = Path(__file__).resolve().parents[2] / 'contracts/asset-identity.rules.json'
@@ -113,7 +116,12 @@ class SymbolResolver:
     """Hyperliquid 标的与精度转换器"""
 
     def __init__(self, meta_path: Optional[str] = None):
-        self.meta_path = meta_path or _DEFAULT_META_PATH
+        if meta_path:
+            self.meta_path = meta_path
+        elif os.path.exists(_RUNTIME_META_PATH):
+            self.meta_path = _RUNTIME_META_PATH
+        else:
+            self.meta_path = _SEED_META_PATH
         self._meta_cache: Dict[str, Dict[str, Any]] = {}
         self._alias_map: Dict[str, str] = {}
         self.load_meta()

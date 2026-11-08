@@ -89,14 +89,14 @@ def get_default_data_dir() -> Path:
     env_dir = os.environ.get('XNLH_DATA_DIR')
     if env_dir:
         return Path(env_dir) / 'market_data'
-    return _QUANT_DIR / 'data' / 'market_data'
+    return _PROJECT_DIR / 'data' / 'market_data'
 
 
 def get_default_trades_dir() -> Path:
     env_dir = os.environ.get('XNLH_DATA_DIR')
     if env_dir:
         return Path(env_dir) / 'trades'
-    return _QUANT_DIR / 'data' / 'trades'
+    return _PROJECT_DIR / 'data' / 'trades'
 
 
 def is_in_session(market: str, dt_utc: datetime) -> bool:
@@ -791,7 +791,7 @@ def main():
     parser.add_argument('--engine', type=str, choices=['ws', 'rest'], default='ws',
                         help="采集引擎: ws (默认, 0 REST权重, 1Hz降采样去重) 或 rest (5s轮询, 480权重/分)")
     parser.add_argument('--data-dir', type=str, default=None,
-                        help="数据存储根目录 (默认 $XNLH_DATA_DIR/market_data 或 quant/data/market_data)")
+                        help="数据存储根目录 (默认 $XNLH_DATA_DIR/market_data 或仓库根 data/market_data)")
     parser.add_argument('--ttl-days', type=int, default=14,
                         help="保留天数上限, 超期自动删除 (默认 14 天)")
     parser.add_argument('--duration', type=int, default=0,
@@ -801,7 +801,7 @@ def main():
     parser.add_argument('--no-trades', dest='with_trades', action='store_false',
                         help="禁用成交流 trades 订阅")
     parser.add_argument('--trades-dir', type=str, default=None,
-                        help="成交流数据存储目录 (默认 $XNLH_DATA_DIR/trades 或 quant/data/trades)")
+                        help="成交流数据存储目录 (默认 $XNLH_DATA_DIR/trades 或仓库根 data/trades)")
     parser.add_argument('--dry-run', action='store_true',
                         help="空跑模式: 只抓取打印, 不写入磁盘")
     args = parser.parse_args()

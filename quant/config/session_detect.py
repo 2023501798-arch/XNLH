@@ -63,13 +63,11 @@ def _default_db():
     for cand in (
         os.path.join(root, '..', 'data', 'hyperliquid_1h.db'),
         os.path.join(root, '..', 'data', 'alpha_os.db'),
-        os.path.join(root, 'data', 'hyperliquid_1h.db'),
-        os.path.join(root, 'data', 'alpha_os.db'),
     ):
         cand = os.path.abspath(cand)
         if os.path.exists(cand):
             return cand
-    return os.path.join(root, 'data', 'alpha_os.db')
+    return os.path.join(root, '..', 'data', 'alpha_os.db')
 
 
 def _source_version(path):

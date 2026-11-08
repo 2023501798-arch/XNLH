@@ -8,8 +8,7 @@
 |---|---|---|
 | `config/` | 市场日历、交易时段指纹、路径解析 | 是 |
 | `core/` | 共用小件：交易时段判断 `sessions.py`、Telegram 告警 `alert.py` | 是 |
-| `hl/` | Hyperliquid 只读客户端 `client.py`、标的与精度映射 `symbols.py` | 是 |
-| `data/` | 交易所元数据 `hl_meta.json` | 是 |
+| `hl/` | Hyperliquid 只读客户端 `client.py`、标的与精度映射 `symbols.py`，以及发布用的 `hl_meta.json` 种子 | 是 |
 | `dashboard/` | 只读面板：`app.py`（登录、拒绝带密钥的环境、路由）、`status.py`（各部分单独读取）、模板和静态文件 | 是 |
 | `scripts/` | 录制、同步、发布、备份、门禁，见下表 | 部分 |
 | `research/` | 定价、数据读取、研究规格与结果、登记表，见 [research/README.md](research/README.md) | 否 |
@@ -31,6 +30,7 @@
 
 ## 规矩
 
+- 运行数据只认仓库根 `data/` 或 `$XNLH_DATA_DIR`；`quant/data/` 已移除，不再作为回退。
 - 面板只读，不持有任何私钥；环境里出现凭据就拒绝启动。
 - 服务器上的代码改动只走 `release_files.sh`，先合入 main 再发布。
 - 临时脚本只放 `scratch/`，不进 git。

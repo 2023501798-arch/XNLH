@@ -52,7 +52,7 @@ quant/
 - **交易引擎 `xnlh-real` 整体归档**，不再留空策略位。它的大部分代码是突破的持仓生命周期（止损、保本、跟踪、超时、收盘强平），预测市场要的是同时维护一组限价单、管库存、到期结算，另写专门的执行器更干净。
 - **拆出来留下的零件**：`hl-client`（签名、下单、WebSocket、资产编号）；`quant-core` 加上交易时段、记账、熔断思路；`telegram`；`xnlh-ops` 只留账户体检、成交、日报和发布用的命令。
 - **一并归档**：`signal-builder`、`sltp-engine`、`portfolio-engine`、`backtest-cli`、`quant-pyo3`；Python 的 `quant/universe`、`quant/trading` 的突破部分、`quant/backtest`、`quant/core/rust_accel.py`；趋势跟踪和 H1、H2 这些传统量化候选（研究记录保留在 `studies/` 和登记表里）。
-- **目标结构**：`docs/`（规则、决策、状态、任务、蓝图、远景）；`quant-rs/`（客户端、核心、告警、运维工具，以后加预测市场执行器）；`quant/data/`、`quant/research/`（含 `studies/`）、`quant/dashboard/`、`quant/ops/`、`quant/tests/`。
+- **目标结构**：`docs/`（规则、决策、状态、任务、蓝图、远景）；`quant-rs/`（客户端、核心、告警、运维工具，以后加预测市场执行器）；`quant/hl/`、`quant/research/`（含 `studies/`）、`quant/dashboard/`、`quant/ops/`、`quant/tests/`。
 - **生产**：停用并移除 `xnlh-real` 的服务和二进制、改面板，到那一步单独确认。账户资金不动。
 
 ## 执行顺序（v2 盘点后定，2026-11-08）

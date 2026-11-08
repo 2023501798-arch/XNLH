@@ -13,20 +13,11 @@ CURRENT_FILE_DIR = Path(__file__).resolve().parent
 QUANT_DIR = CURRENT_FILE_DIR.parent
 PROJECT_ROOT = QUANT_DIR.parent
 
-def _has_valid_db(p: Path) -> bool:
-    try:
-        return p.exists() and any(f.is_file() and f.stat().st_size > 1024 for f in p.glob('*.db'))
-    except Exception:
-        return False
-
-# 2. 核心数据目录 (优先环境变量 XNLH_DATA_DIR，其次探测实际包含有效 *.db (>1KB) 的真实数据路径)
+# 2. 核心数据目录 (优先环境变量 XNLH_DATA_DIR，否则仓库根 data/)
+#    唯一物理数据源；quant/data 已移除，不再作为回退。
 _ENV_DATA_DIR = os.environ.get('XNLH_DATA_DIR')
 if _ENV_DATA_DIR:
     DATA_DIR = Path(_ENV_DATA_DIR).resolve()
-elif _has_valid_db(PROJECT_ROOT / 'data'):
-    DATA_DIR = (PROJECT_ROOT / 'data').resolve()
-elif _has_valid_db(QUANT_DIR / 'data'):
-    DATA_DIR = (QUANT_DIR / 'data').resolve()
 else:
     DATA_DIR = (PROJECT_ROOT / 'data').resolve()
 

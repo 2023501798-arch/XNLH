@@ -23,7 +23,7 @@ FILES = sorted({
     'contracts/asset-identity.cases.json',
     'contracts/market-calendar.rules.json',
     'contracts/market-calendar.sessions.json',
-    'quant/data/hl_meta.json',
+    'quant/hl/hl_meta.json',
     'quant/scripts/market_collector.py',
     'quant/scripts/onchain_recorder.py',
     'quant/scripts/sync_candles_1m.py',
