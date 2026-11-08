@@ -3,7 +3,7 @@
 
 Records, per coin and UTC hour, gzip JSON lines under <data-dir>/<kind>/<coin>/<YYYYMMDD_HH>.jsonl.gz:
   book    l2Book, top levels, sampled each second when they change (outcome Yes sides and the busiest perps)
-  trade   every trade with both addresses (outcome Yes and No sides, busiest perps)
+  trade   every trade with both addresses, without the transaction hash (outcome Yes and No sides, busiest perps)
   ctx     activeAssetCtx (mark, oracle, mid, open interest, funding), sampled each second when changed
   meta    the live price outcome list, written when it changes
   settle  the settlement of each price outcome that left the list
@@ -147,7 +147,7 @@ class Recorder:
             for t in data:
                 coin = t.get('coin')
                 self.write('trade', coin, {'ts': t.get('time'), 'recv': recv, 'coin': coin, 'side': t.get('side'), 'px': t.get('px'),
-                                           'sz': t.get('sz'), 'tid': t.get('tid'), 'hash': t.get('hash'), 'users': t.get('users')},
+                                           'sz': t.get('sz'), 'tid': t.get('tid'), 'users': t.get('users')},
                            t.get('time'))
                 self.stats['trade'] += 1
         elif ch == 'activeAssetCtx' and isinstance(data, dict):
