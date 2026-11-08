@@ -55,6 +55,13 @@ quant/
 - **目标结构**：`docs/`（规则、决策、状态、任务、蓝图、远景）；`quant-rs/`（客户端、核心、告警、运维工具，以后加预测市场执行器）；`quant/data/`、`quant/research/`（含 `studies/`）、`quant/dashboard/`、`quant/ops/`、`quant/tests/`。
 - **生产**：停用并移除 `xnlh-real` 的服务和二进制、改面板，到那一步单独确认。账户资金不动。
 
+## 执行顺序（v2 盘点后定，2026-11-08）
+
+- **2a 已完成**（6701f657）：交易时段和 Telegram 告警搬到 `quant/core/`，发布清单已加。
+- **剩下合成一步，在一条分支上做完再合入**：Rust 归档（`xnlh-real`、`backtest-cli`、`signal-builder`、`sltp-engine`、`portfolio-engine`、`quant-pyo3`，工作区只留 `quant-core`、`hl-client`、`telegram`、`xnlh-ops`）；Python 归档（`quant/universe`、`quant/trading`、`quant/backtest`、`quant/core/rust_accel.py`、策略参数契约及其生成器、相关脚本和测试）；门禁收成语法、未定义名字、Python 测试、Rust 测试、契约生成检查、文档检查；面板后端只留账户、录制器、数据、服务、备份。分开做的话，中间为了让突破代码离开 Rust 能跑而改的东西，下一步又要删，白做。
+- **新面板的卡片先问 user**，再动 `panel.js` 和模板。
+- 合入 main 不等于部署；服务器上停用移除 `xnlh-real`、发布新面板，单独确认。
+
 ## 进度（2026-11-08）
 
 - 已完成：阶段 0（标签）、6（证据材料移出，1,973 → 361 个文件）、1（服务器定时任务）、4 的台账部分（三份台账只留当前内容，旧的在 `quant/docs/history/`）。
