@@ -47,16 +47,15 @@ def test_real_wsgi_private_env_http_and_restart(tmp_path, monkeypatch):
                 while True:
                     assert p.poll() is None, (tmp_path/f'server-{attempt}.log').read_text()
                     try:
-                        assert request('/api/health', auth=False) == 401
+                        assert request('/api/overview', auth=False) == 401
                         break
                     except (OSError, AssertionError):
                         if time.monotonic() > deadline:
                             raise
                         time.sleep(.1)
                 with ThreadPoolExecutor(max_workers=8) as pool:
-                    assert list(pool.map(lambda _: request('/api/stream'), range(16))) == [410]*16
-                assert request('/api/health') == 503
-                assert request('/api/account_evidence') == 503
+                    assert list(pool.map(lambda _: request('/api/overview'), range(16))) == [200]*16
+                assert request('/api/stream') == 404
                 assert not (tmp_path/'absent').exists()
             finally:
                 os.killpg(p.pid, signal.SIGTERM)

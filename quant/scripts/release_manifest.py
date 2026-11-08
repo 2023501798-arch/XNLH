@@ -28,7 +28,7 @@ FILES = sorted({
     'quant/scripts/onchain_recorder.py',
     'quant/scripts/sync_candles_1m.py',
     'quant/dashboard/app.py',
-    'quant/dashboard/runtime_status.py',
+    'quant/dashboard/status.py',
     'quant/dashboard/gunicorn.conf.py',
     'quant/dashboard/templates/terminal_v6.html',
     'quant/dashboard/static/css/panel.css',

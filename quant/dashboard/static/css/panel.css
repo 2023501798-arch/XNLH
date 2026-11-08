@@ -434,3 +434,13 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -2; pointer-even
   #snow-canvas { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* 2026-11-08 链上面板: 键值行和合约表 */
+.kv-list { display: flex; flex-direction: column; gap: 6px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; border-bottom: 1px dashed var(--line); padding-bottom: 4px; }
+.kv span { color: var(--text3); }
+.kv b { font-weight: 600; color: var(--text); text-align: right; }
+.kv b.pos { color: var(--green); }
+.kv b.neg { color: var(--red); }
+.note.stale { opacity: .72; }
+.note .stale-tag { font-size: 12px; color: var(--amber); margin-left: 6px; }

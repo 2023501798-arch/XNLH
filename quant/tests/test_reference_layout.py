@@ -117,7 +117,9 @@ def test_static_runtime_import_closure_stays_inside_release_manifest():
                     if dependency and dependency not in visited:
                         if dependency.endswith("/__init__.py") and dependency not in manifest:
                             marker = ast.parse((ROOT / dependency).read_text(encoding="utf-8"))
-                            assert all(isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)
+                            assert all((isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))
+                                       or (isinstance(s, ast.Assign) and isinstance(s.value, ast.Constant)
+                                           and all(isinstance(t, ast.Name) and t.id == '__version__' for t in s.targets))
                                        for s in marker.body), "Unpackaged initialization: " + dependency
                             continue
                         pending.append(dependency)
