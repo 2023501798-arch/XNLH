@@ -41,6 +41,8 @@ def data_dir(tmp_path):
 
 
 def fake_fetch(body):
+    if body['type'] == 'openOrders':
+        return [{'coin': '#278250', 'oid': 1}]
     if body['type'] == 'clearinghouseState':
         return {'marginSummary': {'accountValue': '700.5'}, 'withdrawable': '650',
                 'assetPositions': [{'position': {'coin': 'BTC', 'szi': '0'}}]}
@@ -55,6 +57,7 @@ def test_every_part_reads_from_the_data_folder(data_dir):
     o = status.overview(data_dir, '0xabc', 950.0, now=NOW, fetch=fake_fetch, run=fake_run)
     a = o['account']
     assert a['ok'] and a['equity'] == pytest.approx(752.7) and a['outcome_positions'] == 1 and a['perp_positions'] == 0
+    assert a['open_orders'] == 1
     assert a['stop_room'] == pytest.approx(752.7 - 750.0)
     assert a['withdrawable'] == pytest.approx(650 + 50.0), 'spot USDC not held by orders counts as withdrawable'
     assert o['recorder']['ok'] and o['recorder']['outcomes_live'] == 3 and o['recorder']['today_files'] == 3

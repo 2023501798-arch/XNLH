@@ -27,6 +27,7 @@ FILES = sorted({
     'quant/scripts/market_collector.py',
     'quant/scripts/onchain_recorder.py',
     'quant/scripts/sync_candles_1m.py',
+    'quant/scripts/watch.py',
     'quant/dashboard/app.py',
     'quant/dashboard/status.py',
     'quant/dashboard/gunicorn.conf.py',

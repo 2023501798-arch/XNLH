@@ -23,6 +23,7 @@
 | `scripts/onchain_recorder.py` | 链上录制器：结果市场合约和最活跃永续的盘口、成交、标记价，以及结算 |
 | `scripts/market_collector.py` | xyz 股票永续的盘口和成交采集器 |
 | `scripts/sync_candles_1m.py` | 每天 08:00 UTC 抓 1m K 线 |
+| `scripts/watch.py` | 巡检：每 5 分钟看服务、数据新鲜度、磁盘和账户，有问题发 Telegram；每天一份日报 |
 | `pull_backups.py`、`server_link.py` | 本机每天拉回服务器备份、1m K 线和录制数据 |
 | `release_files.sh`、`release_lib.sh`、`release_manifest.py` | 把 main 上的文件发布到服务器；清单列出服务器要的全部文件 |
 | `code_check.py`、`gate_receipt.py` | 门禁：语法、未定义名字、契约、Python 测试、Rust 测试、文档 |

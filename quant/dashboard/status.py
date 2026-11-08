@@ -43,9 +43,11 @@ def account(address, start_equity, fetch=_info):
     usdc_free = sum(float(b['total']) - float(b.get('hold') or 0) for b in usdc_rows)
     outcomes = [b for b in spot.get('balances', []) if str(b.get('coin', '')).startswith('+') and float(b.get('total', 0))]
     positions = [p['position'] for p in perp.get('assetPositions', []) if float(p['position'].get('szi', 0))]
+    open_orders = fetch({'type': 'openOrders', 'user': address})
     equity = perp_value + usdc
     out = {'configured': True, 'equity': equity, 'perp_value': perp_value, 'spot_usdc': usdc,
-           'withdrawable': float(perp.get('withdrawable', 0)) + usdc_free, 'perp_positions': len(positions), 'outcome_positions': len(outcomes)}
+           'withdrawable': float(perp.get('withdrawable', 0)) + usdc_free, 'perp_positions': len(positions),
+           'outcome_positions': len(outcomes), 'open_orders': len(open_orders or [])}
     if start_equity:
         out['stop_room'] = equity - (start_equity - 200.0)
     return out

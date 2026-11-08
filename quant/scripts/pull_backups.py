@@ -1,43 +1,32 @@
 #!/usr/bin/env python3
-"""Copy the newest server backups to this machine and prove each one opens and holds real data.
+"""Copy the server's 1m candles and on-chain recorder hours to this machine, check each file opens, and say so.
 
-    python3 quant/scripts/pull_backups.py            pull, verify, keep the last 30 days
+    python3 quant/scripts/pull_backups.py            pull and check
     python3 quant/scripts/pull_backups.py --status   report what is held locally, no network
 
-Run from WSL. On the server it only reads backups, marks a good pull and sends failure alerts.
-Exit code 1 means a problem was printed.
+Run from WSL by the Windows task every day. On the server it only reads, marks a good pull and sends failure alerts.
+Exit code 1 means a problem was printed. The old trading ledger and selection database stopped changing on
+2026-11-08; their last copies are under D:\\XNLH-backup\\2026-11-08.
 """
 import argparse
 import gzip
-import hashlib
 import html
 import json
-import math
 import os
 import re
-import shutil
-import sqlite3
 import sys
 import tarfile
-import tempfile
 import zlib
-from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from server_link import LinkDown, Server  # noqa: E402
 
-REMOTE_DIR = '/opt/xnlh/data/backup'
 DEFAULT_DEST = '/mnt/d/XNLH-backup'
-MAX_BACKUP_AGE = timedelta(hours=36)
 OPS = '/opt/xnlh/bin/xnlh-ops'
-# xnlh-ops preflight reads the age of this file.
+# The server watch reads the age of this file.
 PULL_MARKER = '/opt/xnlh/data/last_local_pull'
-MAX_LEDGER_LAG = timedelta(hours=24)
-MAX_CLOCK_SKEW = timedelta(minutes=5)
-REQUIRED_KEYS = ('peak_equity', 'kill_switch_stopped', 'consecutive_losses', 'capital')
-STALE_LOCAL = timedelta(days=3)
 CANDLES_REMOTE = '/opt/xnlh/data/candles_1m'
 CANDLE_HEADER = 't,o,h,l,c,v,n'
 CANDLE_NAME = re.compile(r'[A-Za-z0-9_-]+/\d{8}\.csv\.gz')
@@ -48,130 +37,14 @@ ONCHAIN_REMOTE = '/opt/xnlh/data/onchain'
 ONCHAIN_NAME = re.compile(r'(book|trade|ctx|meta|settle)/[A-Za-z0-9_.-]+/(\d{8}_\d{2})\.jsonl\.gz')
 # The recorder keeps 3 days on the server. An hour is copied once it is over; older than this means it stopped.
 ONCHAIN_MAX_AGE = timedelta(hours=4)
+STALE_LOCAL = timedelta(days=3)
 
 
 class BackupProblem(Exception):
     pass
 
 
-def open_readonly(path):
-    return closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True))
-
-
-def _money(raw):
-    try:
-        return math.isfinite(float(raw)) and float(raw) >= 0
-    except (TypeError, ValueError):
-        return False
-
-
-def _day(raw):
-    try:
-        return datetime.strptime(raw, '%Y-%m-%d').strftime('%Y-%m-%d') == raw
-    except (TypeError, ValueError):
-        return False
-
-
-def _instant(raw):
-    try:
-        return datetime.fromisoformat(raw).tzinfo is not None
-    except (TypeError, ValueError):
-        return False
-
-
-# Keep in step with validate_saved_state in xnlh-real breaker.rs, which refuses to start on any of these.
-RISK_RULES = {
-    'kill_switch_stopped': lambda raw: raw in ('0', '1'),
-    'consecutive_losses': lambda raw: isinstance(raw, str) and raw.isascii() and raw.isdigit() and int(raw) < 2**32,
-    'peak_equity': _money,
-    'day_start_equity': _money,
-    'capital': _money,
-    'daily_anchor_day': _day,
-    'stopped_at': _instant,
-}
-
-
-def check_ledger(path, taken_at):
-    """Facts from a restored trading_log.db. Raises BackupProblem when it cannot run the engine."""
-    with open_readonly(path) as db:
-        if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
-            raise BackupProblem('ledger failed quick_check')
-        try:
-            state = dict(db.execute('SELECT key, value FROM shadow_state'))
-            trades = db.execute('SELECT COUNT(*) FROM trades').fetchone()[0]
-            last_equity = db.execute('SELECT MAX(ts) FROM equity').fetchone()[0]
-            pool = db.execute('SELECT COUNT(*) FROM pool_symbols').fetchone()[0]
-        except sqlite3.Error as error:
-            raise BackupProblem(f'ledger is missing a table: {error}') from error
-    missing = [key for key in REQUIRED_KEYS if key not in state]
-    if missing:
-        raise BackupProblem(f'ledger is missing risk state: {missing}')
-    invalid = sorted(key for key, valid in RISK_RULES.items() if key in state and not valid(state[key]))
-    if invalid:
-        raise BackupProblem(f'ledger has risk state the engine would refuse: {invalid}')
-    if not pool:
-        raise BackupProblem('ledger has an empty trading pool')
-    if not last_equity:
-        raise BackupProblem('ledger has no equity rows')
-    try:
-        written = datetime.strptime(last_equity, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
-    except ValueError as error:
-        raise BackupProblem(f'ledger has an unreadable equity time {last_equity!r}') from error
-    if taken_at - written > MAX_LEDGER_LAG:
-        raise BackupProblem(f'ledger stopped recording at {last_equity}')
-    if written - taken_at > MAX_CLOCK_SKEW:
-        raise BackupProblem(f'ledger has equity after the backup was taken: {last_equity}')
-    return {'trades': trades, 'last_equity': last_equity, 'pool': pool,
-            'peak_equity': state['peak_equity'], 'kill_switch_stopped': state['kill_switch_stopped']}
-
-
-def check_universe(path, _taken_at):
-    with open_readonly(path) as db:
-        if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
-            raise BackupProblem('universe failed quick_check')
-        try:
-            symbols = db.execute('SELECT COUNT(*) FROM symbols').fetchone()[0]
-            production = db.execute("SELECT COUNT(*) FROM symbols WHERE state='PRODUCTION'").fetchone()[0]
-            stamp = db.execute("SELECT v FROM kv WHERE k='last_rotation_date'").fetchone()
-        except sqlite3.Error as error:
-            raise BackupProblem(f'universe is missing a table: {error}') from error
-    if not symbols or not production:
-        raise BackupProblem(f'universe holds {symbols} symbols and {production} in production')
-    return {'symbols': symbols, 'production': production, 'last_rotation_date': stamp[0] if stamp else None}
-
-
-SOURCES = {'trading_log': check_ledger, 'universe': check_universe}
-
-
-def verify(archive, check, taken_at):
-    """Decompress to a temporary file and run the check, the same steps a restore would take."""
-    with tempfile.TemporaryDirectory() as work:
-        plain = Path(work) / 'restored.db'
-        try:
-            with gzip.open(archive, 'rb') as source, open(plain, 'wb') as target:
-                shutil.copyfileobj(source, target)
-        except (OSError, EOFError) as error:
-            raise BackupProblem(f'cannot decompress: {error}') from error
-        try:
-            return check(plain, taken_at)
-        except sqlite3.DatabaseError as error:
-            raise BackupProblem(f'not a usable database: {error}') from error
-
-
-def file_sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
 class BackupServer(Server):
-    def newest(self, name):
-        """Return (remote path, sha256, mtime) of the newest daily backup."""
-        command = (f'f=$(ls -t {REMOTE_DIR}/{name}_daily_*.db.gz | head -1) && '
-                   'echo "$f $(sha256sum "$f" | cut -d" " -f1) $(stat -c %Y "$f")"')
-        result = self.run(command)
-        parts = result.stdout.split()
-        if result.returncode != 0 or len(parts) != 3:
-            raise BackupProblem(f'no {name} backup on the server')
-        return parts[0], parts[1], datetime.fromtimestamp(int(parts[2]), timezone.utc)
 
     def candle_sizes(self):
         result = self.run(f'cd {CANDLES_REMOTE} && find . -name "*.csv.gz" -printf "%P %s\\n"')
@@ -201,41 +74,6 @@ class BackupServer(Server):
             self.fetch(bundle, local)
         finally:
             self.run(f'rm -f {bundle}')
-
-
-def pull_one(server, name, dest, now, previous):
-    remote, sha, taken_at = server.newest(name)
-    if now - taken_at > MAX_BACKUP_AGE:
-        raise BackupProblem(f'{name}: newest server backup is from {taken_at:%Y-%m-%d %H:%M} UTC')
-    folder = dest / f'{taken_at:%Y-%m-%d}'
-    folder.mkdir(parents=True, exist_ok=True)
-    final = folder / f'{name}.db.gz'
-    partial = folder / f'{name}.db.gz.part'
-    server.fetch(remote, partial)
-    if file_sha(partial) != sha:
-        partial.unlink()
-        raise BackupProblem(f'{name}: copy does not match the server digest')
-    facts = verify(partial, SOURCES[name], taken_at)
-    held = previous.get(name, {}).get('trades')
-    if held is not None and facts.get('trades', held) < held:
-        partial.unlink()
-        raise BackupProblem(f'{name}: {facts["trades"]} trades, down from {held}; earlier copies kept')
-    partial.replace(final)
-    return dict(facts, sha256=sha, taken_at=taken_at.isoformat(), path=str(final))
-
-
-def prune(dest, keep):
-    """Remove the oldest dated folders. Only names this script creates are ever touched."""
-    dated = []
-    for child in dest.iterdir():
-        try:
-            datetime.strptime(child.name, '%Y-%m-%d')
-        except ValueError:
-            continue
-        if child.is_dir():
-            dated.append(child)
-    for old in sorted(dated, key=lambda p: p.name)[:-keep]:
-        shutil.rmtree(old)
 
 
 def check_candles(data):
@@ -330,42 +168,21 @@ def pull_onchain(server, dest, now):
     return problems
 
 
-def load_latest(dest):
-    try:
-        return json.loads((dest / 'latest.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-
-
-def pull(server, dest, now, keep):
-    dest.mkdir(parents=True, exist_ok=True)
-    latest = load_latest(dest)
+def pull(server, dest, now):
     problems = []
-    for name in SOURCES:
+    for name, job in (('1m candles', lambda: pull_candles(server, dest / 'candles_1m', now)),
+                      ('onchain', lambda: pull_onchain(server, dest / 'onchain', now))):
         try:
-            latest[name] = pull_one(server, name, dest, now, latest)
-            print(f'OK {name}: {latest[name]}')
+            problems += job()
         except (BackupProblem, LinkDown) as error:
-            problems.append(str(error))
-            print(f'PROBLEM {error}')
-    (dest / 'latest.json').write_text(json.dumps(latest, indent=1), encoding='utf-8')
-    if not problems:
-        prune(dest, keep)
-    try:
-        candle_problems = pull_candles(server, dest / 'candles_1m', now)
-    except (BackupProblem, LinkDown) as error:
-        candle_problems = [str(error)]
-    try:
-        onchain_problems = pull_onchain(server, dest / 'onchain', now)
-    except (BackupProblem, LinkDown) as error:
-        onchain_problems = [str(error)]
-    for problem in candle_problems + onchain_problems:
+            problems.append(f'{name}: {error}')
+    for problem in problems:
         print(f'PROBLEM {problem}')
-    return problems + candle_problems + onchain_problems
+    return problems
 
 
 def report(server, problems):
-    """Leave a mark the server can age-check, or alert. This machine being off is caught by xnlh-ops preflight."""
+    """Leave a mark the server can age-check, or alert. This machine being off is caught by the server watch."""
     try:
         if problems:
             text = '💾 <b>本机备份失败</b>\n' + html.escape('\n'.join(problems))
@@ -381,19 +198,16 @@ def report(server, problems):
 
 
 def status(dest, now):
-    latest = load_latest(dest)
+    """What is held locally: the newest candle day and the newest recorder hour."""
     problems = []
-    for name in SOURCES:
-        entry = latest.get(name)
-        if not entry:
-            problems.append(f'{name}: nothing held locally')
-            continue
-        age = now - datetime.fromisoformat(entry['taken_at'])
-        print(f'{name}: taken {entry["taken_at"]}, {age.days}d old, {entry["path"]}')
-        if age > STALE_LOCAL:
-            problems.append(f'{name}: local copy is {age.days} days old')
-        if not Path(entry['path']).exists():
-            problems.append(f'{name}: {entry["path"]} is gone')
+    days = sorted(f.name[:8] for f in (dest / 'candles_1m').glob('*/*.csv.gz'))
+    hours = sorted(f.name[:11] for f in (dest / 'onchain').glob('*/*/*.jsonl.gz'))
+    print(f'1m candles: {len(days)} files, newest day {days[-1] if days else "none"}')
+    print(f'onchain: {len(hours)} files, newest hour {hours[-1] if hours else "none"}')
+    if not days or now.date() - datetime.strptime(days[-1], '%Y%m%d').date() > STALE_LOCAL:
+        problems.append('1m candles: nothing recent held locally')
+    if not hours or now - datetime.strptime(hours[-1], '%Y%m%d_%H').replace(tzinfo=timezone.utc) > STALE_LOCAL:
+        problems.append('onchain: nothing recent held locally')
     for problem in problems:
         print(f'PROBLEM {problem}')
     return problems
@@ -402,7 +216,6 @@ def status(dest, now):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dest', default=DEFAULT_DEST)
-    parser.add_argument('--keep', type=int, default=30, help='dated folders to keep')
     parser.add_argument('--status', action='store_true')
     args = parser.parse_args(argv)
     dest = Path(args.dest)
@@ -414,7 +227,7 @@ def main(argv=None):
     except LinkDown as error:
         print(f'PROBLEM {error}')
         return 1
-    problems = pull(server, dest, now, args.keep)
+    problems = pull(server, dest, now)
     reported = report(server, problems)
     return 1 if problems or not reported else 0
 

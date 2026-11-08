@@ -7,7 +7,7 @@
 | `crates/hl-client` | Hyperliquid 签名、下单、撤单、WebSocket、资产编号（含 xyz 这类第三方交易所） |
 | `crates/quant-core` | 共用类型、记账、市场日历（由 `contracts/market-calendar.*` 生成） |
 | `crates/telegram` | Telegram 发送 |
-| `bins/xnlh-ops` | 运维命令：账户体检、成交、日报、全宇宙小时线刷新、告警转发、紧急撤单 |
+| `bins/xnlh-ops` | 两条命令：`notify`（Python 告警都经它发 Telegram）、`cancel-all`（紧急撤单，加 `--execute` 才真撤） |
 | `vendor/hyperliquid_rust_sdk` | 官方 SDK 的固定副本 |
 | `fixtures/` | 测试用的真实成交样本 |
 

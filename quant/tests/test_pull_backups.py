@@ -22,33 +22,6 @@ NOW = datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)
 TAKEN = NOW - timedelta(hours=9)
 
 
-def make_ledger(path, trades=39, last_equity='2026-11-07 02:59:30', keys=pb.REQUIRED_KEYS, pool=5):
-    with sqlite3.connect(path) as db:
-        db.execute('CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT)')
-        db.execute('CREATE TABLE trades (id INTEGER)')
-        db.execute('CREATE TABLE equity (ts TEXT)')
-        db.execute('CREATE TABLE pool_symbols (symbol TEXT)')
-        db.executemany('INSERT INTO shadow_state VALUES (?, ?)', [(k, '1') for k in keys])
-        db.executemany('INSERT INTO trades VALUES (?)', [(i,) for i in range(trades)])
-        if last_equity:
-            db.execute('INSERT INTO equity VALUES (?)', (last_equity,))
-        db.executemany('INSERT INTO pool_symbols VALUES (?)', [(str(i),) for i in range(pool)])
-
-
-def make_universe(path, production=5):
-    with sqlite3.connect(path) as db:
-        db.execute('CREATE TABLE symbols (symbol TEXT, state TEXT)')
-        db.execute('CREATE TABLE kv (k TEXT, v TEXT)')
-        db.execute("INSERT INTO kv VALUES ('last_rotation_date', '2026-10-27')")
-        db.executemany('INSERT INTO symbols VALUES (?, ?)',
-                       [(str(i), 'PRODUCTION' if i < production else 'SHADOW') for i in range(20)])
-
-
-def squeeze(plain, target):
-    with open(plain, 'rb') as source, gzip.open(target, 'wb') as out:
-        shutil.copyfileobj(source, out)
-
-
 GOOD_CANDLES = gzip.compress(b't,o,h,l,c,v,n\n1794000000000,1,1,1,1,1,1\n')
 GOOD_HOUR = gzip.compress(b'{"ts":1794000000000,"coin":"BTC"}\n')
 
@@ -94,152 +67,10 @@ class FakeServer:
                 f.write(b'x')
 
 
-@pytest.fixture
-def server_dir(tmp_path):
-    folder = tmp_path / 'server'
-    folder.mkdir()
-    make_ledger(tmp_path / 'l.db')
-    make_universe(tmp_path / 'u.db')
-    squeeze(tmp_path / 'l.db', folder / 'trading_log.db.gz')
-    squeeze(tmp_path / 'u.db', folder / 'universe.db.gz')
-    return folder
-
-
-def test_a_good_pull_keeps_checked_copies_and_their_facts(server_dir, tmp_path):
-    dest = tmp_path / 'local'
-    assert pb.pull(FakeServer(server_dir), dest, NOW, 30) == []
-    latest = json.loads((dest / 'latest.json').read_text(encoding='utf-8'))
-    assert latest['trading_log']['trades'] == 39 and latest['universe']['production'] == 5
-    assert (dest / '2026-11-07' / 'trading_log.db.gz').exists()
-    assert not list(dest.rglob('*.part'))
-    assert pb.status(dest, NOW) == []
-
-
-def test_an_old_server_backup_is_reported(server_dir, tmp_path):
-    problems = pb.pull(FakeServer(server_dir, taken_at=NOW - timedelta(hours=40)), tmp_path / 'local', NOW, 30)
-    assert len(problems) == 2 and 'newest server backup' in problems[0]
-
-
-def test_a_damaged_copy_is_not_kept(server_dir, tmp_path):
-    dest = tmp_path / 'local'
-    problems = pb.pull(FakeServer(server_dir, corrupt_copy=True, candles={}), dest, NOW, 30)
-    assert 'digest' in problems[0]
-    assert not list(dest.rglob('*.db.gz')) and not list(dest.rglob('*.part'))
-
-
-def test_shrinking_trades_keep_the_earlier_copy(server_dir, tmp_path):
-    dest = tmp_path / 'local'
-    assert pb.pull(FakeServer(server_dir), dest, NOW, 30) == []
-    make_ledger(tmp_path / 'less.db', trades=3)
-    squeeze(tmp_path / 'less.db', server_dir / 'trading_log.db.gz')
-    problems = pb.pull(FakeServer(server_dir, taken_at=TAKEN + timedelta(hours=1)), dest, NOW, 30)
-    assert 'down from 39' in problems[0]
-    assert json.loads((dest / 'latest.json').read_text(encoding='utf-8'))['trading_log']['trades'] == 39
-
-
-@pytest.mark.parametrize('build,expected', [
-    (lambda p: p.write_bytes(b'not a database at all' * 100), 'not a usable'),
-    (lambda p: make_ledger(p, keys=('capital',)), 'risk state'),
-    (lambda p: make_ledger(p, pool=0), 'empty trading pool'),
-    (lambda p: make_ledger(p, last_equity=None), 'no equity'),
-    (lambda p: make_ledger(p, last_equity='2026-11-01 00:00:00'), 'stopped recording'),
-])
-def test_an_unusable_ledger_is_refused(tmp_path, build, expected):
-    plain = tmp_path / 'bad.db'
-    build(plain)
-    squeeze(plain, tmp_path / 'bad.gz')
-    with pytest.raises(pb.BackupProblem, match=expected):
-        pb.verify(tmp_path / 'bad.gz', pb.check_ledger, TAKEN)
-
-
-def test_a_truncated_archive_is_refused(tmp_path):
-    make_ledger(tmp_path / 'l.db')
-    squeeze(tmp_path / 'l.db', tmp_path / 'l.gz')
-    data = (tmp_path / 'l.gz').read_bytes()
-    (tmp_path / 'l.gz').write_bytes(data[:len(data) // 2])
-    with pytest.raises(pb.BackupProblem, match='decompress'):
-        pb.verify(tmp_path / 'l.gz', pb.check_ledger, TAKEN)
-
-
-def test_a_universe_without_a_pool_is_refused(tmp_path):
-    make_universe(tmp_path / 'u.db', production=0)
-    squeeze(tmp_path / 'u.db', tmp_path / 'u.gz')
-    with pytest.raises(pb.BackupProblem, match='0 in production'):
-        pb.verify(tmp_path / 'u.gz', pb.check_universe, TAKEN)
-
-
-def test_retention_only_touches_dated_folders(tmp_path):
-    for name in ('2026-11-01', '2026-11-02', '2026-11-03', 'notes'):
-        (tmp_path / name).mkdir()
-    (tmp_path / 'latest.json').write_text('{}', encoding='utf-8')
-    pb.prune(tmp_path, 2)
-    assert sorted(p.name for p in tmp_path.iterdir()) == ['2026-11-02', '2026-11-03', 'latest.json', 'notes']
-
-
-def test_a_failed_pull_prunes_nothing(server_dir, tmp_path):
-    dest = tmp_path / 'local'
-    for day in ('2026-10-01', '2026-10-02'):
-        (dest / day).mkdir(parents=True)
-    assert pb.pull(FakeServer(server_dir, corrupt_copy=True), dest, NOW, 1)
-    assert (dest / '2026-10-01').exists() and (dest / '2026-10-02').exists()
-
-
-def test_status_reports_stale_missing_and_empty(server_dir, tmp_path):
-    dest = tmp_path / 'local'
-    dest.mkdir()
-    assert pb.status(dest, NOW)[0].endswith('nothing held locally')
-    assert pb.pull(FakeServer(server_dir), dest, NOW, 30) == []
-    assert 'days old' in pb.status(dest, NOW + timedelta(days=5))[0]
-    (dest / '2026-11-07' / 'universe.db.gz').unlink()
-    assert any('is gone' in p for p in pb.status(dest, NOW))
-
-
 def ledger_with(path, **values):
     make_ledger(path)
     with sqlite3.connect(path) as db:
         db.executemany('INSERT OR REPLACE INTO shadow_state VALUES (?, ?)', list(values.items()))
-
-
-@pytest.mark.parametrize('key,value', [
-    ('peak_equity', 'NaN'), ('peak_equity', 'inf'), ('peak_equity', '-1'), ('peak_equity', ''),
-    ('capital', 'NaN'), ('day_start_equity', 'x'),
-    ('kill_switch_stopped', 'banana'), ('kill_switch_stopped', '2'),
-    ('consecutive_losses', '-1'), ('consecutive_losses', '1.5'), ('consecutive_losses', '4294967296'),
-    ('daily_anchor_day', '2026-13-01'), ('daily_anchor_day', '2026-1-1'),
-    ('stopped_at', 'yesterday'), ('stopped_at', '2026-11-07 03:00:00'),
-])
-def test_risk_state_the_engine_would_refuse_is_refused(tmp_path, key, value):
-    path = tmp_path / 'ledger.db'
-    ledger_with(path, **{key: value})
-    with pytest.raises(pb.BackupProblem, match=key):
-        pb.check_ledger(path, TAKEN)
-
-
-def test_risk_state_the_engine_accepts_passes(tmp_path):
-    path = tmp_path / 'ledger.db'
-    ledger_with(path, peak_equity='805.651642', capital='752.686439', day_start_equity='752.686439',
-                kill_switch_stopped='0', consecutive_losses='4', daily_anchor_day='2026-11-07',
-                stopped_at='2026-11-07T03:00:00+00:00')
-    assert pb.check_ledger(path, TAKEN)['peak_equity'] == '805.651642'
-
-
-@pytest.mark.parametrize('last_equity,ok', [
-    ('2026-11-07 03:04:00', True), ('2026-11-07 03:06:00', False), ('2026-11-17 03:00:00', False)])
-def test_equity_after_the_backup_is_refused(tmp_path, last_equity, ok):
-    path = tmp_path / 'ledger.db'
-    make_ledger(path, last_equity=last_equity)
-    if ok:
-        pb.check_ledger(path, TAKEN)
-    else:
-        with pytest.raises(pb.BackupProblem, match='after the backup'):
-            pb.check_ledger(path, TAKEN)
-
-
-def test_an_unreadable_equity_time_is_a_problem_not_a_crash(tmp_path):
-    path = tmp_path / 'ledger.db'
-    make_ledger(path, last_equity='not a time')
-    with pytest.raises(pb.BackupProblem, match='unreadable'):
-        pb.check_ledger(path, TAKEN)
 
 
 class Reporting:
@@ -317,13 +148,6 @@ def test_a_candle_name_with_a_path_in_it_is_ignored(tmp_path):
     assert pb.pull_candles(server, tmp_path / 'c', NOW) == ['1m candles: none on the server']
 
 
-def test_a_candle_problem_does_not_undo_the_backup(server_dir, tmp_path):
-    dest = tmp_path / 'local'
-    problems = pb.pull(FakeServer(server_dir, candles={}), dest, NOW, 30)
-    assert problems == ['1m candles: none on the server']
-    assert json.loads((dest / 'latest.json').read_text(encoding='utf-8'))['trading_log']['trades'] == 39
-
-
 def test_both_sides_agree_on_the_candle_format():
     from quant.scripts import sync_candles_1m as sync
     assert ','.join(sync.HEADER) == pb.CANDLE_HEADER
@@ -375,3 +199,12 @@ def test_a_damaged_recorder_hour_is_not_kept(tmp_path):
     assert problems == ['onchain: 1 damaged hour files not kept']
     assert not (dest / 'trade/BTC/20261107_09.jsonl.gz').exists()
     assert (dest / 'trade/ETH/20261107_09.jsonl.gz').exists()
+
+
+def test_a_pull_copies_both_kinds_and_reports_only_their_problems(tmp_path):
+    dest = tmp_path / 'local'
+    assert pb.pull(FakeServer(tmp_path), dest, NOW) == []
+    assert (dest / 'candles_1m' / 'NVDA' / '20261106.csv.gz').exists()
+    assert (dest / 'onchain' / 'trade' / 'BTC' / '20261107_09.jsonl.gz').exists()
+    assert pb.status(dest, NOW) == []
+    assert pb.status(tmp_path / 'empty', NOW) == ['1m candles: nothing recent held locally', 'onchain: nothing recent held locally']

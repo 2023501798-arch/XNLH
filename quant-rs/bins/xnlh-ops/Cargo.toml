@@ -6,13 +6,8 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
-quant-core = { path = "../../crates/quant-core" }
 hl-client = { path = "../../crates/hl-client" }
 telegram = { path = "../../crates/telegram" }
-serde.workspace = true
-serde_json.workspace = true
-chrono.workspace = true
-rusqlite.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 tokio.workspace = true

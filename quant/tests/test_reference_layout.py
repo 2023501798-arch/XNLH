@@ -13,6 +13,7 @@ ENTRIES = (
     "quant/scripts/market_collector.py",
     "quant/scripts/onchain_recorder.py",
     "quant/scripts/sync_candles_1m.py",
+    "quant/scripts/watch.py",
 )
 
 CHILD = r"""
@@ -42,6 +43,7 @@ import quant.dashboard.app as dashboard
 import quant.scripts.market_collector
 import quant.scripts.onchain_recorder
 import quant.scripts.sync_candles_1m
+import quant.scripts.watch
 assert dashboard.create_production_app().test_client().get("/api/overview").status_code == 401
 for name, module in list(sys.modules.items()):
     if name == "quant" or name.startswith(("quant.", "config", "hl", "core", "dashboard")):

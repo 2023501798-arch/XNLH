@@ -3328,14 +3328,9 @@ name = "xnlh-ops"
 version = "1.0.0"
 dependencies = [
  "anyhow",
- "chrono",
  "clap",
  "hl-client",
- "quant-core",
  "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
  "telegram",
  "tokio",
 ]

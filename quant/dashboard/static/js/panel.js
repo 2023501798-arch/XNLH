@@ -51,7 +51,8 @@ function renderAccount(state) {
   el('eq-val').textContent = money(a.equity);
   el('account-sub').textContent = '合约账户 + 现货 USDC';
   const stop = a.stop_room == null ? cell('未开始', '离 200 U 总止损') : cell(money(a.stop_room), '离 200 U 总止损', a.stop_room < 50 ? 'neg' : 'neutral');
-  el('account-cells').innerHTML = cell(money(a.withdrawable), '可提') + cell(a.perp_positions, '永续持仓') + cell(a.outcome_positions, '结果合约持仓') + stop;
+  el('account-cells').innerHTML = cell(money(a.withdrawable), '可提') + cell(a.perp_positions, '永续持仓')
+    + cell(a.outcome_positions, '结果合约持仓') + cell(a.open_orders ?? '--', '挂单') + stop + cell('', '');
 }
 
 function renderRecorder(state) {

@@ -17,16 +17,7 @@ MemoryMax=512M
 StandardOutput=append:/opt/xnlh/data/logs/dashboard.log
 StandardError=append:/opt/xnlh/data/logs/dashboard.log
 
-# 2026-09-30 安全加固 (面板私钥暴露)
-# 面板是裸 Flask 且监听 0.0.0.0:5002, 只读渲染 DB。
-# 防护分两层:
-#   ① app.py 只 load_dotenv('/opt/xnlh/.env.dashboard'), 不读主 .env (无私钥);
-#   ② 纵深防御项 (主 .env 属主 root:root + 0600) — **计划中, 尚未执行**。
-#      注: 2026-09-30 加固时曾一度改过该属主, 发现引擎 (xnlh-real.service) 同样以
-#      admin 运行、且需读主 .env 后**已回退**; 现状仍为 admin:admin 0600
-#      (见 quant/docs/TASK_BOARD.md T-OPS-14)。要真正落实须同步为 engine 提供
-#      提权读取路径, 未确认前不得单独改动面板侧属主。
-# WSGI 工厂复用 app.py 的启动凭据检查；本批不改变文件权限隔离边界。
+# 面板只读，只加载 /opt/xnlh/.env.dashboard（不含私钥）；环境里出现凭据就拒绝启动（app.py）。
 
 [Install]
 WantedBy=multi-user.target
