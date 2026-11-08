@@ -59,7 +59,7 @@ except ImportError:
 
 from quant.hl.client import HyperliquidClient
 from quant.hl.symbols import get_symbol_resolver
-from quant.trading.signal_builder import classify_session
+from quant.core.sessions import classify_session
 
 # 默认 Top 20 活跃标的 (基于过去 35 天历史交易日日均成交额 ADV 实测)
 DEFAULT_TARGET_SYMBOLS = [

@@ -167,7 +167,7 @@ def main():
     for problem in problems:
         print(f'PROBLEM {problem}')
     if problems:
-        from quant.trading.alert import TelegramAlert
+        from quant.core.alert import TelegramAlert
         shown = '\n'.join(problems[:10])
         TelegramAlert().send(f'📉 <b>1m 行情抓取有问题</b>\n{html.escape(shown)}\n共 {len(problems)} 项，'
                              f'{LOOKBACK_DAYS} 天内修好，下一次运行会补上。')

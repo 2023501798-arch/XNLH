@@ -125,12 +125,12 @@ def is_regular_session(market: str, now: datetime) -> bool:
 def _is_kr_symbol(symbol: str) -> bool:
     """判断标的是否归属韩股市场"""
     try:
-        from trading.signal_builder import _is_korean_symbol
+        from quant.core.sessions import _is_korean_symbol
         return _is_korean_symbol(symbol)
     except Exception:
         # Import the authority through its package path; never keep a second
         # hand-maintained fallback list that can omit an active KR symbol.
-        from quant.trading.signal_builder import KR_STOCK_CODES
+        from quant.core.sessions import KR_STOCK_CODES
         base = str(symbol).upper().split(':')[-1].removeprefix('XYZ-').removesuffix('USDT')
         return base in KR_STOCK_CODES
 
