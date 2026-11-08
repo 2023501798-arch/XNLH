@@ -4,7 +4,7 @@
 
 ## 当前工作
 
-- T-RESTRUCTURE-20261108 · claude · in_progress（DEC-20261108-03）：阶段 0、6、1 完成；接着做 4（文档）、2 和 3（突破代码归档、门禁重做）、5 和 7。
+- T-RESTRUCTURE-20261108 · claude · in_progress（DEC-20261108-03、04）：主干整理和新面板已完成；剩服务器移除旧引擎与旧文件、精简 xnlh-ops、重开心跳和体检推送；面板账户卡等 user 给公开地址。
 - T-DATA-20261108-ONCHAIN-RECORDER · claude · deployed（DEC-20261108-02）：只读链上录制器上线，本机每天拉回；结果市场研究按蓝图进入阶段 0，2 到 3 周后看数据。
 - T-OPS-20261107-KR-CALENDAR · claude · open：KRX 2026 表和 rules 比，rules 缺 05-01、06-03、07-17、08-17、10-05，多一个周六 09-26，都已过去。还没有 2027 官方表，日历编译进二进制。
 
