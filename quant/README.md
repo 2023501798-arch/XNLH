@@ -1,99 +1,35 @@
-# XNLH — 模块化量化交易与投研平台 (Quantitative Trading Platform)
+# quant/ — Python：录制、面板、研究、运维
 
-> **版本定位**: 企业级模块化量化交易系统 —— **生产执行核心 = 纯 Rust**（`quant-rs/`），
-> Python 侧承担选股生产链路、只读监控、研究与同源对账（`AGENTS.md` 铁律）。
+主干只放预测市场和链上要用的东西。2026-11-08 以前的突破策略、选股、回测都在标签 `pre-restructure-20261108` 里。
 
----
+## 目录
 
-## 🏛️ 一、平台定位与现实架构（目录职责校准：2026-10-26）
+| 目录 | 做什么 | 上服务器吗 |
+|---|---|---|
+| `config/` | 市场日历、交易时段指纹、路径解析 | 是 |
+| `core/` | 共用小件：交易时段判断 `sessions.py`、Telegram 告警 `alert.py` | 是 |
+| `hl/` | Hyperliquid 只读客户端 `client.py`、标的与精度映射 `symbols.py` | 是 |
+| `data/` | 交易所元数据 `hl_meta.json` | 是 |
+| `dashboard/` | 只读面板：`app.py`（登录、拒绝带密钥的环境、路由）、`status.py`（各部分单独读取）、模板和静态文件 | 是 |
+| `scripts/` | 录制、同步、发布、备份、门禁，见下表 | 部分 |
+| `research/` | 定价、数据读取、研究规格与结果、登记表，见 [research/README.md](research/README.md) | 否 |
+| `services/` | systemd 单元、crontab 副本、logrotate | 是 |
+| `tests/` | Python 测试 | 否 |
 
-```
-                    ┌──────────────────────────────┐
-                    │  Web Dashboard :5002 (只读)   │
-                    │  Flask + WS 跳价 + 状态雷达    │
-                    └──────────────┬───────────────┘
-                                   │ 读账本
-   ┌───────────────────────────────┼───────────────────────────────┐
-   │ [生产执行 — 纯 Rust]           │ [选股生产 — Python, 周二 12:15] │
-   │  quant-rs/                    │  quant/universe/               │
-   │  - xnlh-real (实盘引擎)        │  - AssetScore v2 三层打分      │
-   │    WS 毫秒出场 + REST 1s 兜底  │  - 七态状态机 + 14D 轮换       │
-   │    整点入场 + 交易所 SL 触发单 │  - 写 pool_symbols → 引擎热装载│
-   │  - xnlh-ops (运维工具链)       │  quant/data/ + quant/hl/       │
-   │    breadth/heartbeat/…/preflight│  - 选股数据保鲜与 HL 接入      │
-   └───────────────┬───────────────┴───────────────┬───────────────┘
-                   │                               │
-   ┌───────────────▼───────────────┐ ┌─────────────▼─────────────┐
-   │ [冻结基准 — Python 对照镜像]   │ │ [研究 / 回测]              │
-   │  (已删除退役引擎)         │ │  quant/research/ (沙盒)    │
-   │  - 对账蓝本 + 243 项单测目标   │ │  quant/backtest/ (SLTPEngine)│
-   │                               │ │  quant-rs 回测内核 (50x+)  │
-   └───────────────────────────────┘ └───────────────────────────┘
+## scripts/
 
-             数据层: data/ — hyperliquid_1h.db / alpha_os.db(选股与门禁)
-                      trading_log.db(账本) / universe.db(选股状态) — 全 UTC
-```
+| 文件 | 做什么 |
+|---|---|
+| `scripts/onchain_recorder.py` | 链上录制器：结果市场合约和最活跃永续的盘口、成交、标记价，以及结算 |
+| `scripts/market_collector.py` | xyz 股票永续的盘口和成交采集器 |
+| `scripts/sync_candles_1m.py` | 每天 08:00 UTC 抓 1m K 线 |
+| `pull_backups.py`、`server_link.py` | 本机每天拉回服务器备份、1m K 线和录制数据 |
+| `release_files.sh`、`release_lib.sh`、`release_manifest.py` | 把 main 上的文件发布到服务器；清单列出服务器要的全部文件 |
+| `code_check.py`、`gate_receipt.py` | 门禁：语法、未定义名字、契约、Python 测试、Rust 测试、文档 |
+| `generate_asset_identity.py`、`generate_market_calendar.py`、`check_market_calendar.py` | 由 `contracts/` 生成并核对资产编号和市场日历 |
 
-**全链路数据流（选股 → 执行 → 观测）权威描述**: 见 `CLAUDE.md` 与 `quant-rs/README.md`。
+## 规矩
 
----
-
-## 📦 二、模块化子系统导航 (Subsystem Index)
-
-| 子系统目录 | 核心职责 | 对应模块文档 |
-|:---|:---|:---|
-| **`quant-rs/`** | **生产核心**：Rust 实盘引擎 (`xnlh-real`) 与运维工具链 (`xnlh-ops`)、回测内核 | [../quant-rs/README.md](../quant-rs/README.md) |
-| **`quant/trading/`** | **现役共享模块**：选股/面板/采集使用的桥接、告警、信号、模型与状态；旧导入兼容入口 | [trading/README.md](trading/README.md) |
-| **`quant/trading/factors/`** | 可插拔 Alpha 因子框架 (`BaseFactor` / `FactorRegistry`) | [trading/factors/README.md](trading/factors/README.md) |
-| **`quant/universe/`** | 选股生产链路：`AssetScore v2`、七态状态机、14D 轮换、面包度门禁 | [universe/README.md](universe/README.md) |
-| **`quant/backtest/`** | 永续合约高保真仿真回测 (`SLTPEngine` Python 蓝本)、冻结预设与同源对账 | [backtest/README.md](backtest/README.md) |
-| **`quant/research/`** | 独立因子投研沙盒（只读，四道量化硬门禁） | [research/README.md](research/README.md) |
-| **`quant/data/`** | 数据管理与时序存储（SQLite 存储与清洗契约）| [data/README.md](data/README.md) |
-| **`quant/dashboard/`** | 只读作战监控面板（Flask :5002 + WS 跳价 + 状态雷达） | [dashboard/README.md](dashboard/README.md) |
-| **`quant/hl/`** | Hyperliquid L1 接入、Agent 签名与协议网关 | [hl/README.md](hl/README.md) |
-| **`quant/scripts/`** | 门禁判官、生产发布与对照组工具集（现役、手动维护与对照脚本职责矩阵） | [scripts/README.md](scripts/README.md) |
-| **`quant/services/`** | 生产系统服务单元配置模板 (systemd / logrotate) | `quant/services/` |
-
----
-
-## 🚦 三、核心量化与工程准则
-
-1. **瞬态数据与静态架构彻底隔离**:
-   资金余额、持仓、成交、当前池成员等均属**运行时账本**，单一事实源在生产数据库，严禁在文档中硬编码。
-2. **信号物理同源**:
-   实盘（Rust）撮合引擎、Python 回测引擎与 Rust 回测内核必须共用同源信号逻辑与参数指纹校验。
-3. **严格只读沙盒**:
-   研究沙盒与回测系统对生产数据库强制只读（`mode=ro`）；生产交易核心严禁反向依赖研发代码。
-4. **单一时区规范**: 全系统内部唯一采用 **UTC**。
-5. **WSL 执行铁律**: 所有命令必须在 WSL (Ubuntu-24.04) 执行。
-
----
-
-## 💻 四、标准操作命令 (Standard CLI)
-
-```bash
-# 1. 引擎状态 (只读)
-wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python3 quant/scripts/control.py status"
-
-# 2. 本地代码门禁一键质检 (语法/未定义变量/单测/参数白盒审计)
-wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/code_check.py"
-
-# 3. 官方标准 14D 滚动走步回测
-wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14"
-
-# 4. 实盘 vs 回测逐笔对账 (只读本地账本副本)
-wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/compare_trades.py --live-db <账本副本> --limit 15"
-
-# 5. Python vs Rust 双引擎物理微观对账
-wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/compare_rust_py.py"
-```
-
----
-
-## 📚 五、核心设计与治理文档
-
-- [CLAUDE.md](../CLAUDE.md) — 系统全局架构宪法与任务映射表
-- [AGENTS.md](../AGENTS.md) — 运行环境准则与标准命令
-- [docs/STATUS.md](docs/STATUS.md) — 实盘与策略监控指标现状
-- [docs/TASK_BOARD.md](docs/TASK_BOARD.md) — 任务调度总看板与交接港
-- [docs/DECISIONS.md](docs/DECISIONS.md) — 架构决策记录台账 (ADR)
+- 面板只读，不持有任何私钥；环境里出现凭据就拒绝启动。
+- 服务器上的代码改动只走 `release_files.sh`，先合入 main 再发布。
+- 临时脚本只放 `scratch/`，不进 git。

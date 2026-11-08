@@ -1,23 +1,21 @@
-# 量化投研模块 (`quant/research/`)
+# 研究 (`quant/research/`)
 
-负责离线因子挖掘、IC 分析与市场状态画像。
-所有历史子课题研报、探索工具与数据已收拢至 `archive/research/`。
+方向是预测市场和链上，见 [结果市场蓝图](PM_BLUEPRINT.md) 和 [平台远景](PLATFORM_VISION.md)。2026-11-08 以前突破时期的研究工具在标签 `pre-restructure-20261108` 里。
 
 ---
 
-## 1. 现役文件清单
+## 1. 文件
 
-| 文件 | 职责说明 | 运行与测试 |
-| :--- | :--- | :--- |
-| `factor_lab.py` | 因子计算、IC/IR 分析、前向收益衰减检验 | `python quant/research/factor_lab.py` |
-| `regime_profiler.py` | 市场波动率与截面离散度画像分析 | `python quant/research/regime_profiler.py` |
-| `engineering_validation_20261024.py` | Q1 工程验证的逐轮原始日志、数字退出码和统计收据（不做策略研究） | `python quant/research/engineering_validation_20261024.py --help` |
-| `release_rebuild_validation_20261024.py` | L3 禁网 release 双环境重建和逐笔/逐 bar 对照 | `python quant/research/release_rebuild_validation_20261024.py --help` |
-| `quick_check_20261107.py` | 封存前数据的只读快查：亏损期频率、利润集中度、实盘和回测逐笔对比 | 用法见文件头 |
-| [10-29定日回放](../../archive/research/breakout-replay-20261029/REPORT.md) | 实际池、独立门禁及三笔止损，未改模型 | [复现](../../archive/research/breakout-replay-20261029/replay.py) |
-| [历史止损核查](../../archive/research/backtest-stop-review-20261030/REPORT.md) | 既有回测连亏/同轮止损/门禁空仓描述性复核，已归档 | [只读复现脚本](../../archive/research/backtest-stop-review-20261030/analyze.py) |
-| `REGISTRY.md` | 因子候选与淘汰登记册 | 只读台账 |
-| `ALPHA_CANDIDATES_SPEC.md` | 独立 Alpha 候选模型规格书 (H1~H4 冻结规格) | 规格文档 |
+| 文件 | 做什么 |
+| :--- | :--- |
+| `pm_pricing.py` | 结果合约定价：到期高于、触及向上、触及向下；实际波动率和指数加权波动率 |
+| `pm_data.py` | 读取链上录制器写下的数据 |
+| `REGISTRY.md` | 所有试过的候选登记，含失败的 |
+| `PM_BLUEPRINT.md` | 结果市场一页蓝图：做什么、不做什么、风险上限、何时停 |
+| `PLATFORM_VISION.md` | XNLH 以后的平台形态 |
+| `RESTRUCTURE_PLAN.md` | 2026-11-08 全面整理的方案和进度 |
+| `HANDOFF_PLAN.md` | Claude 不在时其他模型能做的本机任务 |
+| `studies/2026-11-08/` | 选股拆解、同板块配对、Polymarket 校准、趋势跟踪四项研究的规格、脚本和结果。选股和配对的脚本依赖已归档的模块，要在上面的标签下复现 |
 
 ---
 
@@ -42,4 +40,4 @@
 6. 事后拟合加过滤器：须先过 14 天无前视滚动回测和向前验证，才可提议上线。
 7. 报告 bps 必须写明费率档，口径见 quant/docs/STATUS.md。
 8. 两个执行者结果对不上：先定位口径差，不取平均，也不取其一。
-9. 研究规格、登记、报告放在本目录，在本 README 里留索引，研究结束后归入 archive/；不占全仓 20 篇名额。
+9. 研究规格、登记、报告放在本目录，在本 README 里留索引，研究结束后归入 studies/<日期>/；不占全仓 20 篇名额。

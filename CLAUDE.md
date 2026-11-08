@@ -1,52 +1,49 @@
 # CLAUDE.md
 
-XNLH 多资产量化交易系统。两条线：Rust 负责生产撮合和运维（`xnlh-real`、`xnlh-ops`），Python 负责离线投研、周二选股、只读面板和本机运维脚本。
-行为边界遵循 `AGENTS.md`，编码与沟通风格遵循 `GEMINI.md`。
+XNLH：Hyperliquid 上的预测市场与链上交易系统。Rust 放交易所客户端、共用核心和运维工具（`quant-rs/`）；Python 放链上录制、xyz 采集、1m 同步、只读面板、研究、发布和备份（`quant/`）。
+行为边界遵循 `AGENTS.md`，编码与沟通风格遵循 `GEMINI.md`。2026-11-08 以前的突破策略、选股、回测和交易引擎在标签 `pre-restructure-20261108`。
 
-> **必读指针**：动规则、做决策、接任务前，`quant/docs/DECISIONS.md` 与 `quant/docs/TASK_BOARD.md` 是必读，不是可查。
+> **必读指针**：动规则、做决策、接任务前，`quant/docs/DECISIONS.md` 与 `quant/docs/TASK_BOARD.md` 是必读，不是可查。方向以 `quant/research/PM_BLUEPRINT.md` 为准。
 
 ---
 
-## 1. 任务 → 文件映射表 (Task-to-File Map)
+## 1. 任务 → 文件映射表
 
-| 任务场景 | 核心目标文件 | 验证方式 |
+| 任务场景 | 核心文件 | 验证方式 |
 |---|---|---|
-| 查看/修改风控参数 | `quant-rs/bins/xnlh-real/src/config.rs` ↔ 本文 §3 | `cargo test -p xnlh-real` |
-| 调整突破策略信号 | `quant/trading/signal_builder.py` ↔ `quant-rs/crates/signal-builder/` | `python quant/scripts/compare_rust_py.py` |
-| 周二选股打分/换池 | `quant/universe/run_daily.py` ↔ `quant/universe/asset_score_v2.py` | `pytest quant/tests/test_rotation_freeze.py` |
-| 实盘对账与健康检查 | `xnlh-ops doctor`（服务器）/ `quant/scripts/control.py status`（本机）/ `compare_trades.py --live-db <副本>` | `control.py status` 只读 |
-| 生产部署与备份 | `quant/scripts/release_real.sh`（引擎）/ `release_files.sh`（ops 和文件）/ `pull_backups.py` | 报备四要素等用户批准，禁止私自执行 |
-| 全量代码合入门禁 | `quant/scripts/code_check.py` | `python quant/scripts/code_check.py --full`，提 PR 合入前必跑；纯文档见 AGENTS §1 |
-| 临时测试与排查脚本 | 唯一目录：`scratch/` | 随用随清，严禁入 git |
-| 文档地图与资产台账 | `README.md` §文档地图 | 上限与例外见 README.md「规则约束」 |
+| 结果合约定价、波动率 | `quant/research/pm_pricing.py` | `pytest quant/tests/test_pm_pricing.py` |
+| 读录制下来的数据 | `quant/research/pm_data.py` | `pytest quant/tests/test_pm_data.py` |
+| 链上录制器 | `quant/scripts/onchain_recorder.py` ↔ `quant/services/xnlh-onchain-recorder.service` | `pytest quant/tests/test_onchain_recorder.py` |
+| 面板 | `quant/dashboard/app.py`、`status.py`、`static/js/panel.js` | `pytest quant/tests/test_dashboard_status.py` |
+| 交易时段、市场日历 | `quant/core/sessions.py`、`quant/config/market_calendar.py` ↔ `contracts/market-calendar.*` | `python quant/scripts/generate_market_calendar.py --check` |
+| 资产编号 | `contracts/asset-identity.*` → `quant/hl/symbols.py`、`hl-client` | `python quant/scripts/generate_asset_identity.py --check` |
+| 交易所客户端（Rust） | `quant-rs/crates/hl-client/` | `cargo test --workspace --offline` |
+| 生产发布与备份 | `quant/scripts/release_files.sh`、`release_manifest.py`、`pull_backups.py` | 发布前按 AGENTS 报备，等用户批准 |
+| 合入门禁 | `quant/scripts/code_check.py` | `python quant/scripts/code_check.py --full`（六道） |
+| 临时脚本 | 只放 `scratch/` | 不进 git |
 
 ---
 
-## 2. 生产数据库读写矩阵 (单一事实源)
+## 2. 服务器上的数据
 
-生产数据库位于 `/opt/xnlh/data/` 与 `/opt/xnlh/quant/universe/`（本地对应 `data/`）：
+服务器 `/opt/xnlh/data/`，本机备份在 `D:\XNLH-backup\`：
 
-| 数据库 | 核心数据表 | 写入方 | 只读方 | 业务约束 |
-|---|---|---|---|---|
-| `trading_log.db` | `trades`, `equity`, `position_snapshots` | **Rust `xnlh-real`** (独占) | Python 看板, 对账工具 | 核心账本，Python 严禁写入 |
-| `trading_log.db` | `shadow_state` | **Rust `xnlh-real`** / **`xnlh-ops breadth`** (07:15) / **Python `run_daily`** (周二镜像) / **`oos_parity.py --auto`** (历史预注册门禁告警) | 看板, 对账工具, `xnlh-real gate.rs` | 门禁状态与选股/熔断影子键 |
-| `trading_log.db` | `pool_symbols` | **Python `run_daily.py`** (独占) | Rust `xnlh-real`, 看板 | 双周换池单事务原子写 (5 标的) |
-| `alpha_os.db` | `ohlcv_1h` | **Rust `xnlh-real`** (池内 5 标的, 整点) / **`xnlh-ops`** (全宇宙, 每日 07:15 补至当日 06:00) | 策略信号, 面包度计算, 看板 | 行情总库；池内按小时、全宇宙按**日频**刷新 |
-| `hyperliquid_1h.db` | `ohlcv_1h` | **Python `run_daily.py`** | 选股打分, 离线回测与研究 | 历史 1H K 线库 |
-| `universe.db` | `symbols`, `asset_scores`, `rolling_eval` | **Python `run_daily.py`** (独占) | 看板, 选股对账 | 选股引擎内部状态与打分 |
+| 位置 | 内容 | 写入方 | 保留 |
+|---|---|---|---|
+| `onchain/` | 结果市场合约与最活跃永续的盘口、成交、标记价、合约清单与结算 | `xnlh-onchain-recorder` | 服务器 3 天，本机长期 |
+| `market_data/`、`trades/` | xyz 股票永续盘口和成交 | `xnlh-market-collector` | 服务器 14 天，本机长期 |
+| `candles_1m/` | 120 个 xyz 标的的 1m K 线 | `sync_candles_1m.py`（每天 08:00 UTC） | 长期 |
+| `alpha_os.db` | 全宇宙 1 小时线 | `xnlh-ops breadth --refresh`（每天 07:15 UTC，不写门控） | 长期 |
+| `trading_log.db` | 旧引擎的账本，引擎已停 | 无人写入 | 只读保留 |
 
-- **环境实体区别（F04，2026-10-13 核对）**：上述表描述生产逻辑职责。生产13:02副本清单记录四个不同实体；本地 data/hyperliquid_1h.db -> alpha_os.db 是同一物理行情库的两个入口，不能按独立写权限域或两份备份描述。以 Path.resolve() 与设备/inode识别实体，备份按实体去重并保留逻辑名映射；只读方两条入口均须只读打开。当前保留别名，拔链/分库/路径重写仍按AGENTS先审批计划。本地镜像不代表当前生产新鲜度。
-
-- 看板进程 (`quant/dashboard/app.py`) 全局只读 (`mode=ro`)，禁止任何写操作。
-- `quant/trading/` 虽禁作实盘主进程，但仍为选股在役依赖（`run_daily` 经 `trading.state` 写 `shadow_state`，12 个文件在 import 闭包中随部署上云）。
-- **资金安全底线**：Master 钱包冷存资金所有权，云端仅持有无提现权限的 Agent Wallet 代理私钥。
+- 面板只读，不持有私钥；环境里出现凭据就拒绝启动。
+- 读生产数据库要单独取得同意，只用 `.backup` 副本。
+- **资金安全底线**：主钱包冷存资金，服务器只持有无提现权限的代理钱包私钥。
 
 ---
 
-## 3. 现役风控参数与硬限制
+## 3. 风险上限（user 2026-11-08 定）
 
-- **单标的仓位上限**: `WEIGHT_PER_ASSET = 0.20` (单笔 20%，2.0x 杠杆下名义敞口 40%，5 仓打满 200%)。
-- **累计最大回撤熔断**: `MAX_DRAWDOWN_LIMIT = 0.10` (高位回撤 ≥10% 停机告警)。
-- **单日亏损熔断**: `DAILY_LOSS_LIMIT = 0.05` (日损 ≥5% 停机)。
-- **连续亏损熔断**: `CONSECUTIVE_LOSS_LIMIT = 6` (连续 6 笔亏损停机，冷却 12 小时)。
-- **出场控制**: Plan C 保本锁 (+1.5% 触发，挂成本 +0.2%)、硬止损 3%、跟踪止盈 1.5%、止盈 8%、持仓上限 3 小时、当日收盘强平 (EOD)。
+- 结果市场实盘总止损 200 U，到了就停，等 user 决定。
+- 单日最多亏 50 U，同一到期时间合计最多亏 60 U，单份合约最多压 30 U，每次 10 到 20 U。
+- 上实盘前，模型校准和扣费后的验证都要过；平台上只留够用的资金，利润定期提走。
