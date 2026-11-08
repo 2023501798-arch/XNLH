@@ -1,0 +1,17 @@
+[Unit]
+Description=XNLH on-chain recorder (public Hyperliquid data only: outcome markets and busiest perps)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=admin
+WorkingDirectory=/opt/xnlh
+ExecStart=/opt/xnlh/.venv/bin/python -m quant.scripts.onchain_recorder --data-dir /opt/xnlh/data/onchain --perps 20 --ttl-days 7
+Restart=on-failure
+RestartSec=10
+Nice=10
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

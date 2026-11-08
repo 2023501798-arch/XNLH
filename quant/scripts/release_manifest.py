@@ -34,6 +34,7 @@ FILES = sorted({
     'quant/scripts/init_trading_db.py',
     'quant/scripts/backfill_hl_history.py',
     'quant/scripts/market_collector.py',
+    'quant/scripts/onchain_recorder.py',
     'quant/scripts/sync_candles_1m.py',
     'quant/dashboard/app.py',
     'quant/dashboard/runtime_status.py',
