@@ -2,6 +2,18 @@
 
 > 更新：2026-11-08，claude / qoder（收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
 
+<a id="decision-dec-20261108-09-drop-db-backup-check"></a>
+## [DEC-20261108-09] 去掉服务器数据库备份的检查（claude）
+
+- **背景**：旧引擎的两条数据库备份随 crontab 一起移除，面板和巡检还在看 `backup/trading_log_daily_*.db.gz` 的年龄，约 36 小时后会误报。
+- **批准**：常备授权（不涉及钱、钱包、架构），2026-11-08 13:4x UTC。
+- **发布**：dae6511e，门禁 6/6（Python 258、Rust 117）；`release_files.sh` 替换 `status.py`、`panel.js`、`watch.py`，备份 `/opt/xnlh/backup/release-dae6511`。
+- **核对**：三个服务 active，面板未登录 401，巡检 `problems=[]`。
+- **回退**：从 `/opt/xnlh/backup/release-dae6511` 拷回三份文件并重启面板。
+- **另记**：服务器其余代码仍是 bc130bf1 时的版本；下次发布 `symbols.py` 或 `market_collector.py` 前，要先把新文件 `quant/hl/hl_meta.json` 放上去。
+
+---
+
 <a id="decision-dec-20261108-08-binance-1m"></a>
 ## [DEC-20261108-08] 补齐 Binance BTC/ETH 1m 底层数据（qoder）
 
