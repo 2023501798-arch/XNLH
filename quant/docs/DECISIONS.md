@@ -10,6 +10,7 @@
 - **合入**：main 快进到 b331d915，已推送。
 - **发布（生产）**：10:15 UTC 新建 `quant/core/`（属主权限照 `quant/dashboard/`），同目录暂存、核对 sha 后原子放入 3 个新文件：`dashboard/status.py` aad0c003、`core/sessions.py` 98997a46、`core/alert.py` 25ad9dd3。`release_files.sh b331d915` 替换 8 个文件（面板后端、模板、样式、脚本、采集器、1m 同步、市场日历、config 初始化），旧件在 `/opt/xnlh/backup/release-b331d91/`，面板 10:16:44 重启。10:17:15 重启 xyz 采集器跑新代码，约 10 秒没录。
 - **核对**：未登录 401，面板日志无报错；服务器上直接调用读取模块，录制器（111 份在售合约，10 秒前写入）、结果市场、数据、服务四块都读出；采集器继续写入；1m 同步新代码能加载。账户卡片未配置地址，显示“面板没配置账户地址”。
+- **账户卡（10:3x UTC，user 发来公开地址）**：`.env.dashboard` 先备份到 `/opt/xnlh/backup/env-dashboard-20261108.bak`（600），只追加一行 `XNLH_ACCOUNT_ADDRESS`，原内容未读，权限仍 600，重启面板。读到权益 752.69、空仓。统一账户的钱在现货，可提改为永续可提加现货未占用 USDC（92a54372，`release_files.sh` 替换 `status.py`，旧件 `/opt/xnlh/backup/release-92a5437/`）。
 - **没动**：服务器上旧的 `quant/trading`、`quant/universe` 等文件和 `xnlh-real` 还在，下一步移除。
 - **回退**：备份目录里的 8 个文件放回，删掉 3 个新文件，重启面板和采集器。
 
