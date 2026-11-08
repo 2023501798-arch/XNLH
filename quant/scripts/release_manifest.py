@@ -18,6 +18,8 @@ FILES = sorted({
     *_python_files('quant/trading'),
     *_python_files('quant/trading/factors'),
     *_python_files('quant/config'),
+    'quant/core/sessions.py',
+    'quant/core/alert.py',
     # rotation_driver is an offline experiment and imports a selector the server does not have.
     *_python_files('quant/hl', skip=('rotation_driver.py',)),
     'contracts/manifest.json',

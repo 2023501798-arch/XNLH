@@ -3,8 +3,8 @@ import stat
 
 import pytest
 
-from trading import alert as module
-from trading.alert import TelegramAlert
+from quant.core import alert as module
+from quant.core.alert import TelegramAlert
 
 
 def fake_ops(tmp_path, monkeypatch, body):

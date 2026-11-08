@@ -77,8 +77,8 @@ def test_override_and_fingerprint_in_throat(tmp_path, monkeypatch):
     """咽喉函数三级判定: 种子 > 美盘例外 > 指纹。"""
     db = _make_db(tmp_path, kr_v=100.0, us_v=10.0, sym='NEWKR')
     clear_cache()
-    from trading import signal_builder as sb
-    import config.session_detect as sd
+    import quant.core.sessions as sb
+    import quant.config.session_detect as sd
 
     monkeypatch.setattr(sb, 'KR_STOCK_CODES', set())
     monkeypatch.setattr(sd, '_default_db', lambda: db)
@@ -125,8 +125,8 @@ def test_jp_symbols_classify_kr_window(tmp_path, monkeypatch):
     """
     db = _make_db(tmp_path, kr_v=10.0, us_v=100.0, sym='KIOXIA')
     clear_cache()
-    from trading import signal_builder as sb
-    import config.session_detect as sd
+    import quant.core.sessions as sb
+    import quant.config.session_detect as sd
 
     monkeypatch.setattr(sd, '_default_db', lambda: db)
     # 指纹被引向 US 仍须返回 KR —— 显式映射替代"恰好落对窗口"。
