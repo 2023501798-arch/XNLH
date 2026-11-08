@@ -2,14 +2,8 @@
 resolver = "2"
 members = [
     "crates/quant-core",
-    "crates/sltp-engine",
-    "crates/signal-builder",
-    "crates/portfolio-engine",
-    "crates/quant-pyo3",
     "crates/hl-client",
     "crates/telegram",
-    "bins/backtest-cli",
-    "bins/xnlh-real",
     "bins/xnlh-ops",
 ]
 
