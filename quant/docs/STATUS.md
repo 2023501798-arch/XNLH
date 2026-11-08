@@ -3,7 +3,11 @@
 > 更新：2026-11-03，codex。本批仅面板双文件发布，独立服务/静态后检至2026-11-02 17:58:27 UTC；没有新增生产财务读库。real财务/二进制核验仍按此前获准副本时点，下方原记录保留。
 > 工作队列见 [TASK_BOARD](TASK_BOARD.md)，系统职责与历史依据见 [阶段知识总览](../../archive/docs/SYSTEM_KNOWLEDGE_20261101.md)。
 
-## 当前状态（2026-11-08 04:2x，引擎已停）
+## 当前状态（2026-11-08 08:04，引擎已停，链上录制器在录）
+
+xnlh-real 仍停。新增 `xnlh-onchain-recorder` 只读录制结果市场和最活跃永续，数据保留 3 天，本机每天拉回。[完整记录](DECISIONS.md#decision-dec-20261108-02-onchain-recorder)
+
+## 上一次变更（2026-11-08 04:2x，引擎已停）
 
 突破策略验证失败，xnlh-real 已停并禁用，空仓。4 条推送定时任务暂停，其余照常。[完整记录](DECISIONS.md#decision-dec-20261108-01-breakout-stop)
 

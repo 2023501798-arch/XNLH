@@ -4,6 +4,18 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261108-02-onchain-recorder"></a>
+## [DEC-20261108-02] 上线只读链上录制器，本机每天拉回（claude）
+
+- **背景**：方向定为 Hyperliquid 结果市场按模型定价（[蓝图](../research/PM_BLUEPRINT.md)）。已结算合约查不到历史价格，只能自己录。
+- **批准人与时刻**：user “部署录制器”，约 08:00 UTC。新增服务属于架构改动，按常备授权逐条确认。
+- **内容**：`quant/scripts/onchain_recorder.py`（ba3d1db3，sha fddca573）只读公开接口，录价格类结果合约的盘口和成交（带地址）、标的永续的标记价与持仓量、合约清单与结算，以及成交额最大的 20 个永续的盘口和成交。不碰私钥，不写 `trading_log.db`。
+- **部署**：08:03:52 UTC 新文件同目录暂存、sha 核对后原子替换，属主权限照 `market_collector.py`；`/etc/systemd/system/xnlh-onchain-recorder.service`（sha d3b55b8d）enable 并启动，内存上限 300 MB，启动后 64 MB。数据在 `/opt/xnlh/data/onchain`，保留 3 天，本机试跑估算每天 200 到 500 MB。引擎仍停，面板和原采集器照常。
+- **本机**：`pull_backups.py` 每天把已结束的小时文件拉到 `D:\XNLH-backup\onchain`，解压检查后才保留；最新一小时超过 4 小时未更新就报警，录制器停了能被发现。
+- **回退**：`sudo systemctl disable --now xnlh-onchain-recorder`，删除服务文件后 `daemon-reload`，删除 `/opt/xnlh/data/onchain` 和脚本。
+
+---
+
 <a id="decision-dec-20261108-01-breakout-stop"></a>
 ## [DEC-20261108-01] 突破策略验证失败，停引擎（claude）
 
