@@ -58,10 +58,10 @@ def test_receipt_unique_runs_and_no_automatic_import_writes(tmp_path):
 
 
 def test_receipt_events_preserve_skip_and_incomplete_results(tmp_path):
-    event = dict(seq=1, name="BLIND", status="SKIP", detail="fixture", elapsed_s=.1)
+    event = dict(seq=1, name="RUST_TESTS", status="SKIP", detail="fixture", elapsed_s=.1)
     body = "events.write_text(" + repr(json.dumps(event)+"\n") + ")\n"
     root, script = fixture_gate(tmp_path, body)
-    code, result, _, _, _ = capture(root, script, ["--full", "--skip-blind"])
+    code, result, _, _, _ = capture(root, script, ["--full"])
     assert code == 2 and result["proc_returncode"] == 0
     assert result["checks"][0]["status"] == "SKIP"
     assert result["full_gate_passed"] is False
@@ -96,14 +96,14 @@ def test_receipt_report_directory_cannot_escape_scratch(tmp_path):
 
 
 def patch_checks(monkeypatch, fail=None, crash=None):
-    names = {"check_syntax":"SYNTAX","check_f821":"F821","check_docs_audit":"DOCS_AUDIT","check_param_audit":"PARAM_AUDIT","check_rust_contract":"RUST_CONTRACT","check_data":"DATA","check_parity_contract":"PARITY_CONTRACT","check_blind":"BLIND","check_tests":"TESTS","check_integration":"INTEGRATION","check_rust_parity":"RUST_PARITY","check_ops_parity":"OPS_PARITY","check_rust_tests":"RUST_TESTS"}
+    names = {"check_syntax": "SYNTAX", "check_f821": "F821", "check_contracts": "CONTRACTS", "check_docs_audit": "DOCS_AUDIT",
+             "check_tests": "TESTS", "check_rust_tests": "RUST_TESTS"}
     for function, name in names.items():
         def check(*args, _name=name, **kwargs):
             if crash == _name:
                 raise RuntimeError("fixture crash")
             gate.record(_name, _name != fail, "fixture", elapsed=.01)
         monkeypatch.setattr(gate, function, check)
-    monkeypatch.setattr(gate, "ShmGateCache", lambda **kw: contextlib.nullcontext())
 
 
 def test_real_orchestrator_retains_every_check(monkeypatch):
@@ -113,14 +113,14 @@ def test_real_orchestrator_retains_every_check(monkeypatch):
     assert len(gate.RESULTS) == len(receipts.EXPECTED_CHECKS)
 
 
-def test_real_orchestrator_phase_one_failure_still_stops_heavy_checks(monkeypatch):
-    patch_checks(monkeypatch, fail="DATA")
+def test_real_orchestrator_runs_every_check_even_after_a_failure(monkeypatch):
+    patch_checks(monkeypatch, fail="CONTRACTS")
     assert gate.run_checks(["--full"]) == 1
-    assert len(gate.RESULTS) == 7 and "BLIND" not in {row[0] for row in gate.RESULTS}
+    assert len(gate.RESULTS) == len(receipts.EXPECTED_CHECKS)
 
 
 def test_real_orchestrator_exception_is_not_swallowed(monkeypatch):
-    patch_checks(monkeypatch, crash="OPS_PARITY")
+    patch_checks(monkeypatch, crash="TESTS")
     with pytest.raises(RuntimeError, match="fixture crash"):
         gate.run_checks(["--full"])
 
@@ -131,8 +131,8 @@ def test_cli_delegates_to_parent_capture_and_keeps_gate_flags(monkeypatch, tmp_p
         called.update(script=script, args=args, root=root, **kw)
         return 7
     monkeypatch.setattr(gate, "capture_gate", wrapper)
-    assert gate.main(["--full", "--skip-blind", "--report-dir", str(tmp_path)]) == 7
-    assert called["args"] == ["--full", "--skip-blind"]
+    assert gate.main(["--full", "--report-dir", str(tmp_path)]) == 7
+    assert called["args"] == ["--full"]
     assert Path(called["report_base"]) == tmp_path
 
 
@@ -196,12 +196,12 @@ def test_complete_passes_and_fast_skips_are_distinct(tmp_path):
     code,result,_,_,_=capture(root,script,["--full"])
     assert code==0 and result["proc_returncode"]==0 and result["full_gate_passed"]
     for row in rows:
-        if row["name"] in ("BLIND","INTEGRATION","RUST_PARITY","OPS_PARITY"):
+        if row["name"] == "RUST_TESTS":
             row["status"]="SKIP"
     script.write_text("from pathlib import Path\nimport sys\nevents=Path(sys.argv[sys.argv.index('--_gate-events')+1])\nevents.write_text("+repr("".join(json.dumps(row)+"\n" for row in rows))+")\n")
     code,result,_,_,_=capture(root,script)
     assert code==0 and not result["full_gate_passed"]
-    assert len(result["skipped_checks"])==4
+    assert len(result["skipped_checks"])==1
 
 
 def test_receipt_save_failure_returns_nonzero_and_keeps_raw_log(monkeypatch,tmp_path):
