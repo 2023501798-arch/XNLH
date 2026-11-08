@@ -48,7 +48,7 @@ T1 至 T3 已完成，其他模型从 T4 开始。
 
 ### T4 Polymarket 短周期合约的历史（只下封存线之前）
 - 找出 Polymarket 上 BTC 的 15 分钟、5 分钟涨跌系列。可以参考 `scratch/pm-tools/poly_daily.py` 的写法（gamma 接口找 `series`，`clob` 接口的 `prices-history` 取分钟价格）。
-- **只下载 2026-09-29 12:00 UTC 之前结束的合约**，数据放 `scratch/pm-data/poly/short/`，不进 git。
+- **只下载 2026-09-29 12:00 UTC 之前结束的合约**，数据放 `data/research/raw/polymarket/short/`，不进 git。
 - 先只下最近 30 天的合约试一下体积和速度，写进汇报，等 Claude 决定要不要全量下载。
 
 ## 三、要 user 或 Claude 才能做的（只记下，不要做）

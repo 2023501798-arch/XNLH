@@ -2,6 +2,24 @@
 
 > 更新：2026-11-08，claude / qoder（收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
 
+<a id="decision-dec-20261108-07-research-data"></a>
+## [DEC-20261108-07] 研究数据收口：唯一分析根与 raw/normalized/derived 分层（qoder）
+
+- **背景**：Polymarket、趋势线和 XYZ 分钟库分散在 Claude worktree 的 `scratch/` 与 `D:\XNLH-backup\research`，与运行数据混用；分析脚本还硬编码 worktree 路径。
+- **批准人与时刻**：user “可以！然后注意做好数据的区分”，2026-11-08 约 20:05 UTC。
+- **收口**：所有研究原始数据移到 `D:\XNLH\data\research\raw\`：
+  - `polymarket/daily`（1,114 个合约 + 1,114 份分钟价）
+  - `polymarket/week`（15m 673 + 1h 169 = 842 个合约；762,180 笔成交、70,748 个分钟价；2026-09-21 至 09-28）
+  - `polymarket/probes`（早期探测响应，非正式样本）
+  - `hyperliquid/trend`（235 个 candle 文件 + 60 个 funding 文件，BTC/ETH 各 1,367 天）
+  - `hyperliquid/subhourly.db`（XYZ 5m/15m：1,038,467 行，103/104 个标的）
+  - `binance/` 待补 BTCUSDT/ETHUSDT 1m
+- **分层**：`raw/` 只增不改；`normalized/` 和 `derived/` 必须能由 raw 重建；根目录 `manifest.json` 记录来源/区间/行数/字节数，`SHA256SUMS` 覆盖 2,278 个 raw 文件（459,679,665 字节），`sha256sum -c` 全过。
+- **清理**：worktree 的 `scratch/pm-data`、`scratch/trend-data` 和 `D:\XNLH-backup\research` 已移空/删除；`pm-tools` 脚本路径改到新根；`HANDOFF_PLAN.md` 同步改路径。
+- **门禁**：WSL 全量 6/6（Python 258、Rust 117），记录 `scratch/code-check/20261108T121240207697-06a86qzq`。
+- **边界**：服务器 `/opt/xnlh/data` 仍是生产源；`D:\XNLH-backup` 仍是灾备，不作为分析源。本次不动服务器。
+- **回退**：按 manifest 路径把数据移回原处，并还原 `pm-tools`/`HANDOFF_PLAN.md` 的路径。
+
 <a id="decision-dec-20261108-06-data-root"></a>
 ## [DEC-20261108-06] 数据目录收口：删除 quant/data，只认根 data（qoder）
 
