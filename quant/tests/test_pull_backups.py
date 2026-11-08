@@ -50,14 +50,16 @@ def squeeze(plain, target):
 
 
 GOOD_CANDLES = gzip.compress(b't,o,h,l,c,v,n\n1794000000000,1,1,1,1,1,1\n')
+GOOD_HOUR = gzip.compress(b'{"ts":1794000000000,"coin":"BTC"}\n')
 
 
 class FakeServer:
     """Serves real gzip files. Only the transport is replaced."""
 
-    def __init__(self, folder, taken_at=TAKEN, corrupt_copy=False, candles=None):
+    def __init__(self, folder, taken_at=TAKEN, corrupt_copy=False, candles=None, onchain=None):
         self.folder, self.taken_at, self.corrupt_copy = Path(folder), taken_at, corrupt_copy
         self.candles = {'NVDA/20261106.csv.gz': GOOD_CANDLES} if candles is None else candles
+        self.onchain = {'trade/BTC/20261107_09.jsonl.gz': GOOD_HOUR} if onchain is None else onchain
 
     def newest(self, name):
         path = self.folder / f'{name}.db.gz'
@@ -74,6 +76,16 @@ class FakeServer:
                 info = tarfile.TarInfo(name)
                 info.size = len(self.candles[name])
                 tar.addfile(info, io.BytesIO(self.candles[name]))
+
+    def onchain_sizes(self):
+        return {name: len(data) for name, data in self.onchain.items()}
+
+    def fetch_onchain(self, names, local):
+        with tarfile.open(local, 'w') as tar:
+            for name in names:
+                info = tarfile.TarInfo(name)
+                info.size = len(self.onchain[name])
+                tar.addfile(info, io.BytesIO(self.onchain[name]))
 
     def fetch(self, remote, local):
         shutil.copy(remote, local)
@@ -112,7 +124,7 @@ def test_a_damaged_copy_is_not_kept(server_dir, tmp_path):
     dest = tmp_path / 'local'
     problems = pb.pull(FakeServer(server_dir, corrupt_copy=True, candles={}), dest, NOW, 30)
     assert 'digest' in problems[0]
-    assert not list(dest.rglob('*.gz')) and not list(dest.rglob('*.part'))
+    assert not list(dest.rglob('*.db.gz')) and not list(dest.rglob('*.part'))
 
 
 def test_shrinking_trades_keep_the_earlier_copy(server_dir, tmp_path):
@@ -338,3 +350,28 @@ def test_a_failed_bundle_still_clears_the_server_temp_file():
     with pytest.raises(pb.BackupProblem):
         server.fetch_candles(['NVDA/20261106.csv.gz'], 'unused')
     assert commands[-1].startswith('rm -f ')
+
+
+def test_finished_recorder_hours_are_copied_and_the_open_hour_is_not(tmp_path):
+    hours = {'trade/BTC/20261107_09.jsonl.gz': GOOD_HOUR, 'book/o278250/20261107_10.jsonl.gz': GOOD_HOUR,
+             'ctx/BTC/20261107_11.jsonl.gz': GOOD_HOUR, 'trade/BTC/../x/20261107_09.jsonl.gz': GOOD_HOUR}
+    dest = tmp_path / 'onchain'
+    assert pb.pull_onchain(FakeServer(tmp_path, onchain=hours), dest, NOW) == []
+    assert (dest / 'trade/BTC/20261107_09.jsonl.gz').read_bytes() == GOOD_HOUR
+    assert (dest / 'book/o278250/20261107_10.jsonl.gz').exists()
+    assert not (dest / 'ctx/BTC/20261107_11.jsonl.gz').exists(), 'the hour that just ended may still grow'
+
+
+def test_a_stopped_recorder_is_reported(tmp_path):
+    old = {'trade/BTC/20261107_05.jsonl.gz': GOOD_HOUR}
+    problems = pb.pull_onchain(FakeServer(tmp_path, onchain=old), tmp_path / 'onchain', NOW)
+    assert any('may have stopped' in p for p in problems)
+
+
+def test_a_damaged_recorder_hour_is_not_kept(tmp_path):
+    hours = {'trade/BTC/20261107_09.jsonl.gz': b'not gzip', 'trade/ETH/20261107_09.jsonl.gz': GOOD_HOUR}
+    dest = tmp_path / 'onchain'
+    problems = pb.pull_onchain(FakeServer(tmp_path, onchain=hours), dest, NOW)
+    assert problems == ['onchain: 1 damaged hour files not kept']
+    assert not (dest / 'trade/BTC/20261107_09.jsonl.gz').exists()
+    assert (dest / 'trade/ETH/20261107_09.jsonl.gz').exists()

@@ -44,6 +44,10 @@ CANDLE_NAME = re.compile(r'[A-Za-z0-9_-]+/\d{8}\.csv\.gz')
 # The newest day file is two days old just before the 08:00 UTC run. Older means a run was missed,
 # and the exchange only keeps 3.5 days, so this cannot wait for a person to notice.
 CANDLES_MAX_AGE_DAYS = 2
+ONCHAIN_REMOTE = '/opt/xnlh/data/onchain'
+ONCHAIN_NAME = re.compile(r'(book|trade|ctx|meta|settle)/[A-Za-z0-9_.-]+/(\d{8}_\d{2})\.jsonl\.gz')
+# The recorder keeps 3 days on the server. An hour is copied once it is over; older than this means it stopped.
+ONCHAIN_MAX_AGE = timedelta(hours=4)
 
 
 class BackupProblem(Exception):
@@ -177,11 +181,23 @@ class BackupServer(Server):
         return {pair[0]: int(pair[1]) for pair in pairs if len(pair) == 2 and pair[1].isdigit()}
 
     def fetch_candles(self, names, local):
-        bundle = '/tmp/xnlh-candles-pull.tar'
+        self._fetch_bundle(CANDLES_REMOTE, names, local, '1m candles', '/tmp/xnlh-candles-pull.tar')
+
+    def onchain_sizes(self):
+        result = self.run(f'cd {ONCHAIN_REMOTE} && find . -name "*.jsonl.gz" -printf "%P %s\\n"')
+        if result.returncode != 0:
+            raise BackupProblem('onchain: folder not readable on the server')
+        pairs = (line.split() for line in result.stdout.splitlines())
+        return {pair[0]: int(pair[1]) for pair in pairs if len(pair) == 2 and pair[1].isdigit()}
+
+    def fetch_onchain(self, names, local):
+        self._fetch_bundle(ONCHAIN_REMOTE, names, local, 'onchain', '/tmp/xnlh-onchain-pull.tar')
+
+    def _fetch_bundle(self, folder, names, local, label, bundle):
         try:
-            result = self.run(f'cd {CANDLES_REMOTE} && tar -cf {bundle} -T -', stdin_text='\n'.join(names) + '\n')
+            result = self.run(f'cd {folder} && tar -cf {bundle} -T -', stdin_text='\n'.join(names) + '\n')
             if result.returncode != 0:
-                raise BackupProblem('1m candles: could not bundle on the server')
+                raise BackupProblem(f'{label}: could not bundle on the server')
             self.fetch(bundle, local)
         finally:
             self.run(f'rm -f {bundle}')
@@ -264,6 +280,56 @@ def pull_candles(server, dest, now):
     return problems
 
 
+def check_onchain(data):
+    json.loads(gzip.decompress(data).decode().split('\n', 1)[0])
+
+
+def pull_onchain(server, dest, now):
+    """Copy recorder hours that are over and not held yet, or that grew after a late write."""
+    done = (now - timedelta(hours=1)).strftime('%Y%m%d_%H')
+    sizes = {}
+    for name, size in server.onchain_sizes().items():
+        match = ONCHAIN_NAME.fullmatch(name)
+        if match and match.group(2) < done:
+            sizes[name] = size
+    if not sizes:
+        return ['onchain: no finished hour on the server']
+    problems = []
+    newest = max(datetime.strptime(ONCHAIN_NAME.fullmatch(n).group(2), '%Y%m%d_%H').replace(tzinfo=timezone.utc)
+                 for n in sizes)
+    if now - newest > ONCHAIN_MAX_AGE:
+        problems.append(f'onchain: newest hour is {newest:%Y-%m-%d %H}:00 UTC, the recorder may have stopped')
+    missing = sorted(n for n in sizes if not (dest / n).exists() or (dest / n).stat().st_size != sizes[n])
+    if not missing:
+        return problems
+    dest.mkdir(parents=True, exist_ok=True)
+    bundle = dest / 'incoming.tar'
+    try:
+        server.fetch_onchain(missing, bundle)
+        bad = 0
+        with tarfile.open(bundle) as tar:
+            for name in missing:
+                data = tar.extractfile(name).read()
+                try:
+                    check_onchain(data)
+                except (OSError, ValueError, EOFError, zlib.error):
+                    bad += 1
+                    continue
+                final = dest / name
+                final.parent.mkdir(parents=True, exist_ok=True)
+                partial = final.with_name(final.name + '.part')
+                partial.write_bytes(data)
+                partial.replace(final)
+        if bad:
+            problems.append(f'onchain: {bad} damaged hour files not kept')
+        print(f'OK onchain: {len(missing) - bad} new hour files')
+    except (tarfile.TarError, KeyError, AttributeError, OSError) as error:
+        problems.append(f'onchain: {type(error).__name__}: {error}'[:200])
+    finally:
+        bundle.unlink(missing_ok=True)
+    return problems
+
+
 def load_latest(dest):
     try:
         return json.loads((dest / 'latest.json').read_text(encoding='utf-8'))
@@ -289,9 +355,13 @@ def pull(server, dest, now, keep):
         candle_problems = pull_candles(server, dest / 'candles_1m', now)
     except (BackupProblem, LinkDown) as error:
         candle_problems = [str(error)]
-    for problem in candle_problems:
+    try:
+        onchain_problems = pull_onchain(server, dest / 'onchain', now)
+    except (BackupProblem, LinkDown) as error:
+        onchain_problems = [str(error)]
+    for problem in candle_problems + onchain_problems:
         print(f'PROBLEM {problem}')
-    return problems + candle_problems
+    return problems + candle_problems + onchain_problems
 
 
 def report(server, problems):
