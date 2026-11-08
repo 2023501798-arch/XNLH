@@ -4,6 +4,18 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261108-03-restructure"></a>
+## [DEC-20261108-03] 全面整理：标签、证据材料移出主干、停突破定时任务（claude）
+
+- **背景**：突破策略结题后系统太乱，user 要求能复用的留下改造、不能复用的归档。方案见 [RESTRUCTURE_PLAN](../research/RESTRUCTURE_PLAN.md)。
+- **批准人与时刻**：user “确认方案”；阶段 1 user “执行吧”，约 09:2x UTC。
+- **阶段 0**：main f505df5a 打标签 `pre-restructure-20261108`，已推送，整理中任何一步都能整体退回。
+- **阶段 6**：`archive/` 1,611 个文件移出主干（f0fdf92f），仓库 1,973 个文件减到 361 个；Rust 测试的 4 份成交样本移到 `quant-rs/fixtures/`；删掉测退役 Python 引擎的测试。主仓库里 6 个被标记为不检查改动、内容和提交不同的 `archive/legacy_options` 文件，合入前原样备份到 `D:\XNLH-backup\archive-local-20261108\`。
+- **阶段 1（生产）**：crontab 先备份到 `/opt/xnlh/backup/crontab-20261108-stage1.txt`（12 行，0ba5055a）。周二 `run_daily` 注释并标 `#RESTRUCTURE-20261108`；07:15 `breadth` 去掉 `--write`，只刷新全宇宙小时线、不再写门控；删掉已暂停的 `signals --push`。心跳和体检推送保持暂停，阶段 7 改造后再开。仓库 `quant/services/xnlh.crontab` 同步为服务器现状。
+- **回退**：阶段 1 `crontab /opt/xnlh/backup/crontab-20261108-stage1.txt`；阶段 6 及以后 `git checkout pre-restructure-20261108`。
+
+---
+
 <a id="decision-dec-20261108-02-onchain-recorder"></a>
 ## [DEC-20261108-02] 上线只读链上录制器，本机每天拉回（claude）
 
