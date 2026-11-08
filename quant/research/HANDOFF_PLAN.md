@@ -16,9 +16,11 @@
 
 ## 二、可以做的任务
 
+T1 至 T3 已完成，其他模型从 T4 开始。
+
 每个任务做完：跑通测试，提交到自己的分支，在第五节写三行汇报（做了什么、测试结果、哪里没把握）。做不完或不确定就停，写下卡在哪里。
 
-### T1 定价函数（最优先）
+### T1 定价函数（已由 Claude 完成，2026-11-08，`pm_pricing.py`）
 - 新建 `quant/research/pm_pricing.py`，纯函数，只依赖 numpy 和 scipy：
   - `binary_above(S, K, sigma, tau)`：到期时价格高于 K 的概率，零利率、零漂移，`N(d2)`，`d2 = (ln(S/K) − σ²τ/2) / (σ√τ)`。`tau` 以年为单位。
   - `touch_up(S, H, sigma, tau)`：到期前**触及**上方 H（H > S）的概率，连续监控，对数价格漂移 ν = −σ²/2：`b = ln(H/S)`，`P = N((−b + ντ)/(σ√τ)) + exp(2νb/σ²) · N((−b − ντ)/(σ√τ))`。
@@ -31,13 +33,13 @@
   - 拿蒙特卡洛模拟（固定随机种子，至少 2 万条路径）对照，误差小于 0.01。
 - 算例供核对：S=76000，H=90000，σ=0.5，τ=23/365，零漂移公式约 0.177。
 
-### T2 波动率估计函数
+### T2 波动率估计函数（已由 Claude 完成，同上）
 - 在 `quant/research/pm_pricing.py` 里加：
   - `realized_vol(close_1m, window_minutes)`：1 分钟对数收益的标准差，按 `√525600` 年化；
   - `ewma_vol(close_1m, halflife_minutes)`：指数加权版本。
 - 加测试：常数价格返回 0；用已知波动率生成的随机序列，估计值误差在 10% 以内。
 
-### T3 录制数据读取
+### T3 录制数据读取（已由 Claude 完成，`pm_data.py`）
 - 新建 `quant/research/pm_data.py`：`load(kind, coin, start, end, root)`，读取 `<root>/<kind>/<coin 目录名>/<YYYYMMDD_HH>.jsonl.gz`，按 `ts` 排序，返回 DataFrame。
   - 目录名规则和 `quant/scripts/onchain_recorder.py` 里的 `dir_name` 一致：`:` 换成 `_`，`#` 换成 `o`。
   - `book` 类型额外给出 `best_bid`、`best_ask`、`mid`；`bids` 和 `asks` 的元素是 `[价格, 数量, 订单数]`，价格和数量可能是字符串，要转成浮点数。
