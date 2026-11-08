@@ -1,6 +1,22 @@
 # DECISIONS.md — 设计决策记录
 
-> 更新：2026-11-08，claude。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+> 更新：2026-11-08，claude / qoder（收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+
+<a id="decision-dec-20261108-05-ops-finish"></a>
+## [DEC-20261108-05] 运维收尾：新巡检与 crontab 上线（qoder）
+
+- **背景**：Claude 在发布新 `xnlh-ops`、`watch.py` 和面板文件后触发 5 小时限制；旧 crontab 仍引用已删除的 `doctor`、`fills`、`report`、`breadth`，选股库备份路径也已移走，11:30 UTC 起会连续失败。user “你接手吧”，约 10:43 UTC。
+- **批准人与时刻**：user “你接手吧”，2026-11-08 约 10:43 UTC。
+- **备份**：旧 crontab → `/opt/xnlh/backup/crontab-20261108-1045-before-watch.txt`；旧 needrestart 配置 → `/opt/xnlh/backup/needrestart-xnlh-exempt-20261108-1045.conf`。
+- **crontab（生产）**：装入 `quant/services/xnlh.crontab`（SHA `cfc3bb57dc1f…`），只保留 3 条任务：每 5 分钟 `quant.scripts.watch`、00:00 UTC 日报、08:00 UTC 抓 1m K 线；旧 `doctor`、`fills`、`report`、`breadth`、选股库备份和周二选股全部移除。
+- **needrestart（生产）**：装入 `quant/services/xnlh-needrestart-exempt.conf`（SHA `8e48f89dfa64…`，root:root 644），豁免名单从已移除的 `xnlh-real` 改为 `xnlh-onchain-recorder`、`xnlh-market-collector`、`xnlh-dashboard`；`needrestart -b` rc=0，候选服务中没有 xnlh 单元。
+- **巡检（生产）**：先做不发送的预检，五个板块全部 `ok`、`problems=[]`；手动执行 `watch` 和 `watch --summary` 均 rc=0；自然 cron 在 10:45:01 UTC 首跑记录 `problems=0`。日报已通过 Telegram 发送接口（summary rc=0）。
+- **门禁**：WSL 全量门禁 6/6（Python 258、Rust 117），记录在 `scratch/code-check/20261108T104704516190-bcp0hkrd`；Windows 本机因缺 `fcntl`/`quant_rs`/`Asia/Seoul` 时区源跑不了，未用于放行。
+- **核对**：`xnlh-dashboard`、`xnlh-market-collector`、`xnlh-onchain-recorder` 三个 active；`xnlh-real` inactive；面板未登录 401；未改数据库、未重启引擎、未替换二进制。
+- **回退**：`crontab /opt/xnlh/backup/crontab-20261108-1045-before-watch.txt`；`sudo cp /opt/xnlh/backup/needrestart-xnlh-exempt-20261108-1045.conf /etc/needrestart/conf.d/xnlh-exempt.conf`。
+- **待观察**：首次自然日报在次日 00:00 UTC；`watch_state.json` 在无问题时不会生成，这是正常行为。
+
+---
 
 <a id="decision-dec-20261108-04-panel-onchain"></a>
 ## [DEC-20261108-04] 整理合入 main，发布五张卡的新面板（claude）
