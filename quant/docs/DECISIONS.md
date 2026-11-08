@@ -4,6 +4,18 @@
 > 本轮只整理阅读入口，不新增政策、放宽权限或重新验收业务；本整理候选尚未合main。
 
 
+<a id="decision-dec-20261108-01-breakout-stop"></a>
+## [DEC-20261108-01] 突破策略验证失败，停引擎（claude）
+
+- **背景**：实盘 09-12 起 -6.13%，执行与回测对得上（14 笔对上，12 笔价差不超过 0.09%）。D-20261108-SELECT（规格先冻结）在 05-05 至 09-22 全宇宙 2703 笔上：ATR 和历史战绩两层都没过判定，突破后 3 小时顺向 +0.113% 低于往返成本 0.160%，毛收益每笔 +0.009%。优势只在 7 月中以前，参数 08-15 定稿，前半段很可能是设计用过的数据。[结果](../research/selection_decompose_20261108_result.md)
+- **批准人与时刻**：user “先停掉吧”，确认操作后 “执行”，约 04:25 UTC。
+- **决策**：突破策略结题。09-29 以后封存的数据不再用于检验它，留给下一个新策略。
+- **操作**：04:2x UTC `sudo systemctl disable --now xnlh-real`，之后 inactive、disabled、无进程。停前空仓、无挂单、无孤儿止损，体检 0 个问题，权益 752.69。crontab 先备份到 `/opt/xnlh/backup/crontab-20261108.txt`（12 行，d2d0a2f6），注释 4 行并标 `#STOP-20261108`：heartbeat、两条 preflight --push、signals --push。其余照常：备份、07:15 breadth、doctor、fills、report、周二 run_daily、1m 抓取、面板、采集器。
+- **影响**：不再开仓，不再写池内小时 K 线，全宇宙行情仍每天 07:15 刷新。面板显示引擎没在运行。
+- **回退**：`sudo systemctl enable --now xnlh-real`，`crontab /opt/xnlh/backup/crontab-20261108.txt`。
+
+---
+
 <a id="decision-dec-20261107-08-review-followup"></a>
 ## [DEC-20261107-08] Codex 复审后修 1m 完成判定，删 .env 里不用的密钥（claude）
 
