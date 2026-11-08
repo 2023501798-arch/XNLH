@@ -2,6 +2,18 @@
 
 > 更新：2026-11-08，claude / qoder（收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
 
+<a id="decision-dec-20261108-08-binance-1m"></a>
+## [DEC-20261108-08] 补齐 Binance BTC/ETH 1m 底层数据（qoder）
+
+- **背景**：Polymarket 的 BTC/ETH Up-or-Down 合约按 Binance 1 分钟 K 线收盘价结算；此前只有 Hyperliquid 1h，做不了 15m 合约和结算口径对齐。
+- **批准人与时刻**：user “拉数据吧”，2026-11-08 约 20:1x UTC。
+- **来源/范围**：`https://data.binance.vision` spot 1m；BTCUSDT/ETHUSDT 2025-03-01 至 2026-09-28。2025-03..2026-08 用月包，2026-09 只用 09-01..09-28 日包，避免把 09-29 12:00 UTC 封存线之后的数据带进来。
+- **规模/校验**：92 个 zip，79,148,795 字节；BTC 830,880 行、ETH 830,880 行；全部文件无缺分钟、无重复、无乱序，最后一行 `2026-09-28T23:59:00Z`。每文件 SHA/行数在 `data/research/raw/binance/manifest.json`。
+- **总校验**：研究 raw 共 2,372 个文件、538,874,582 字节；`SHA256SUMS` 重新生成并 `sha256sum -c` 全过。
+- **用途/边界**：K 取合约起止分钟的 `close`，波动率取之前 1m 收盘收益；这是 Binance 现货，不是 Hyperliquid 永续，避免基差污染。
+- **下一步**：建 `data/research/normalized/` 对齐面板与 `derived/` 模型输出；尚未开始。
+- **回退**：删除 `data/research/raw/binance/`，从 manifest 移除该项；数据可重新下载。
+
 <a id="decision-dec-20261108-07-research-data"></a>
 ## [DEC-20261108-07] 研究数据收口：唯一分析根与 raw/normalized/derived 分层（qoder）
 
