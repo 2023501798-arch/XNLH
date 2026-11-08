@@ -156,3 +156,9 @@ omp 早前依据是生产 `trades.fee_total` — **该值由引擎按常量算�
 | D-20261030-STOP | 固定既有实验，2026-09-29 00:00:00 UTC之前交易；连续亏损、同轮亏损及等待；不改参数、不读取后续盲测 | 已核查，归档；非新增候选 | [冻结规格](../../archive/research/backtest-stop-review-20261030/spec.md) / [结果](../../archive/research/backtest-stop-review-20261030/REPORT.md) |
 | D-20261030-NIGHT | 用户点名10-29实际事件，原参数/实际池/独立门禁，授权alpha只读副本 | 已核查归档，非新增alpha | [报告](../../archive/research/breakout-replay-20261029/REPORT.md) |
 | D-20261108-SELECT | 选股优势来自突破历史战绩（L_score）还是 ATR，附突破后方向诊断；05-05 至 09-22 每周窗口，封存副本，不改参数 | 已跑：A 和 L 都没过判定，方向 3 小时 +0.113% 低于成本；优势只在 7 月中以前 | [冻结规格](selection_decompose_20261108.md) / [结果](selection_decompose_20261108_result.md) / [脚本](selection_decompose_20261108.py) |
+
+## 九、新候选（2026-11-08 起，封存线前数据做前段和后段，盲测另冻结）
+
+| 编号 | 候选 | 变体数 | 状态 | 规格/来源 |
+|---|---|---|---|---|
+| C-20261108-PAIRS | 同板块美股永续距离法配对，2σ 开仓、穿均值平仓，文献参数 | 2（D 日线、H 小时线）+ 跨板块对照 | 规格已冻结，未跑 | [冻结规格](pairs_distance_20261108.md) / [脚本](pairs_distance_20261108.py) |
