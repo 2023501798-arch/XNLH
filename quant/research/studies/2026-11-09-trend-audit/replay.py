@@ -98,7 +98,8 @@ def replay(opening, close, rates, counts, weights):
         new_quantity[can_trade] = row.to_numpy()[can_trade] * nav / o[can_trade]
         notionals = new_quantity * open_mark
         cost = old.COST * float(abs(new_quantity - quantity) @ open_mark)
-        missing_close = int(np.count_nonzero(~can_mark & (new_quantity != 0)))
+        stale = ~can_mark & (new_quantity != 0)
+        missing_close = int(np.count_nonzero(stale))
         last = np.where(can_mark, c, open_mark)
         gross = overnight + float(new_quantity @ (last - open_mark))
         fund = float(notionals @ rates.loc[day].fillna(0.).to_numpy())
@@ -115,6 +116,8 @@ def replay(opening, close, rates, counts, weights):
                          funding=fund / initial_nav, known_net=net,
                          stressed_net=net - STRESS_RATE * missing_weight,
                          missing_open=missing_open, missing_close=missing_close,
+                         missing_close_assets=" ".join(weights.columns[stale]),
+                         stale_exposure=float(abs(notionals[stale]).sum() / initial_nav),
                          missing_hours=missing_hours, total_hours=total_hours,
                          missing_weight_hours=missing_weight, total_weight_hours=total_weight))
         quantity = new_quantity
@@ -162,6 +165,10 @@ def main():
                               removed_intent_days=int(peek.any(axis=1).sum()),
                               missing_open=int(now.missing_open.sum()), missing_close=int(now.missing_close.sum()),
                               missing_funding_hours=int(now.missing_hours.sum()), total_funding_hours=int(now.total_hours.sum()),
+                              missing_close_by_asset=now.missing_close_assets.str.split().explode().dropna().value_counts().to_dict(),
+                              terminal_stale_assets=now.missing_close_assets.iloc[-1].split(),
+                              terminal_stale_exposure=float(now.stale_exposure.iloc[-1]),
+                              max_stale_exposure=float(now.stale_exposure.max()),
                               funding_notional_coverage=1 - float(now.missing_weight_hours.sum() / now.total_weight_hours.sum()))
     left, right = (actual[k].loc[old.SPLIT:] for k in ('trend', 'long_only'))
     summary['late_correlation'] = float(left.corr(right))
