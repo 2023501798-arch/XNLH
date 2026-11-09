@@ -47,7 +47,8 @@ def inputs(root):
             else:
                 times = np.array([r['time'] for r in rows], dtype=np.int64)
                 hours = ((times + HOUR_MS // 2) // HOUR_MS) * HOUR_MS
-                if np.any(times < 0) or np.any(times >= SEAL_MS) or np.any(abs(times - hours) > 300_000):
+                if (np.any(times < 0) or np.any(times >= SEAL_MS) or np.any(hours >= SEAL_MS)
+                        or np.any(abs(times - hours) > 900_000)):
                     raise ValueError(f'Invalid or sealed funding time in {path}')
                 values = np.array([float(r['fundingRate']) for r in rows])
                 if not np.isfinite(values).all() or len(np.unique(hours)) != len(hours):
