@@ -166,3 +166,7 @@ omp 早前依据是生产 `trades.fee_total` — **该值由引擎按常量算�
 | C-20261108-PMCAL | Polymarket BTC/ETH 每日涨跌合约的校准和冷门偏差，附“买大概率一侧”规则；为 Hyperliquid 每日合约探路 | 1 个斜率检验 + 1 条规则 | 已跑：BTC 校准良好，偏差和规则都不成立 | [冻结规格](studies/2026-11-08/pm_calibration_20261108.md) / [结果](studies/2026-11-08/pm_calibration_20261108_result.md) / [脚本](studies/2026-11-08/pm_calibration_20261108.py) |
 | C-20261108-TREND | Hyperliquid 主交易所永续，20/60/120 天动量符号平均，按 60 天波动定仓，每月按成交额取前 20，扣成本和资金费 | 1 个规则 + 只做多对照 | 已跑：通过筛选，全段夏普 0.52、后段 0.84，回撤 −16.4% | [冻结规格](studies/2026-11-08/trend_hl_20261108.md) / [结果](studies/2026-11-08/trend_hl_20261108_result.md) / [脚本](studies/2026-11-08/trend_hl_20261108.py) |
 | C-20261108-PMMODEL | `pm_pricing.binary_above` 在 Polymarket 日频和 1h 上的样本外验证：Brier 对市场、增量回归、扣费 PnL | 2 个波动率窗口（60/240 分钟） | 已跑：日频稳定跑不过市场；1h 无显著增量；15m 缺 Chainlink TWAP 未验 | [结果](studies/2026-11-08/pm_model_validation_20261108_result.md) / [脚本](studies/2026-11-08/pm_model_validation_20261108.py) |
+
+## 趋势回测复核
+
+- C-20261109-TREND-AUDIT · 已登记，待运行。沿用原趋势信号和门槛，复核次日数据过滤、开盘成交与资金费覆盖。见 [冻结规格](studies/2026-11-09-trend-audit/SPEC.md)。
