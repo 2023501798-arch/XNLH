@@ -1,0 +1,208 @@
+{
+  "trend": {
+    "original": {
+      "early": {
+        "days": 547,
+        "ann_return": 0.0278678005201638,
+        "sharpe": 0.24018414944344402,
+        "max_dd": -0.1620335662494311
+      },
+      "late": {
+        "days": 455,
+        "ann_return": 0.1569831070583263,
+        "sharpe": 0.8409685454749595,
+        "max_dd": -0.13498613544845417
+      },
+      "all": {
+        "days": 1002,
+        "ann_return": 0.0846083142231071,
+        "sharpe": 0.5186133407446238,
+        "max_dd": -0.16369427784593982
+      }
+    },
+    "causal_close_diagnostic": {
+      "early": {
+        "days": 547,
+        "ann_return": 0.027863546102903758,
+        "sharpe": 0.24016227884858177,
+        "max_dd": -0.16203356624943155
+      },
+      "late": {
+        "days": 455,
+        "ann_return": 0.1569831070583252,
+        "sharpe": 0.84096854547496,
+        "max_dd": -0.13498613544845417
+      },
+      "all": {
+        "days": 1002,
+        "ann_return": 0.08460586349143928,
+        "sharpe": 0.5186016511908497,
+        "max_dd": -0.16369931113462244
+      }
+    },
+    "open_known_funding": {
+      "early": {
+        "days": 547,
+        "ann_return": 0.025592719628998895,
+        "sharpe": 0.22848675343871308,
+        "max_dd": -0.16322281254401683
+      },
+      "late": {
+        "days": 455,
+        "ann_return": 0.15443405655819142,
+        "sharpe": 0.8297795263434832,
+        "max_dd": -0.1351997016420181
+      },
+      "all": {
+        "days": 1002,
+        "ann_return": 0.08221267301436219,
+        "sharpe": 0.5072171411170525,
+        "max_dd": -0.16461310458099798
+      }
+    },
+    "open_funding_stress": {
+      "early": {
+        "days": 547,
+        "ann_return": 0.025566753142632015,
+        "sharpe": 0.22835309405837825,
+        "max_dd": -0.16325456225749357
+      },
+      "late": {
+        "days": 455,
+        "ann_return": 0.15443405655819142,
+        "sharpe": 0.8297795263434832,
+        "max_dd": -0.1351997016420181
+      },
+      "all": {
+        "days": 1002,
+        "ann_return": 0.08219771503344653,
+        "sharpe": 0.5071464883051368,
+        "max_dd": -0.16461310458099698
+      }
+    },
+    "removed_nonzero_intents": 2,
+    "removed_intent_days": 2,
+    "missing_open": 1423,
+    "missing_close": 1423,
+    "missing_funding_hours": 21,
+    "total_funding_hours": 514392,
+    "missing_close_by_asset": {
+      "RNDR": 799,
+      "FTM": 624
+    },
+    "terminal_stale_assets": [
+      "FTM",
+      "RNDR"
+    ],
+    "terminal_stale_exposure": 0.021590208041995778,
+    "max_stale_exposure": 0.0279648682062137,
+    "funding_notional_coverage": 0.9999512822473134
+  },
+  "long_only": {
+    "original": {
+      "early": {
+        "days": 547,
+        "ann_return": -0.00624264611598091,
+        "sharpe": 0.1404332447047418,
+        "max_dd": -0.3214613725045753
+      },
+      "late": {
+        "days": 455,
+        "ann_return": -0.034884992435848416,
+        "sharpe": 0.0642411957223524,
+        "max_dd": -0.4345456049310601
+      },
+      "all": {
+        "days": 1002,
+        "ann_return": -0.019352771610044117,
+        "sharpe": 0.10487705495801514,
+        "max_dd": -0.47388811529652
+      }
+    },
+    "causal_close_diagnostic": {
+      "early": {
+        "days": 547,
+        "ann_return": -0.006242709143964742,
+        "sharpe": 0.14043273738882778,
+        "max_dd": -0.3214614562992064
+      },
+      "late": {
+        "days": 455,
+        "ann_return": -0.03488499243584875,
+        "sharpe": 0.06424119572235214,
+        "max_dd": -0.4345456049310603
+      },
+      "all": {
+        "days": 1002,
+        "ann_return": -0.019352805563616515,
+        "sharpe": 0.10487674997923976,
+        "max_dd": -0.473888100331896
+      }
+    },
+    "open_known_funding": {
+      "early": {
+        "days": 547,
+        "ann_return": -0.008107402202082725,
+        "sharpe": 0.13453066626782864,
+        "max_dd": -0.3218879779832531
+      },
+      "late": {
+        "days": 455,
+        "ann_return": -0.03675028548353987,
+        "sharpe": 0.058463975264251115,
+        "max_dd": -0.43527708018504907
+      },
+      "all": {
+        "days": 1002,
+        "ann_return": -0.021217973704766746,
+        "sharpe": 0.0990299023323316,
+        "max_dd": -0.47522151658554546
+      }
+    },
+    "open_funding_stress": {
+      "early": {
+        "days": 547,
+        "ann_return": -0.008135585857574235,
+        "sharpe": 0.13444278338310225,
+        "max_dd": -0.3218879779832531
+      },
+      "late": {
+        "days": 455,
+        "ann_return": -0.03675028548353987,
+        "sharpe": 0.058463975264251115,
+        "max_dd": -0.43527708018504907
+      },
+      "all": {
+        "days": 1002,
+        "ann_return": -0.021233156126973407,
+        "sharpe": 0.09898311381397341,
+        "max_dd": -0.47522151658554646
+      }
+    },
+    "removed_nonzero_intents": 2,
+    "removed_intent_days": 2,
+    "missing_open": 1423,
+    "missing_close": 1423,
+    "missing_funding_hours": 21,
+    "total_funding_hours": 514416,
+    "missing_close_by_asset": {
+      "RNDR": 799,
+      "FTM": 624
+    },
+    "terminal_stale_assets": [
+      "FTM",
+      "RNDR"
+    ],
+    "terminal_stale_exposure": 0.039057217708886045,
+    "max_stale_exposure": 0.05662257149519843,
+    "funding_notional_coverage": 0.9999646002353333
+  },
+  "late_correlation": -0.325026828727283,
+  "screen_known_funding": {
+    "early_sharpe": true,
+    "late_sharpe": true,
+    "late_corr": true,
+    "late_drawdown": true
+  },
+  "complete_inputs": false
+}

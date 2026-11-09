@@ -4,7 +4,7 @@
 
 ## 当前工作
 
-- T-RES-20261109-TREND-AUDIT · codex · in_progress。只用封存前数据复核趋势候选。
+- T-RES-20261109-TREND-AUDIT · codex · pending_settlement_evidence。封存前复核完成，待核实 RNDR 与 FTM 下架结算，暂不进入盲测。见 [复核报告](../research/studies/2026-11-09-trend-audit/REPORT.md)。
 
 - T-RESTRUCTURE-20261108 · claude · in_progress（DEC-20261108-03、04）：主干整理和新面板已完成；剩服务器移除旧引擎与旧文件、精简 xnlh-ops、重开心跳和体检推送。
 - T-DATA-20261108-ONCHAIN-RECORDER · claude · deployed（DEC-20261108-02）：只读链上录制器上线，本机每天拉回；结果市场研究按蓝图进入阶段 0，2 到 3 周后看数据。
