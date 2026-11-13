@@ -36,7 +36,7 @@ CANDLE_NAME = re.compile(r'[A-Za-z0-9_-]+/\d{8}\.csv\.gz')
 CANDLES_MAX_AGE_DAYS = 2
 ONCHAIN_REMOTE = '/opt/xnlh/data/onchain'
 ONCHAIN_NAME = re.compile(r'(book|trade|ctx|meta|settle)/[A-Za-z0-9_.-]+/(\d{8}_\d{2})\.jsonl\.gz')
-# The recorder keeps 3 days on the server. An hour is copied once it is over; older than this means it stopped.
+# The recorder keeps 14 days on the server. An hour is copied once it is over; older than this means it stopped.
 ONCHAIN_MAX_AGE = timedelta(hours=4)
 ONCHAIN_BATCH_BYTES = 60 * 1024 * 1024
 STALE_LOCAL = timedelta(days=3)
@@ -143,7 +143,7 @@ def pull_onchain(server, dest, now):
     if not missing:
         return problems
     dest.mkdir(parents=True, exist_ok=True)
-    # Oldest first, in batches small enough to cross the proxy in time: the server deletes after 3 days,
+    # Oldest first, in batches small enough to cross the proxy in time: the server deletes after 14 days,
     # so after an outage the hours closest to deletion go first, and a slow link still saves part of the backlog.
     batches, batch, held = [], [], 0
     for name in sorted(missing, key=lambda n: (ONCHAIN_NAME.fullmatch(n).group(2), n)):
