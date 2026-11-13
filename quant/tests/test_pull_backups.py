@@ -202,3 +202,23 @@ def test_a_pull_copies_both_kinds_and_reports_only_their_problems(tmp_path):
     assert (dest / 'onchain' / 'trade' / 'BTC' / '20261107_09.jsonl.gz').exists()
     assert pb.status(dest, NOW) == []
     assert pb.status(tmp_path / 'empty', NOW) == ['1m candles: nothing recent held locally', 'onchain: nothing recent held locally']
+
+
+def test_a_backlog_comes_over_oldest_first_in_batches_and_a_timeout_keeps_what_arrived(tmp_path, monkeypatch):
+    import subprocess
+    hours = {f'trade/BTC/20261107_0{h}.jsonl.gz': GOOD_HOUR for h in range(1, 10)}
+    server = FakeServer(tmp_path, onchain=hours)
+    monkeypatch.setattr(pb, 'ONCHAIN_BATCH_BYTES', 3 * len(GOOD_HOUR))
+    asked, real = [], server.fetch_onchain
+
+    def slow_after_two(names, local):
+        asked.append(list(names))
+        if len(asked) == 3:
+            raise subprocess.TimeoutExpired('scp', 600)
+        real(names, local)
+    server.fetch_onchain = slow_after_two
+    dest = tmp_path / 'onchain'
+    problems = pb.pull_onchain(server, dest, NOW)
+    assert asked[0] == ['trade/BTC/20261107_01.jsonl.gz', 'trade/BTC/20261107_02.jsonl.gz', 'trade/BTC/20261107_03.jsonl.gz']
+    assert len(list(dest.glob('trade/BTC/*.jsonl.gz'))) == 6
+    assert problems == [p for p in problems if 'TimeoutExpired after 6 of 9' in p] and problems

@@ -14,6 +14,7 @@ import html
 import json
 import os
 import re
+import subprocess
 import sys
 import tarfile
 import zlib
@@ -37,6 +38,7 @@ ONCHAIN_REMOTE = '/opt/xnlh/data/onchain'
 ONCHAIN_NAME = re.compile(r'(book|trade|ctx|meta|settle)/[A-Za-z0-9_.-]+/(\d{8}_\d{2})\.jsonl\.gz')
 # The recorder keeps 3 days on the server. An hour is copied once it is over; older than this means it stopped.
 ONCHAIN_MAX_AGE = timedelta(hours=4)
+ONCHAIN_BATCH_BYTES = 60 * 1024 * 1024
 STALE_LOCAL = timedelta(days=3)
 
 
@@ -141,30 +143,43 @@ def pull_onchain(server, dest, now):
     if not missing:
         return problems
     dest.mkdir(parents=True, exist_ok=True)
+    # Oldest first, in batches small enough to cross the proxy in time: the server deletes after 3 days,
+    # so after an outage the hours closest to deletion go first, and a slow link still saves part of the backlog.
+    batches, batch, held = [], [], 0
+    for name in sorted(missing, key=lambda n: (ONCHAIN_NAME.fullmatch(n).group(2), n)):
+        if batch and held + sizes[name] > ONCHAIN_BATCH_BYTES:
+            batches.append(batch)
+            batch, held = [], 0
+        batch.append(name)
+        held += sizes[name]
+    batches.append(batch)
+    kept = bad = 0
     bundle = dest / 'incoming.tar'
-    try:
-        server.fetch_onchain(missing, bundle)
-        bad = 0
-        with tarfile.open(bundle) as tar:
-            for name in missing:
-                data = tar.extractfile(name).read()
-                try:
-                    check_onchain(data)
-                except (OSError, ValueError, EOFError, zlib.error):
-                    bad += 1
-                    continue
-                final = dest / name
-                final.parent.mkdir(parents=True, exist_ok=True)
-                partial = final.with_name(final.name + '.part')
-                partial.write_bytes(data)
-                partial.replace(final)
-        if bad:
-            problems.append(f'onchain: {bad} damaged hour files not kept')
-        print(f'OK onchain: {len(missing) - bad} new hour files')
-    except (tarfile.TarError, KeyError, AttributeError, OSError) as error:
-        problems.append(f'onchain: {type(error).__name__}: {error}'[:200])
-    finally:
-        bundle.unlink(missing_ok=True)
+    for batch in batches:
+        try:
+            server.fetch_onchain(batch, bundle)
+            with tarfile.open(bundle) as tar:
+                for name in batch:
+                    data = tar.extractfile(name).read()
+                    try:
+                        check_onchain(data)
+                    except (OSError, ValueError, EOFError, zlib.error):
+                        bad += 1
+                        continue
+                    final = dest / name
+                    final.parent.mkdir(parents=True, exist_ok=True)
+                    partial = final.with_name(final.name + '.part')
+                    partial.write_bytes(data)
+                    partial.replace(final)
+                    kept += 1
+        except (tarfile.TarError, KeyError, AttributeError, OSError, subprocess.TimeoutExpired) as error:
+            problems.append(f'onchain: {type(error).__name__} after {kept} of {len(missing)} files: {error}'[:200])
+            break
+        finally:
+            bundle.unlink(missing_ok=True)
+    if bad:
+        problems.append(f'onchain: {bad} damaged hour files not kept')
+    print(f'OK onchain: {kept} new hour files in {len(batches)} batches')
     return problems
 
 
