@@ -8,11 +8,11 @@
 
 ## 1. 运行环境与分级验证 (Verification Tiers)
 
-- **环境基线**：所有命令与脚本必须在 **WSL (Ubuntu-24.04)** 中运行：
-  ```bash
-  wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && <command>"
+- **环境基线**：所有命令与脚本在 **Windows (PowerShell)** 中原生运行：
+  ```powershell
+  cd D:\XNLH; <command>
   ```
-- **解释器**：`/home/man_shan_ji/xnlh-venv/bin/python` (已在 PATH 中)。
+- **解释器**：Windows 原生 Python (`python`，已在 PATH 中)。
 
 ### 分级验证要求 (禁止无差别跑全量门禁)
 1. **纯文档 / 文本修改**：直接检查 Markdown 内容与排版，**严禁跑耗时的 `code_check.py` 全量门禁**。纯文档合入 `main` 同样需要用户批准（见 §3 Ask First 1）。
@@ -61,11 +61,10 @@
 ### Never (绝对禁止)
 1. 严禁未经用户明确批准推送到 `main` 分支。已验收并按 §3 Ask First 1 报备的分支或提交，得到用户明确批准后，允许显式推送到 `refs/heads/main`，且必须为快进更新；严禁强推或覆盖主干历史。严禁在本地 `main` 上开发或提交，本地 `main` 只做 `git merge --ff-only origin/main`。
 2. 严禁在项目根目录或业务目录下随地创建临时排查文件。
-3. 严禁绕过 WSL 直接在 Windows PowerShell/CMD 运行项目 Python/Shell 脚本。
-4. 严禁未经授权连接生产执行任何写操作或自行回滚。
-5. 严禁私钥与凭据入库（私钥只在 `.env`，只读审计只用公钥地址）；严禁在云端直接 `git pull` 或手改生产代码，部署一律先本地后云端。
-6. 严禁跳过 回测 → Shadow → 实盘 直接上线策略；严禁事后拟合加过滤器（须先过 14 天无前视滚动回测及向前验证）。
-7. 严禁在生产启动 Python 实盘引擎（实盘只由 Rust `xnlh-real` 执行）；严禁复活已归档的废弃模块。
+3. 严禁未经授权连接生产执行任何写操作或自行回滚。
+4. 严禁私钥与凭据入库（私钥只在 `.env`，只读审计只用公钥地址）；严禁在云端直接 `git pull` 或手改生产代码，部署一律先本地后云端。
+5. 严禁跳过 回测 → Shadow → 实盘 直接上线策略；严禁事后拟合加过滤器（须先过 14 天无前视滚动回测及向前验证）。
+6. 严禁在生产启动 Python 实盘引擎（实盘只由 Rust `xnlh-real` 执行）；严禁复活已归档的废弃模块。
 
 ### 常备授权（2026-11-08 user 授予，仅限 Claude Code）
 本节只适用于 Claude Code（claude）。codex、gemini 等其他 Agent 不适用，仍按上一条逐条取得授权。
@@ -78,8 +77,8 @@
 
 ## 4. 生产运维与服务核查规范
 
-1. **查验服务状态 (WSL 侧)**：
-   ```bash
+1. **查验服务状态 (Windows 终端)**：
+   ```powershell
    ssh xnlh-aliyun "systemctl is-active xnlh-real && systemctl status xnlh-real | head -n 10"
    ```
    命令返回空或非 0 时不得直接断定 inactive，须用 `ps -ef | grep xnlh-real` 与日志交叉验证。
