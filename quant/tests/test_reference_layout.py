@@ -75,8 +75,12 @@ def test_actual_runtime_entries_import_from_release_payload_only(tmp_path):
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1",
            "PYTHON_DOTENV_DISABLED": "1", "XNLH_DATA_DIR": str(data), "DASHBOARD_USER": "layout-probe",
            "DASHBOARD_PASS": "layout-probe", "TZ": "UTC"}
+    # Windows Winsock/asyncio fails with WinError 10106 if SYSTEMROOT is stripped from subprocess env.
+    for key in ("SYSTEMROOT", "SYSTEMDRIVE"):
+        if key in os.environ:
+            env[key] = os.environ[key]
     result = subprocess.run([sys.executable, "-B", "-c", CHILD, str(release)], cwd=release, env=env,
-                            text=True, capture_output=True, timeout=45)
+                            encoding="utf-8", errors="replace", capture_output=True, timeout=45)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

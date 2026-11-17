@@ -13,13 +13,16 @@ _TIMEOUT_S = 30
 class TelegramAlert:
     def send(self, message: str) -> bool:
         try:
-            result = subprocess.run([str(_OPS), 'notify'], input=message, cwd=_ROOT, text=True,
+            # Send raw UTF-8 bytes so Windows default cp936/GBK encoding never crashes on emoji alerts.
+            result = subprocess.run([str(_OPS), 'notify'], input=message.encode('utf-8'), cwd=_ROOT,
                                     capture_output=True, timeout=_TIMEOUT_S, check=False)
         except (OSError, subprocess.SubprocessError) as error:
             print(f'  ALERT FAIL: {type(error).__name__}')
             return False
         if result.returncode != 0:
-            print(f'  ALERT FAIL: xnlh-ops notify exit {result.returncode}: {(result.stdout + result.stderr).strip()[-200:]}')
+            stdout = (result.stdout or b'').decode('utf-8', errors='replace')
+            stderr = (result.stderr or b'').decode('utf-8', errors='replace')
+            print(f'  ALERT FAIL: xnlh-ops notify exit {result.returncode}: {(stdout + stderr).strip()[-200:]}')
             return False
         return True
 

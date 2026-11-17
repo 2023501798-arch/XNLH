@@ -1,4 +1,4 @@
-{"end": "2027-12-31", "rules_sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b", "schema": 1, "start": "2026-01-01", "timezone_sha256": {"America/New_York": "e9ed07d7bee0c76a9d442d091ef1f01668fee7c4f26014c0a868b19fe6c18a95", "Asia/Seoul": "2c8f4bb15dd77090b497e2a841ff3323ecbbae4f9dbb9edead2f8dd8fb5d8bb4"}, "version": "exchange-2026-2027-v2", "days": {
+{"end": "2027-12-31", "rules_sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b", "schema": 1, "start": "2026-01-01", "timezone_sha256": {"America/New_York": "d7f2206b3a45989fc9ad63d558922532fa7352280d5f87176bf1db79cb1d1fa9", "Asia/Seoul": "64a70b6fbcc9b65e762dbd25eb89b6f40c137146edc8dbd4d081eafacdab78de"}, "version": "exchange-2026-2027-v2", "days": {
 "KR": {
 "2026-01-01": {"close_utc": null, "open_utc": null, "reason": "New Year's Day (元旦)", "regular_close_utc": null, "trading_day": false},
 "2026-01-02": {"close_utc": "2026-01-02 06:30:00", "open_utc": "2026-01-02 00:00:00", "reason": "regular", "regular_close_utc": "2026-01-02 06:30:00", "trading_day": true},

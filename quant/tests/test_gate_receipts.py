@@ -76,6 +76,7 @@ def test_receipt_rejects_malformed_event_stream_without_green(tmp_path):
     assert result["event_errors"] and not result["full_gate_passed"]
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='POSIX waitpid negative signal exit codes do not exist on Windows')
 def test_receipt_signal_return_code_is_not_rewritten(tmp_path):
     root, script = fixture_gate(tmp_path, "os.kill(os.getpid(),signal.SIGTERM)\n")
     code, result, _, _, _ = capture(root, script)
@@ -148,6 +149,7 @@ def test_parallel_record_events_are_complete(monkeypatch, tmp_path):
     assert {row["name"] for row in checks} == set(receipts.EXPECTED_CHECKS)
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='Windows TerminateProcess bypasses POSIX SIGTERM process-group handlers')
 @pytest.mark.parametrize("graceful", [False, True])
 def test_parent_sigterm_keeps_interrupted_receipt(tmp_path, graceful):
     handler = "signal.signal(signal.SIGTERM,lambda *args:sys.exit(0))\n" if graceful else ""

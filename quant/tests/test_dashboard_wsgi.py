@@ -11,11 +11,14 @@ import time
 import urllib.request
 import urllib.error
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[2]
 _CONNECT = socket.socket.connect
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='gunicorn requires POSIX fcntl and only runs on Linux')
 def test_real_wsgi_private_env_http_and_restart(tmp_path, monkeypatch):
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))

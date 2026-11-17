@@ -159,7 +159,11 @@ CHILD = r"""
 import asyncio, json, socket, sys, time
 from types import SimpleNamespace
 from quant.scripts import market_collector as m
-def blocked(*a, **k): raise AssertionError('network forbidden')
+original_connect = socket.socket.connect
+def blocked(self, address, *a, **k):
+    if self.family in (socket.AF_INET, socket.AF_INET6) and isinstance(address, tuple) and address and address[0] in ('127.0.0.1', '::1'):
+        return original_connect(self, address, *a, **k)
+    raise AssertionError('network forbidden')
 socket.socket.connect = blocked
 m.get_symbol_resolver = lambda: SimpleNamespace(has_symbol=lambda s: False)
 mode, root = sys.argv[1:3]
@@ -208,9 +212,15 @@ def test_cli_signal_flushes_and_releases_process_lock(tmp_path, mode, sig):
     env = dict(os.environ, PYTHON_DOTENV_DISABLED='1', PYTHONDONTWRITEBYTECODE='1',
                XNLH_DATA_DIR=str(tmp_path))
     root = Path(__file__).resolve().parents[2]
-    env['PYTHONPATH'] = str(root) + ':' + str(root / 'quant')
-    proc = subprocess.Popen([sys.executable, '-u', '-c', CHILD, mode, str(tmp_path)],
-                            cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    env['PYTHONPATH'] = os.pathsep.join((str(root), str(root / 'quant')))
+    popen_kw = dict(cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if os.name == 'nt':
+        # Windows Popen.send_signal(SIGTERM) calls uncatchable TerminateProcess; CTRL_BREAK_EVENT triggers SIGBREAK.
+        popen_kw['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
+        deliver_sig = signal.CTRL_BREAK_EVENT
+    else:
+        deliver_sig = sig
+    proc = subprocess.Popen([sys.executable, '-u', '-c', CHILD, mode, str(tmp_path)], **popen_kw)
     ready = threading.Event()
     output = []
     def reader():
@@ -223,7 +233,7 @@ def test_cli_signal_flushes_and_releases_process_lock(tmp_path, mode, sig):
     try:
         assert ready.wait(5), 'child did not reach transport wait'
         started = time.monotonic()
-        proc.send_signal(sig)
+        proc.send_signal(deliver_sig)
         proc.wait(timeout=3)
         thread.join(1)
         stderr = proc.stderr.read()
@@ -375,6 +385,8 @@ async def main():
         async with websockets.serve(peer, '127.0.0.1', 0) as server:
             collector.WS_URL = 'ws://127.0.0.1:'+str(server.sockets[0].getsockname()[1])
             signal.signal(signal.SIGTERM, lambda *args: collector.request_stop())
+            if hasattr(signal, 'SIGBREAK'):
+                signal.signal(signal.SIGBREAK, lambda *args: collector.request_stop())
             task = asyncio.create_task(collector.run_async())
             while collector.stats['trades_recv'] < 1:
                 await asyncio.sleep(0.005)
@@ -387,9 +399,14 @@ asyncio.run(main())
 def test_real_loopback_ws_sigterm_closes_transport_and_flushes(tmp_path):
     root = Path(__file__).resolve().parents[2]
     env = dict(os.environ, PYTHON_DOTENV_DISABLED='1', PYTHONDONTWRITEBYTECODE='1',
-               XNLH_DATA_DIR=str(tmp_path), PYTHONPATH=str(root)+':'+str(root/'quant'))
-    proc = subprocess.Popen([sys.executable,'-u','-c',REAL_WS_CHILD,str(tmp_path)],
-                            cwd=root,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+               XNLH_DATA_DIR=str(tmp_path), PYTHONPATH=os.pathsep.join((str(root), str(root / 'quant'))))
+    popen_kw = dict(cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if os.name == 'nt':
+        popen_kw['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
+        deliver_sig = signal.CTRL_BREAK_EVENT
+    else:
+        deliver_sig = signal.SIGTERM
+    proc = subprocess.Popen([sys.executable,'-u','-c',REAL_WS_CHILD,str(tmp_path)], **popen_kw)
     output = []
     ready = threading.Event()
     def read():
@@ -400,7 +417,7 @@ def test_real_loopback_ws_sigterm_closes_transport_and_flushes(tmp_path):
     thread.start()
     try:
         assert ready.wait(5)
-        proc.send_signal(signal.SIGTERM)
+        proc.send_signal(deliver_sig)
         proc.wait(timeout=4)
         thread.join(1)
         assert proc.returncode == 0, proc.stderr.read()

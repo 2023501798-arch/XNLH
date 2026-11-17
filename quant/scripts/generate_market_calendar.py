@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from datetime import date, datetime, time, timedelta, timezone
+import importlib.resources as resources
 from pathlib import Path
 from zoneinfo import ZoneInfo, TZPATH
 
@@ -21,6 +22,14 @@ def unique_pairs(pairs):
 
 
 def timezone_digest(zone):
+    # Prefer the cross-platform `tzdata` package so Windows and Linux pin identical TZif bytes.
+    try:
+        tz_root = resources.files('tzdata.zoneinfo')
+        tz_file = tz_root.joinpath(*zone.split('/'))
+        if tz_file.is_file():
+            return hashlib.sha256(tz_file.read_bytes()).hexdigest()
+    except ModuleNotFoundError:
+        pass
     for base in TZPATH:
         path = Path(base)/zone
         if path.is_file():

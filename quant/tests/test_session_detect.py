@@ -281,11 +281,13 @@ def test_session_relative_selected_directory_stays_selected(session_sources, mon
 
 def test_session_explicit_filename_uri_characters_remain_filename(session_sources):
     sd, _, selected, _ = session_sources
-    chosen = _source_db(selected, name='market #1?.db', market='KR')
+    # '?' is illegal on Windows NTFS, while '#', '%', and ' ' remain URI-special characters on both OSes.
+    filename = 'market #1 %.db' if os.name == 'nt' else 'market #1?.db'
+    chosen = _source_db(selected, name=filename, market='KR')
     before = chosen.read_bytes()
     assert sd.detect_by_volume('SOURCECHECK', db_path=chosen) == 'KR'
     assert chosen.read_bytes() == before
-    assert sorted(p.name for p in selected.iterdir()) == ['market #1?.db']
+    assert sorted(p.name for p in selected.iterdir()) == [filename]
 
 
 def test_session_cache_respects_requested_lookback(session_sources):

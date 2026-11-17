@@ -33,9 +33,28 @@ def _no_live_network(monkeypatch):
     import socket
     import requests
 
+    orig_connect = socket.socket.connect
+    orig_connect_ex = socket.socket.connect_ex
+
+    def _is_loopback(sock, address):
+        return (sock.family in (socket.AF_INET, socket.AF_INET6)
+                and isinstance(address, tuple) and address
+                and address[0] in ('127.0.0.1', '::1'))
+
+    def guard_connect(self, address, *args, **kwargs):
+        # Windows asyncio.ProactorEventLoop._make_self_pipe uses socketpair() over 127.0.0.1 loopback.
+        if _is_loopback(self, address):
+            return orig_connect(self, address, *args, **kwargs)
+        raise AssertionError('Live network access is forbidden in quant/tests')
+
+    def guard_connect_ex(self, address, *args, **kwargs):
+        if _is_loopback(self, address):
+            return orig_connect_ex(self, address, *args, **kwargs)
+        raise AssertionError('Live network access is forbidden in quant/tests')
+
     def blocked(*args, **kwargs):
         raise AssertionError('Live network access is forbidden in quant/tests')
 
-    monkeypatch.setattr(socket.socket, 'connect', blocked)
-    monkeypatch.setattr(socket.socket, 'connect_ex', blocked)
+    monkeypatch.setattr(socket.socket, 'connect', guard_connect)
+    monkeypatch.setattr(socket.socket, 'connect_ex', guard_connect_ex)
     monkeypatch.setattr(requests.sessions.Session, 'request', blocked)

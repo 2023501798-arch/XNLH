@@ -29,7 +29,11 @@ XNLH Hyperliquid 高频市场数据采集器 (market_collector)
 """
 import argparse
 import asyncio
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+    import msvcrt
 import gzip
 import json
 import logging
@@ -769,15 +773,49 @@ class MarketCollector:
 def acquire_process_lock(lock_file_path: Path):
     """文件锁: 保证云端或本地同一时刻仅有唯一一个采集实例在跑"""
     lock_file_path.parent.mkdir(parents=True, exist_ok=True)
-    f = open(lock_file_path, 'w')
+    if fcntl is not None:
+        f = open(lock_file_path, 'w')
+        try:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            f.write(f"{os.getpid()}\n")
+            f.flush()
+            return f
+        except (IOError, BlockingIOError):
+            f.close()
+            logger.error(f"无法获取进程锁 {lock_file_path}, 已有其他采集器实例在运行, 退出")
+            sys.exit(1)
+
+    # Windows fallback using msvcrt.locking on byte 0 without truncating an active lock file first.
+    f = open(lock_file_path, 'a+')
     try:
-        fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        f.seek(0)
+        f.truncate()
         f.write(f"{os.getpid()}\n")
         f.flush()
         return f
-    except (IOError, BlockingIOError):
+    except OSError:
+        f.close()
         logger.error(f"无法获取进程锁 {lock_file_path}, 已有其他采集器实例在运行, 退出")
         sys.exit(1)
+
+
+def release_process_lock(lock_file) -> None:
+    if lock_file is None:
+        return
+    try:
+        if fcntl is not None:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+        else:
+            lock_file.seek(0)
+            msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+    except Exception:
+        pass
+    try:
+        lock_file.close()
+    except Exception:
+        pass
 
 
 def main():
@@ -841,16 +879,13 @@ def main():
 
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
+    if hasattr(signal, 'SIGBREAK'):
+        signal.signal(signal.SIGBREAK, handle_signal)
 
     try:
         collector.run(duration_s=args.duration)
     finally:
-        if lock_file:
-            try:
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
-                lock_file.close()
-            except Exception:
-                pass
+        release_process_lock(lock_file)
 
 
 if __name__ == '__main__':

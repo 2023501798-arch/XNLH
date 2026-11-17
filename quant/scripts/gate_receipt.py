@@ -98,6 +98,14 @@ class CaptureInterrupted(BaseException):
 def stop_process(process, signum):
     if process is None or process.poll() is not None:
         return
+    if os.name == 'nt' or not hasattr(os, 'killpg'):
+        process.terminate()
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=2)
+        return
     try:
         os.killpg(process.pid, signum)
     except ProcessLookupError:
