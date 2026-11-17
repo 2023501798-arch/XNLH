@@ -1,13 +1,14 @@
 """Read what quant/scripts/onchain_recorder.py wrote: <root>/<kind>/<coin dir>/<YYYYMMDD_HH>.jsonl.gz."""
 import gzip
 import json
+import os
 import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
 
-DEFAULT_ROOT = '/mnt/d/XNLH-backup/onchain'
+DEFAULT_ROOT = r'D:\XNLH-backup\onchain' if os.name == 'nt' else '/mnt/d/XNLH-backup/onchain'
 
 
 def dir_name(coin):

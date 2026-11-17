@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Copy the server's 1m candles and on-chain recorder hours to this machine, check each file opens, and say so.
 
-    python3 quant/scripts/pull_backups.py            pull and check
-    python3 quant/scripts/pull_backups.py --status   report what is held locally, no network
+    python quant/scripts/pull_backups.py            pull and check
+    python quant/scripts/pull_backups.py --status   report what is held locally, no network
 
-Run from WSL by the Windows task every day. On the server it only reads, marks a good pull and sends failure alerts.
+Run natively on Windows (or POSIX) by the daily scheduled task. On the server it only reads, marks a good pull and sends failure alerts.
 Exit code 1 means a problem was printed. The old trading ledger and selection database stopped changing on
 2026-11-08; their last copies are under D:\\XNLH-backup\\2026-11-08.
 """
@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from server_link import LinkDown, Server  # noqa: E402
 
-DEFAULT_DEST = '/mnt/d/XNLH-backup'
+DEFAULT_DEST = r'D:\XNLH-backup' if os.name == 'nt' else '/mnt/d/XNLH-backup'
 OPS = '/opt/xnlh/bin/xnlh-ops'
 # The server watch reads the age of this file.
 PULL_MARKER = '/opt/xnlh/data/last_local_pull'
@@ -79,7 +79,7 @@ class BackupServer(Server):
 
 
 def check_candles(data):
-    lines = gzip.decompress(data).decode().splitlines()
+    lines = gzip.decompress(data).decode('utf-8').splitlines()
     if len(lines) < 2 or lines[0] != CANDLE_HEADER:
         raise ValueError('not a candle file')
 
@@ -121,7 +121,7 @@ def pull_candles(server, dest, now):
 
 
 def check_onchain(data):
-    json.loads(gzip.decompress(data).decode().split('\n', 1)[0])
+    json.loads(gzip.decompress(data).decode('utf-8').split('\n', 1)[0])
 
 
 def pull_onchain(server, dest, now):

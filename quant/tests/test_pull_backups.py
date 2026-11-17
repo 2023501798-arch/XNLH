@@ -6,6 +6,7 @@ import io
 import json
 import shutil
 import sqlite3
+import sys
 import tarfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -222,3 +223,34 @@ def test_a_backlog_comes_over_oldest_first_in_batches_and_a_timeout_keeps_what_a
     assert asked[0] == ['trade/BTC/20261107_01.jsonl.gz', 'trade/BTC/20261107_02.jsonl.gz', 'trade/BTC/20261107_03.jsonl.gz']
     assert len(list(dest.glob('trade/BTC/*.jsonl.gz'))) == 6
     assert problems == [p for p in problems if 'TimeoutExpired after 6 of 9' in p] and problems
+
+
+def test_ssh_sends_utf8_lf_bytes_without_crlf_or_gbk_crash(monkeypatch):
+    sl = sys.modules['server_link']
+    captured = {}
+
+    def fake_run(args, **kwargs):
+        captured['args'] = args
+        captured['kwargs'] = kwargs
+        return sl.subprocess.CompletedProcess(args, 0, 'ok-中文'.encode('utf-8'), b'')
+
+    monkeypatch.setattr(sl.subprocess, 'run', fake_run)
+    res = sl.Server._ssh('proxy', 'tar -T -', 10, stdin_text='💾\na/b.gz\nc/d.gz\n')
+    assert captured['kwargs']['input'] == b'\xf0\x9f\x92\xbe\na/b.gz\nc/d.gz\n'
+    assert b'\r\n' not in captured['kwargs']['input']
+    assert 'text' not in captured['kwargs']
+    assert res.stdout == 'ok-中文'
+
+
+def test_proxy_command_uses_connect_on_windows_and_nc_on_posix(monkeypatch, tmp_path):
+    sl = sys.modules['server_link']
+    fake_connect = tmp_path / 'Git' / 'mingw64' / 'bin' / 'connect.exe'
+    fake_connect.parent.mkdir(parents=True)
+    fake_connect.write_bytes(b'')
+
+    monkeypatch.setattr(sl.os, 'name', 'nt')
+    monkeypatch.setenv('XNLH_SSH_CONNECT', str(fake_connect))
+    assert sl._proxy_command(10808) == f'"{fake_connect.as_posix()}" -S 127.0.0.1:10808 %h %p'
+
+    monkeypatch.setattr(sl.os, 'name', 'posix')
+    assert sl._proxy_command(10808) == 'nc -X 5 -x 127.0.0.1:10808 %h %p'
