@@ -8,7 +8,7 @@
 
 ## 待用户拍板的本地/远端收尾项
 
-- 合并分支待定：`agy/T-DOC-20261118-experience-handbook`（本次本地清理记录与经验手册）及 `agy/T-OPS-20261117-win-pull-backups`（Windows 拉备份与 Windows 全量门禁修复）。
+- 合并分支待定：`agy/T-RESTORE-20261118-backtest`（含前置 `889e2d06` 经验手册与本次 Python 回测引擎恢复）及 `agy/T-OPS-20261117-win-pull-backups`（Windows 拉备份与 Windows 全量门禁修复）。
 - 服务器 `.env` / `.env.dashboard` 与阿里云主机关机/退订。
 - 本机可省冗余待定：`D:\XNLH-backup\onchain-pulls\20261111-codex`（598.15 MB，已解包入研究根目录）、`archive/legacy_options*`（390 KB）、`quant/universe`（4.86 MB，11-03 旧库）。
 - 原参考遗留（不再推进）：KRX 2027 假日表缺口（`T-OPS-20261107-KR-CALENDAR`）。

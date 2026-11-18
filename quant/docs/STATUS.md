@@ -2,7 +2,11 @@
 
 > 更新：2026-11-18，agy。最上面一节是现在的状态，下面是最近的变更；决策全文见 [DECISIONS](DECISIONS.md)，工作队列见 [TASK_BOARD](TASK_BOARD.md)，长期留档见 [经验手册](EXPERIENCE_HANDBOOK.md)。
 
-## 当前状态（2026-11-18 01:15 UTC，停服与本地收尾清理）
+## 当前状态（2026-11-18 05:45 UTC，停服后回测引擎已取回待合入）
+
+服务器 `8.219.7.110` 仍停服清代码仅留数据（见 [DEC-20261118-01](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)）。本机工作区在分支 `agy/T-RESTORE-20261118-backtest`，已按用户要求从 `pre-restructure-20261108` 恢复 Python 完整回测引擎及 12 套回测测试，并修通 Windows SQLite 句柄关闭与纯 Python 指纹清单（未恢复退役实盘执行链与 Rust PyO3 扩展）。[完整记录](DECISIONS.md#decision-dec-20261118-02-restore-backtest)
+
+## 上一次变更（2026-11-18 01:15 UTC，停服与本地收尾清理）
 
 服务器 `8.219.7.110` 已停用并移除 `xnlh-onchain-recorder`、`xnlh-market-collector`、`xnlh-dashboard`，清空 crontab（备份在 `/opt/xnlh/backup/crontab-final-20261118.txt`），删除非数据代码与运行环境，只留 `/opt/xnlh/data`（5.9G）、`/opt/xnlh/backup`（369M）及 `.env` / `.env.dashboard`。本机清理构建缓存、失效 worktree 与测试空壳（释放 `4.68 GB`），保留全部数据并形成 [经验手册](EXPERIENCE_HANDBOOK.md)。[完整记录](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)
 

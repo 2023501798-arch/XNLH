@@ -1,6 +1,20 @@
 # DECISIONS.md — 设计决策记录
 
-> 更新：2026-11-18，agy（停服与收尾整理）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+> 更新：2026-11-18，agy（回测恢复与收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+
+<a id="decision-dec-20261118-02-restore-backtest"></a>
+## [DEC-20261118-02] 按用户指令恢复 Python 模块化回测引擎（agy）
+
+- **背景**：2026-11-08 主干整理曾将 `quant/backtest/` 及相关回测模块移入 `pre-restructure-20261108` 标签；本机清掉 `__pycache__` 后暴露出空目录壳，user 明确要求把打磨近一年的回测引擎取回工作区。
+- **批准人与时刻**：user “搞回来！ 这套回测引擎打磨了快一年了”（2026-11-18 05:24 UTC / 本地 13:24）。
+- **改动（分支 `agy/T-RESTORE-20261118-backtest`）**：
+  - 恢复 `quant/backtest/`（20 文件：`SLTPEngine`、`PortfolioBacktestEngine`、`presets.py`、`DuckDBCatalog`、四阶段 `pipeline/`、`ExperimentStore`、`BacktestReporter`、`provenance.py`）、`quant/scripts/{run_modular_backtest.py,backtest_hl_baseline.py,check_breadth.py}`，以及回测所需的纯只读信号/因子/选股回测模块（`quant/trading/{models,signal_builder,factor_base,factors/*,strategy_config}`、`quant/universe/{config,asset_score_v2,rolling_backtest}`、`quant/core/rust_accel.py`）与 12 套回测测试。
+  - **严格隔离退役实盘路径**：不恢复 `quant/run_real.py`、生产订单/账本写库与 Telegram 生产脚本；`check_breadth.py` 的 `--refresh`/`--write` 显式阻断；`strategy_config.py` 仅留只读精度/步长查询。
+  - **Windows 与纯 Python 适配**：`ExperimentStore` 增加确定性 `conn.close()`（`_open()`）消除 Windows `WinError 32` 锁文件；`code_manifest()` 仅哈希实际存在的源文件、兼容无 `quant_rs` 环境；测试路径断言改为跨平台 `os.path.normpath`；将 `D:\XNLH-backup\2026-11-08\local-data-legacy\baseline\` 经 SHA256 核对的三库复制一份至 `data/baseline/` 供基线回归开箱读取。
+- **未恢复**：Rust 侧 `sltp-engine`、`portfolio-engine`、`quant-pyo3` 未恢复（`quant_rs` 未编译安装，相关 `--backend rust` 对账跳过，Python 后端完整运行）。
+- **回退**：切回 `889e2d06` 或从 `main` 删除本分支；`data/baseline/` 为备用副本复制，原件保留在 `D:\XNLH-backup\2026-11-08\local-data-legacy\baseline\`。
+
+---
 
 <a id="decision-dec-20261118-01-shutdown-cleanup"></a>
 ## [DEC-20261118-01] 服务器停服清代码保留数据、本机冗余清理与经验手册留档（agy）
