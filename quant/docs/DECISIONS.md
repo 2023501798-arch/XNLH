@@ -1,6 +1,25 @@
 # DECISIONS.md — 设计决策记录
 
-> 更新：2026-11-08，claude / qoder（收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+> 更新：2026-11-18，agy（停服与收尾整理）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+
+<a id="decision-dec-20261118-01-shutdown-cleanup"></a>
+## [DEC-20261118-01] 服务器停服清代码保留数据、本机冗余清理与经验手册留档（agy）
+
+- **背景**：user 决定停止继续运行与研究，要求除数据外全部清理，并整理本机冗余后留下一本经验手册。
+- **批准人与时刻**：user “数据保留，其他的清理掉吧”→“zhixingba 执行吧”（约 2026-11-18 00:57 UTC，授权停服与服务器非数据目录清理）；user “对本地的不需要的东西，进行一个整理，最后留下一本经验手册”（约 2026-11-18 01:06 UTC）。
+- **服务器清理（`8.219.7.110`，2026-11-18 00:58–00:59 UTC）**：
+  - `systemctl disable --now` 停用并禁用 `xnlh-onchain-recorder`、`xnlh-market-collector`、`xnlh-dashboard`，删除 `/etc/systemd/system/xnlh-*.service` 并 `systemctl daemon-reload`。
+  - 备份 `admin` 原 crontab 至 `/opt/xnlh/backup/crontab-final-20261118.txt`（6 行）后清空（`crontab -r`）。
+  - 删除 `/opt/xnlh/{archive,bin,contracts,logs,quant,reports,.venv}`；保留 `/opt/xnlh/data`（5.9G）、`/opt/xnlh/backup`（369M）及未获删改授权的 `.env`、`.env.dashboard`。
+  - 核对：`xnlh-onchain-recorder`、`xnlh-market-collector`、`xnlh-dashboard` 均 `inactive`，无残留 `xnlh`/采集/gunicorn 进程，root 与 admin 均无 crontab。
+- **本机清理（2026-11-18 01:15 UTC）**：
+  - 之前回合已删 Windows 计划任务 `\XNLH-PullBackups` 与 `D:\XNLH\scratch\code-check`。
+  - 本次清理 `D:\XNLH\quant-rs\target`、`D:\XNLH-backup\orphaned-worktrees-20261115`（已校验除缓存/旧门禁日志/1 行过时 `CLAUDE.md` 外无独有改动，4 分支提交已存 `.git` 与 `branches-archive-20261115.bundle`）、`D:\XNLH-backup\legacy-quant-data-20261108`、`D:\XNLH-backup\tools`、Python 缓存、失效锁/测试空库及 `.qoder`/`.claude` 失效工作树残余，释放 `4.68 GB`。
+  - 保留 `D:\XNLH\data\`、`D:\XNLH-backup\{market_collector,onchain,candles_1m,2026-11-06,2026-11-07,2026-11-08,branches-archive-20261115.bundle,archive-local-20261108}`；`onchain-pulls`、`archive/legacy_options*`、`quant/universe`、`.env` 与未合并分支 `agy/T-OPS-20261117-win-pull-backups` 未擅动。
+- **文档**：新增 [经验手册](EXPERIENCE_HANDBOOK.md)，并同步更新 `STATUS.md` 与 `TASK_BOARD.md`。
+- **回退**：服务器原代码与服务可由本地仓库重新部署；本机已删均属构建缓存、已打包死 worktree 与测试空壳，数据原样未动。
+
+---
 
 <a id="decision-dec-20261108-09-drop-db-backup-check"></a>
 ## [DEC-20261108-09] 去掉服务器数据库备份的检查（claude）

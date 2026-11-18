@@ -1,8 +1,12 @@
 # XNLH 运行与版本状态
 
-> 更新：2026-11-08，claude。最上面一节是现在的状态，下面是最近的变更；决策全文见 [DECISIONS](DECISIONS.md)，工作队列见 [TASK_BOARD](TASK_BOARD.md)。
+> 更新：2026-11-18，agy。最上面一节是现在的状态，下面是最近的变更；决策全文见 [DECISIONS](DECISIONS.md)，工作队列见 [TASK_BOARD](TASK_BOARD.md)，长期留档见 [经验手册](EXPERIENCE_HANDBOOK.md)。
 
-## 当前状态（2026-11-08 10:17，新面板上线）
+## 当前状态（2026-11-18 01:15 UTC，停服与本地收尾清理）
+
+服务器 `8.219.7.110` 已停用并移除 `xnlh-onchain-recorder`、`xnlh-market-collector`、`xnlh-dashboard`，清空 crontab（备份在 `/opt/xnlh/backup/crontab-final-20261118.txt`），删除非数据代码与运行环境，只留 `/opt/xnlh/data`（5.9G）、`/opt/xnlh/backup`（369M）及 `.env` / `.env.dashboard`。本机清理构建缓存、失效 worktree 与测试空壳（释放 `4.68 GB`），保留全部数据并形成 [经验手册](EXPERIENCE_HANDBOOK.md)。[完整记录](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)
+
+## 上一次变更（2026-11-08 10:17，新面板上线）
 
 main b331d915：只留预测市场和链上。服务器跑新面板（账户、录制器、结果市场、数据与备份、服务）、链上录制器、xyz 采集器；交易引擎停着，旧引擎和旧 Python 文件待移除。[完整记录](DECISIONS.md#decision-dec-20261108-04-panel-onchain)
 

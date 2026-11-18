@@ -1,12 +1,17 @@
 # XNLH 任务面板
 
-> 更新：2026-11-08，claude。只放还没做完的工作；做完的写进 [DECISIONS](DECISIONS.md) 后从这里删掉。
+> 更新：2026-11-18，agy。只放还没做完的工作；做完的写进 [DECISIONS](DECISIONS.md) 后从这里删掉。
 
-## 当前工作
+## 当前状态（2026-11-18 收尾停止）
 
-- T-RESTRUCTURE-20261108 · claude · in_progress（DEC-20261108-03、04）：主干整理和新面板已完成；剩服务器移除旧引擎与旧文件、精简 xnlh-ops、重开心跳和体检推送。
-- T-DATA-20261108-ONCHAIN-RECORDER · claude · deployed（DEC-20261108-02）：只读链上录制器上线，本机每天拉回；结果市场研究按蓝图进入阶段 0，2 到 3 周后看数据。
-- T-OPS-20261107-KR-CALENDAR · claude · open：KRX 2026 表和 rules 比，rules 缺 05-01、06-03、07-17、08-17、10-05，多一个周六 09-26，都已过去。还没有 2027 官方表，日历编译进二进制。
+系统实盘、录制、采集与面板服务均已于 2026-11-18 停服并移除（[DEC-20261118-01](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)），经验沉淀见 [经验手册](EXPERIENCE_HANDBOOK.md)。原队列中未执行的长期研究与重构任务随项目收尾终止。
+
+## 待用户拍板的本地/远端收尾项
+
+- 合并分支待定：`agy/T-DOC-20261118-experience-handbook`（本次本地清理记录与经验手册）及 `agy/T-OPS-20261117-win-pull-backups`（Windows 拉备份与 Windows 全量门禁修复）。
+- 服务器 `.env` / `.env.dashboard` 与阿里云主机关机/退订。
+- 本机可省冗余待定：`D:\XNLH-backup\onchain-pulls\20261111-codex`（598.15 MB，已解包入研究根目录）、`archive/legacy_options*`（390 KB）、`quant/universe`（4.86 MB，11-03 旧库）。
+- 原参考遗留（不再推进）：KRX 2027 假日表缺口（`T-OPS-20261107-KR-CALENDAR`）。
 
 ---
 
