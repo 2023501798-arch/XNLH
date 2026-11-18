@@ -1,6 +1,18 @@
 # DECISIONS.md — 设计决策记录
 
-> 更新：2026-11-18，agy（回测恢复与收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+> 更新：2026-11-18，agy（移除无出处总纲与收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+
+<a id="decision-dec-20261118-03-drop-project-digest"></a>
+## [DEC-20261118-03] 移除无可靠出处的 `PROJECT_DIGEST.md` 并清理引用（agy）
+
+- **背景**：`quant/research/PROJECT_DIGEST.md`（提交 `eb508aea`）包含多项在 [REGISTRY.md](../research/REGISTRY.md)、`studies/` 脚本与决策记录中找不到实证出处的结论与叙事，用户明确指示不采信并废弃该文件。
+- **批准人与时刻**：user “不要信这里面的东西 不要了”（2026-11-18 07:39 UTC / 本地 15:39）。
+- **改动（分支 `agy/T-DOC-20261118-drop-project-digest`）**：
+  - 删除 `quant/research/PROJECT_DIGEST.md`。
+  - 清理 [经验手册](EXPERIENCE_HANDBOOK.md) 中所有源自该文档的无脚本支撑表述与失效链接，仅保留经 `studies/`、`REGISTRY.md` 与 `DECISIONS.md` 实证核对的结论；同步更新 [TASK_BOARD.md](TASK_BOARD.md)。
+- **回退**：`git checkout eb508aea -- quant/research/PROJECT_DIGEST.md` 可找回原文本（不建议重新采信其中无出处结论）。
+
+---
 
 <a id="decision-dec-20261118-02-restore-backtest"></a>
 ## [DEC-20261118-02] 按用户指令恢复 Python 模块化回测引擎（agy）

@@ -1,6 +1,6 @@
 # XNLH 经验手册
 
-> 2026-11-18 整理自实盘、研究、运维与多 Agent 协作留档，只保留经过核实的结论、数字与踩坑教训。相关原文见 [决策记录](DECISIONS.md)、[历史决策](history/DECISIONS-2026-10-and-earlier.md)、[研究登记表](../research/REGISTRY.md) 与 [项目总纲](../research/PROJECT_DIGEST.md)。
+> 2026-11-18 整理自实盘、研究、运维与多 Agent 协作留档，只保留经过脚本、测试或决策文档核实的结论、数字与踩坑教训。相关原文见 [决策记录](DECISIONS.md)、[历史决策](history/DECISIONS-2026-10-and-earlier.md) 与 [研究登记表](../research/REGISTRY.md)。
 
 ---
 
@@ -16,12 +16,11 @@
    - 放量过滤 `VOL_ZSCORE >= 1.5` 虽在放行日表面改善均笔收益，但移动块 bootstrap（`L=5`、4,000 次）95% CI 为 `[−11.40, +33.97]` bps（含 0），逐日符号翻转置换检验 `p = 0.1795`，8+9 月向前验证反转为 `-21.88 bp`，按 7~8 项候选校正后不显著，随即封存。
    - 相关性同样必须带置信区间：原引用的“与现役相关 `r = -0.095`”，在 166 共同交易日上实测 `rev_12` 为 `+0.0675`（95% CI `[−0.0857, +0.2176]`）、`ret_z_24` 为 `-0.0219`（CI `[−0.1736, +0.1309]`），区间宽达 0.30 且均包含 0，根本分不清“低相关”还是“无关”。
 
-3. **小本金碰高换手/线性收益/高门槛赛道，净回报算不过来**
+3. **已冻结验证的几条策略边界：成本、窗口与模型增量**
    - **费率实证必须看交易所账单，不看引擎估算**：Hyperliquid 公开账单 `userFills` 实证 `xyz` 代币股票 61 笔单边 `0.864 bps`、往返 `1.728 bps`（主折扣来自 `growthMode ×0.1` 与 4% 邀请码），而主 DEX 加密永续按表推算往返约 `8.64 bps`（`REGISTRY` §六）。`reversal_12h`（持仓 1h，日均换手 `4.78x`）重算毛利仅 `+5.487 bp`，扣 `xyz` 成本和滑点后剩 `+2.767 bp`（成本吃掉 50%），放加密主 DEX 上必负。
    - **配对交易（[C-20261108-PAIRS](../research/studies/2026-11-08/pairs_distance_20261108_result.md)）**：距离法日线与小时线全不通过；绝大多数仓位到期末被强平（日线 25/31、小时线 80/90），同板块走势接近不代表价差会在窗口内收敛，且还没扣资金费。
    - **加密永续趋势跟踪（[C-20261108-TREND](../research/studies/2026-11-08/trend_hl_20261108_result.md)）**：全段扣费与资金费后年化 `+8.5%`、夏普 `0.52`、回撤 `-16.4%`（只做多对照 `-47.4%`），通过了初筛，但前段资金费年耗 `4.84%` 高于交易成本 `1.34%`，且前段夏普 `0.24` 与后段 `0.84` 差距大，需更长历史与盲测，尚未经过完整样本外确认。
-   - **预测市场（[C-20261108-PMCAL](../research/studies/2026-11-08/pm_calibration_20261108_result.md) / [PM 模型验证](../research/studies/2026-11-08/pm_model_validation_20261108_result.md) / [总纲](../research/PROJECT_DIGEST.md)）**：Polymarket BTC/ETH 日频 1,114 个合约的斜率 `b` 在 `1.00~1.06`，冷门偏差不成立；用历史波动率（60/240m）定价跑不赢市场定价（日频 skill 均为负，1h 样本仅 8 天且增量回归全负）。按 [总纲](../research/PROJECT_DIGEST.md) 登记，Polymarket complete-set 为 `0/9802`、掷硬币全负；HL 二元结果市场（2026-11-09 叫停）5 分钟切片价差中位 `11.6c`（60s 观测）/ `38c`（300s 观测），价差 `<= 2c` 仅约 `3%`，盘口仅在到期前约 15 分钟出现，流动性不可交易。
-   - **链上套利（[总纲](../research/PROJECT_DIGEST.md) 2026-11-11 实测记录）**：CEX-DEX 资金费率套利在 700U 本金下净利约 1–3 美元/月（随本金线性缩放）；主网原子 MEV 受 gas 地板与构建者分成压制（EigenPhi 案例 `$15.8K` 营收中 `5.6 ETH` 分给 builder、searcher 仅留 `$1.5K`，约 90% 被 builder 拿走）；低 gas 链主流币跨 DEX 实测 12 组在 700U 名义下滑点超过价差全部为负。
+   - **预测市场（[C-20261108-PMCAL](../research/studies/2026-11-08/pm_calibration_20261108_result.md) / [PM 模型验证](../research/studies/2026-11-08/pm_model_validation_20261108_result.md)）**：Polymarket BTC/ETH 日频 1,114 个合约的斜率 `b` 在 `1.00~1.06`，冷门偏差不成立；用历史波动率（60/240m）定价跑不赢市场定价（日频 skill 均为负，1h 样本仅 8 天 / 169 个合约且增量回归全负，15m 因缺 Chainlink TWAP 尚未验证）。HL 二元结果市场原按 [hl-outcome SPEC](../research/studies/2026-11-22-hl-outcome/SPEC.md) 冻结于 2026-11-22 样本满后再测，随停服未产生正式检验结论。
 
 ---
 
@@ -96,7 +95,7 @@
    - 监控与面板面对代理超时要区分“瞬时丢失”和“服务器错误”：请求超时可短暂保留上次结果并标明过期时间，遇到 4xx/5xx/损坏响应则立刻标未知，不报假绿灯（[DEC-20261107-09](DECISIONS.md#decision-dec-20261107-09-panel-notebook)）。
 
 2. **Windows 原生环境与跨境链路工程坑**
-   - 本机代理（如 v2rayN `127.0.0.1:10808`）只绑环回地址；SSH 与脚本需显式走 SOCKS5 `connect.exe -S 127.0.0.1:10808`。Hyperliquid POST 大响应 `urllib` 易中断，实测 `requests` 配常规 UA 更稳；Binance（451）/ Bybit（403）受地区封锁（[总纲](../research/PROJECT_DIGEST.md)）。
+   - 本机代理（`127.0.0.1:10808` / `7897`）只绑环回地址，本地连接与拉取脚本需显式走本地代理端口（[server_link.py](../scripts/server_link.py) / [release_lib.sh](../scripts/release_lib.sh)）。
    - 跨平台 Python 与构建：子进程二进制/管道通信严禁依赖 Windows 默认 `text=True`（会混入 GBK 与 CRLF），统一用 UTF-8 + LF 字节流；文件锁区分 POSIX `fcntl` 与 Windows `msvcrt.locking`；`zoneinfo` 需补齐 `tzdata`；Go 单静态产物须加 `-buildvcs=false -trimpath` 剥离 VCS 元数据保证不同环境哈希一致（[DEC-20260925-04](history/DECISIONS-2026-10-and-earlier.md#decision-dec-20260925-04-927f2b60)、提交 `4fa5025b`、`f743e95f`）。
 
 3. **防腐门禁与多 Agent 协作边界**
