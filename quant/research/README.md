@@ -13,9 +13,9 @@
 | `REGISTRY.md` | 所有试过的候选登记，含失败的 |
 | `PM_BLUEPRINT.md` | 结果市场一页蓝图：做什么、不做什么、风险上限、何时停 |
 | `PLATFORM_VISION.md` | XNLH 以后的平台形态 |
-| `RESTRUCTURE_PLAN.md` | 2026-11-08 全面整理的方案和进度 |
-| `HANDOFF_PLAN.md` | Claude 不在时其他模型能做的本机任务 |
-| `studies/2026-11-08/` | 选股拆解、同板块配对、Polymarket 校准、趋势跟踪四项研究的规格、脚本和结果。选股和配对的脚本依赖已归档的模块，要在上面的标签下复现 |
+| `studies/2026-11-22-hl-outcome/` | 未跑完的 HL 结果市场检验冻结规格与校验脚本（由 `test_hl_outcome_check.py` 覆盖） |
+
+> 已结束的阶段方案（`RESTRUCTURE_PLAN.md`、`HANDOFF_PLAN.md`）与 2026-11-08 已结题的 5 项研究均已统一归档至 [archive/](../../archive/README.md)（`archive/plans/` 与 `archive/studies/2026-11-08/`）。
 
 ---
 

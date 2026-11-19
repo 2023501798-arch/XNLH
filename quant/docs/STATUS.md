@@ -4,7 +4,7 @@
 
 ## 当前状态（2026-11-19，本地系统收尾就绪）
 
-服务器 `8.219.7.110` 保持停服清代码仅留数据（见 [DEC-20261118-01](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)）。本机 `main` 已收齐完整 Python 回测引擎与 Windows 原生门禁修复（`e4f9b29b`）、非实盘/非资金/非规则分支常备自合授权（`5b15adc1`）、移除无出处 `PROJECT_DIGEST.md`（`ea192a66`），以及 Windows 原生 `pull_backups`/`server_link`/`pm_data` 迁移（原 `4fa5025b`）；本地已清完构建/测试缓存并收拢残留分支，保留全部研究与离线回测数据（含 `data/baseline/` 与截至 `2026-11-03` 的 `quant/universe/universe.db`）。[完整记录](DECISIONS.md#decision-dec-20261119-01-local-closeout)
+服务器 `8.219.7.110` 保持停服清代码仅留数据（见 [DEC-20261118-01](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)）。本机 `main` 已收齐完整 Python 回测引擎与 Windows 原生门禁修复（`e4f9b29b`）、非实盘/非资金/非规则分支常备自合授权（`5b15adc1`）、移除无出处 `PROJECT_DIGEST.md`（`ea192a66`）、Windows 原生 `pull_backups`/`server_link`/`pm_data` 迁移（`3c0fd842`），并将散落在 `quant/docs/history/` 与 `quant/research/` 的历史台账、已结方案与结题研究统一收口至 [archive/](../../archive/README.md)（[DEC-20261119-02](DECISIONS.md#decision-dec-20261119-02-archive-consolidation)）；本地已清完构建/测试缓存并保留全部研究与离线回测数据（含 `data/baseline/` 与截至 `2026-11-03` 的 `quant/universe/universe.db`）。[本地收尾记录](DECISIONS.md#decision-dec-20261119-01-local-closeout)
 
 ## 上一次变更（2026-11-18，回测恢复、规则自合授权与总纲清理并入 main）
 
@@ -72,4 +72,4 @@ xnlh-real 仍停。新增 `xnlh-onchain-recorder` 只读录制结果市场和最
 
 ---
 
-更早的版本与生产锚点见 [history/STATUS-2026-11-06-and-earlier.md](history/STATUS-2026-11-06-and-earlier.md)。
+更早的版本与生产锚点见 [archive/ledgers/STATUS-2026-11-06-and-earlier.md](../../archive/ledgers/STATUS-2026-11-06-and-earlier.md)。

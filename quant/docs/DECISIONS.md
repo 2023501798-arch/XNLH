@@ -1,6 +1,21 @@
 # DECISIONS.md — 设计决策记录
 
-> 更新：2026-11-19，agy（本地系统收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+> 更新：2026-11-19，agy（归档统一收口）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+
+<a id="decision-dec-20261119-02-archive-consolidation"></a>
+## [DEC-20261119-02] 统一收口历史目录与归档分区（agy）
+
+- **背景**：`quant/docs/history/`、已完成阶段方案（`RESTRUCTURE_PLAN.md`、`HANDOFF_PLAN.md`）与已结题的 `studies/2026-11-08/` 散落在活跃业务目录内，而 `archive/` 缺少分区索引；同时 `quant/reference/trading` 为空目录残余。
+- **批准人与时刻**：user “把所有类似的这种 都帮我归档 然后对归档文件夹进行一个整理 让每一部分都清晰”（2026-11-19 04:37 UTC / 本地 12:37）；按 [AGENTS.md](../../AGENTS.md) 非实盘/非资金/非规则文件常备自合授权执行。
+- **改动（分支 `agy/T-CLEANUP-20261119-archive-org`）**：
+  - `quant/docs/history/`（3 份历史台账）整体迁入 `archive/ledgers/` 并删除空的 `quant/docs/history/`。
+  - `quant/research/{RESTRUCTURE_PLAN.md,HANDOFF_PLAN.md}` 迁入 `archive/plans/`；`quant/research/studies/2026-11-08/`（14 文件）迁入 `archive/studies/2026-11-08/`（未完且被 `test_hl_outcome_check.py` 引用的 `studies/2026-11-22-hl-outcome/` 保留在 `quant/research/studies/`）。
+  - 删除空目录 `quant/reference/`；重写 [archive/README.md](../../archive/README.md) 清晰分区说明 `ledgers/`、`plans/`、`studies/`、本机忽略的 `legacy_options*` 及 Git 标签 `pre-restructure-20261108`。
+  - 同步更新 [EXPERIENCE_HANDBOOK.md](EXPERIENCE_HANDBOOK.md)、[DECISIONS.md](DECISIONS.md)、[STATUS.md](STATUS.md)、[TASK_BOARD.md](TASK_BOARD.md)、[REGISTRY.md](../research/REGISTRY.md) 与 [quant/research/README.md](../research/README.md) 的全部相对链接。
+- **未动**：未改动规则文件（根 `README.md`、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`）；未删除本机忽略的 `archive/legacy_options*` 或任何历史数据。
+- **回退**：`git revert` 对应提交即可恢复原路径。
+
+---
 
 <a id="decision-dec-20261119-01-local-closeout"></a>
 ## [DEC-20261119-01] 本地系统收尾：并入 Windows 原生备份链路修复、对齐台账与清理缓存（agy）
@@ -146,7 +161,7 @@
 <a id="decision-dec-20261108-03-restructure"></a>
 ## [DEC-20261108-03] 全面整理：标签、证据材料移出主干、停突破定时任务（claude）
 
-- **背景**：突破策略结题后系统太乱，user 要求能复用的留下改造、不能复用的归档。方案见 [RESTRUCTURE_PLAN](../research/RESTRUCTURE_PLAN.md)。
+- **背景**：突破策略结题后系统太乱，user 要求能复用的留下改造、不能复用的归档。方案见 [RESTRUCTURE_PLAN](../../archive/plans/RESTRUCTURE_PLAN.md)。
 - **批准人与时刻**：user “确认方案”；阶段 1 user “执行吧”，约 09:2x UTC。
 - **阶段 0**：main f505df5a 打标签 `pre-restructure-20261108`，已推送，整理中任何一步都能整体退回。
 - **阶段 6**：`archive/` 1,611 个文件移出主干（f0fdf92f），仓库 1,973 个文件减到 361 个；Rust 测试的 4 份成交样本移到 `quant-rs/fixtures/`；删掉测退役 Python 引擎的测试。主仓库里 6 个被标记为不检查改动、内容和提交不同的 `archive/legacy_options` 文件，合入前原样备份到 `D:\XNLH-backup\archive-local-20261108\`。
@@ -170,7 +185,7 @@
 <a id="decision-dec-20261108-01-breakout-stop"></a>
 ## [DEC-20261108-01] 突破策略验证失败，停引擎（claude）
 
-- **背景**：实盘 09-12 起 -6.13%，执行与回测对得上（14 笔对上，12 笔价差不超过 0.09%）。D-20261108-SELECT（规格先冻结）在 05-05 至 09-22 全宇宙 2703 笔上：ATR 和历史战绩两层都没过判定，突破后 3 小时顺向 +0.113% 低于往返成本 0.160%，毛收益每笔 +0.009%。优势只在 7 月中以前，参数 08-15 定稿，前半段很可能是设计用过的数据。[结果](../research/studies/2026-11-08/selection_decompose_20261108_result.md)
+- **背景**：实盘 09-12 起 -6.13%，执行与回测对得上（14 笔对上，12 笔价差不超过 0.09%）。D-20261108-SELECT（规格先冻结）在 05-05 至 09-22 全宇宙 2703 笔上：ATR 和历史战绩两层都没过判定，突破后 3 小时顺向 +0.113% 低于往返成本 0.160%，毛收益每笔 +0.009%。优势只在 7 月中以前，参数 08-15 定稿，前半段很可能是设计用过的数据。[结果](../../archive/studies/2026-11-08/selection_decompose_20261108_result.md)
 - **批准人与时刻**：user “先停掉吧”，确认操作后 “执行”，约 04:25 UTC。
 - **决策**：突破策略结题。09-29 以后封存的数据不再用于检验它，留给下一个新策略。
 - **操作**：04:2x UTC `sudo systemctl disable --now xnlh-real`，之后 inactive、disabled、无进程。停前空仓、无挂单、无孤儿止损，体检 0 个问题，权益 752.69。crontab 先备份到 `/opt/xnlh/backup/crontab-20261108.txt`（12 行，d2d0a2f6），注释 4 行并标 `#STOP-20261108`：heartbeat、两条 preflight --push、signals --push。其余照常：备份、07:15 breadth、doctor、fills、report、周二 run_daily、1m 抓取、面板、采集器。
@@ -389,4 +404,4 @@
 
 ---
 
-更早的决定（2026-11-01 以前的原文、主题汇总和完整编号索引）见 [history/DECISIONS-2026-10-and-earlier.md](history/DECISIONS-2026-10-and-earlier.md)。
+更早的决定（2026-11-01 以前的原文、主题汇总和完整编号索引）见 [archive/ledgers/DECISIONS-2026-10-and-earlier.md](../../archive/ledgers/DECISIONS-2026-10-and-earlier.md)。
