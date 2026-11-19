@@ -1,6 +1,20 @@
 # DECISIONS.md — 设计决策记录
 
-> 更新：2026-11-18，agy（移除无出处总纲与收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+> 更新：2026-11-19，agy（本地系统收尾）。新的在上面。每条写背景、批准人与时刻、决策、部署、回退。
+
+<a id="decision-dec-20261119-01-local-closeout"></a>
+## [DEC-20261119-01] 本地系统收尾：并入 Windows 原生备份链路修复、对齐台账与清理缓存（agy）
+
+- **背景**：本地系统已完成回测恢复与常备授权落地，但仍留有一条旧分支 `agy/T-OPS-20261117-win-pull-backups`（尚余 Windows 原生 `pull_backups`/`server_link`/`pm_data` 兼容提交 `4fa5025b`），且 `STATUS.md`、`TASK_BOARD.md`、`quant/README.md` 仍停留在合并前描述，磁盘留有 `quant-rs/target` 等构建/测试缓存。
+- **批准人与时刻**：user “那就先对本地系统进行一个收尾吧 ！ 先不增添功能”（2026-11-19 04:20 UTC / 本地 12:20）；按 [AGENTS.md](../../AGENTS.md) 非实盘/非资金/非规则文件常备自合授权执行。
+- **改动（分支 `agy/T-CLEANUP-20261119-local-closeout`）**：
+  - cherry-pick `4fa5025b`：迁移 `quant/scripts/{pull_backups.py,server_link.py}` 与 `quant/research/pm_data.py` 默认路径及 SSH 代理/UTF-8 管道至 Windows 原生环境，并合入 2 项回归测试（`quant/tests/test_pull_backups.py`）。
+  - 同步更新 [STATUS.md](STATUS.md)、[TASK_BOARD.md](TASK_BOARD.md) 与 [quant/README.md](../README.md)，修正已合入分支与 `quant/universe/universe.db`（截至 `2026-11-03`，明确保留）的台账描述。
+  - 全量门禁通过后清理 `quant-rs/target`、`.pytest_cache`、`.ruff_cache` 与 `scratch/code-check`，核验等价后删除旧本地分支 `agy/T-OPS-20261117-win-pull-backups`。
+- **未动**：未新增功能；未动规则文件（根 `README.md`、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`）；未删任何本地数据或备份目录。
+- **回退**：`git revert` 对应提交即可；缓存由后续测试/构建按需重建。
+
+---
 
 <a id="decision-dec-20261118-03-drop-project-digest"></a>
 ## [DEC-20261118-03] 移除无可靠出处的 `PROJECT_DIGEST.md` 并清理引用（agy）

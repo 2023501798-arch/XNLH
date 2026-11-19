@@ -1,16 +1,16 @@
 # XNLH 任务面板
 
-> 更新：2026-11-18，agy。只放还没做完的工作；做完的写进 [DECISIONS](DECISIONS.md) 后从这里删掉。
+> 更新：2026-11-19，agy。只放还没做完的工作；做完的写进 [DECISIONS](DECISIONS.md) 后从这里删掉。
 
-## 当前状态（2026-11-18 收尾停止）
+## 当前状态（2026-11-19 本地系统收尾完成）
 
-系统实盘、录制、采集与面板服务均已于 2026-11-18 停服并移除（[DEC-20261118-01](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)），经验沉淀见 [经验手册](EXPERIENCE_HANDBOOK.md)。原队列中未执行的长期研究与重构任务随项目收尾终止。
+服务器服务已于 2026-11-18 停服移除（[DEC-20261118-01](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)），经验沉淀见 [经验手册](EXPERIENCE_HANDBOOK.md)。本地系统已于 2026-11-19 完成收尾合入（[DEC-20261119-01](DECISIONS.md#decision-dec-20261119-01-local-closeout)），保留单主干 `main`、完整离线回测引擎与全部本地数据，未新增功能。
 
-## 待用户拍板的本地/远端收尾项
+## 待用户拍板的外部/保留项
 
-- 合并分支待定：`agy/T-DOC-20261118-drop-project-digest`（删除无出处 `PROJECT_DIGEST.md` 并清理引用）与 `agy/T-OPS-20261117-win-pull-backups` 余下前置提交 `4fa5025b`（Windows `pull_backups`/`server_link` 兼容；该分支的 `f743e95f` 与 `agy/T-RESTORE-20261118-backtest` 已于 `e4f9b29b` 并入 `main`）。
 - 服务器 `.env` / `.env.dashboard` 与阿里云主机关机/退订。
-- 本机可省冗余待定：`D:\XNLH-backup\onchain-pulls\20261111-codex`（598.15 MB，已解包入研究根目录）、`archive/legacy_options*`（390 KB）、`quant/universe`（4.86 MB，11-03 旧库）。
+- 规则文档同步（可选，需单独看 diff 批准）：根 `README.md` 与 `CLAUDE.md` 中仍有旧“服务器运行三服务”描述。
+- 本机可选瘦身项（已按“数据保留”口径暂不动）：`D:\XNLH-backup\onchain-pulls\20261111-codex`（598.15 MB，已解包入研究根目录）、`archive/legacy_options*`（390 KB）；注：`quant/universe/universe.db`（4.64 MB）含截至 `2026-11-03` 评估记录，新于 `data/baseline/universe.db`（`2026-10-09`），已明确保留。
 - 原参考遗留（不再推进）：KRX 2027 假日表缺口（`T-OPS-20261107-KR-CALENDAR`）。
 
 ---

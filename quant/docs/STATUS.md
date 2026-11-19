@@ -1,10 +1,14 @@
 # XNLH 运行与版本状态
 
-> 更新：2026-11-18，agy。最上面一节是现在的状态，下面是最近的变更；决策全文见 [DECISIONS](DECISIONS.md)，工作队列见 [TASK_BOARD](TASK_BOARD.md)，长期留档见 [经验手册](EXPERIENCE_HANDBOOK.md)。
+> 更新：2026-11-19，agy。最上面一节是现在的状态，下面是最近的变更；决策全文见 [DECISIONS](DECISIONS.md)，工作队列见 [TASK_BOARD](TASK_BOARD.md)，长期留档见 [经验手册](EXPERIENCE_HANDBOOK.md)。
 
-## 当前状态（2026-11-18 05:45 UTC，停服后回测引擎已取回待合入）
+## 当前状态（2026-11-19，本地系统收尾就绪）
 
-服务器 `8.219.7.110` 仍停服清代码仅留数据（见 [DEC-20261118-01](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)）。本机工作区在分支 `agy/T-RESTORE-20261118-backtest`，已按用户要求从 `pre-restructure-20261108` 恢复 Python 完整回测引擎及 12 套回测测试，并修通 Windows SQLite 句柄关闭与纯 Python 指纹清单（未恢复退役实盘执行链与 Rust PyO3 扩展）。[完整记录](DECISIONS.md#decision-dec-20261118-02-restore-backtest)
+服务器 `8.219.7.110` 保持停服清代码仅留数据（见 [DEC-20261118-01](DECISIONS.md#decision-dec-20261118-01-shutdown-cleanup)）。本机 `main` 已收齐完整 Python 回测引擎与 Windows 原生门禁修复（`e4f9b29b`）、非实盘/非资金/非规则分支常备自合授权（`5b15adc1`）、移除无出处 `PROJECT_DIGEST.md`（`ea192a66`），以及 Windows 原生 `pull_backups`/`server_link`/`pm_data` 迁移（原 `4fa5025b`）；本地已清完构建/测试缓存并收拢残留分支，保留全部研究与离线回测数据（含 `data/baseline/` 与截至 `2026-11-03` 的 `quant/universe/universe.db`）。[完整记录](DECISIONS.md#decision-dec-20261119-01-local-closeout)
+
+## 上一次变更（2026-11-18，回测恢复、规则自合授权与总纲清理并入 main）
+
+分支 `agy/T-RESTORE-20261118-backtest`（合并 `f743e95f` Windows 门禁修复后全量门禁 `6/6` 通过）以 `e4f9b29b` 合入 `main`；随后合入 `AGENTS.md` 常备自合授权（`5b15adc1`）并移除无可靠出处的 `PROJECT_DIGEST.md` 及相关引述（`ea192a66`）。[回测恢复记录](DECISIONS.md#decision-dec-20261118-02-restore-backtest) / [总纲移除记录](DECISIONS.md#decision-dec-20261118-03-drop-project-digest)
 
 ## 上一次变更（2026-11-18 01:15 UTC，停服与本地收尾清理）
 
