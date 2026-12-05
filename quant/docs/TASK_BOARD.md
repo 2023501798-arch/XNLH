@@ -1,6 +1,6 @@
 # XNLH 任务面板
 
-> 更新：2026-11-19，agy。只放还没做完的工作；做完的写进 [DECISIONS](DECISIONS.md) 后从这里删掉。
+> 更新：2026-12-05，codex。只放还没做完的工作；做完的写进 [DECISIONS](DECISIONS.md) 后从这里删掉。
 
 ## 当前状态（2026-11-19 本地系统收尾完成）
 
@@ -9,7 +9,6 @@
 ## 待用户拍板的外部/保留项
 
 - 服务器 `.env` / `.env.dashboard` 与阿里云主机关机/退订。
-- 规则文档同步（可选，需单独看 diff 批准）：根 `README.md` 与 `CLAUDE.md` 中仍有旧“服务器运行三服务”及 `quant/docs/history/` 描述（已迁至 `archive/ledgers/`）。
 - 本机可选瘦身项（已按“数据保留”口径暂不动）：`D:\XNLH-backup\onchain-pulls\20261111-codex`（598.15 MB，已解包入研究根目录）、`archive/legacy_options*`（381 KB，本机 `.gitignore` 忽略）；注：`quant/universe/universe.db`（4.64 MB）含截至 `2026-11-03` 评估记录，新于 `data/baseline/universe.db`（`2026-10-09`），已明确保留。
 - 原参考遗留（不再推进）：KRX 2027 假日表缺口（`T-OPS-20261107-KR-CALENDAR`）。
 

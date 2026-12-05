@@ -13,7 +13,7 @@
 | 你现在想做什么 | 打开这里 |
 |---|---|
 | 看还没做完的工作 | [任务面板](quant/docs/TASK_BOARD.md) |
-| 看服务器上现在跑着什么 | [运行状态](quant/docs/STATUS.md) |
+| 查看最近一次记录的运行状态 | [运行状态](quant/docs/STATUS.md) |
 | 查某件事为什么这样定、谁批准的 | [决策记录](quant/docs/DECISIONS.md) |
 | 看现在做什么、不做什么、何时停 | [结果市场蓝图](quant/research/PM_BLUEPRINT.md) |
 | 看系统以后的样子 | [平台远景](quant/research/PLATFORM_VISION.md) |
@@ -28,7 +28,7 @@
 
 - **Rust（`quant-rs/`）**：交易所客户端、共用核心、告警、运维工具。预测市场的执行器以后放在这里。
 - **Python（`quant/`）**：链上录制器、xyz 采集器、1m K 线同步、只读面板、研究、发布和备份。
-- **服务器**：阿里云新加坡一台，跑录制器、采集器、面板和定时任务；交易引擎已停。
+- **服务器（最近记录：2026-11-18）**：录制器、采集器、面板和相关定时任务已停用并移除；主机与环境文件事项见[任务面板](quant/docs/TASK_BOARD.md)。此处不表示实时状态。
 
 ---
 
@@ -39,7 +39,7 @@ XNLH/
 ├── quant/          Python：config、core、hl、data、dashboard、scripts、research、services、tests
 ├── quant-rs/       Rust：hl-client、quant-core、telegram、xnlh-ops
 ├── contracts/      资产编号和市场日历的单一来源，生成 Python 和 Rust 两边的表
-├── archive/        只有一份说明：历史材料在标签里
+├── archive/        历史台账、已结束方案与结题研究（分区见 archive/README.md）
 ├── AGENTS.md       Agent 行为边界和授权
 ├── CLAUDE.md       系统结构、数据读写和改动对照表
 └── GEMINI.md       编码和沟通规范
@@ -58,7 +58,7 @@ XNLH/
 | [`quant-rs/README.md`](quant-rs/README.md) | Rust 各包 |
 | [`quant/docs/TASK_BOARD.md`](quant/docs/TASK_BOARD.md) | 还没做完的工作 |
 | [`quant/docs/STATUS.md`](quant/docs/STATUS.md) | 现在的运行状态和最近的变更 |
-| [`quant/docs/DECISIONS.md`](quant/docs/DECISIONS.md) | 决策与发布记录，旧的在 `quant/docs/history/` |
+| [`quant/docs/DECISIONS.md`](quant/docs/DECISIONS.md) | 决策与发布记录；历史台账见 `archive/ledgers/` |
 | [`quant/research/README.md`](quant/research/README.md) | 研究文件和研究纪律 |
 | [`quant/research/REGISTRY.md`](quant/research/REGISTRY.md) | 试过的所有候选，含失败的 |
 
